@@ -3,6 +3,7 @@ name = "rauction-arch-tests"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Repository rules (crate boundaries, SQL location, CI hygiene) enforced as tests"
 
 [dependencies]

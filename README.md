@@ -3,6 +3,7 @@
 [![CI](https://github.com/BentBr/RAuction/actions/workflows/ci.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 [![Release Please](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml)
 [![Latest release](https://img.shields.io/github/v/release/BentBr/RAuction?display_name=tag&sort=semver&label=release)](https://github.com/BentBr/RAuction/releases/latest)
+[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg)](LICENSE)
 [![Rust nightly](https://img.shields.io/badge/rust-nightly-orange.svg)](rust-toolchain.toml)
 [![BE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 [![FE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage-fe.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
@@ -10,6 +11,8 @@
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
 the auction houses of one region and ruleset through Blizzard's Game Data API, keeps price and
 volume history, and suggests buys.
+
+**License:** [BUSL-1.1](./LICENSE) · **Plain-English:** [LICENSING.md](./LICENSING.md)
 
 ## Quick start
 

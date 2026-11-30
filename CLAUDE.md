@@ -60,7 +60,8 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
 - Every code change ships with tests: main path plus important edge and error cases; a bug fix gets
   a test that fails without the fix. Remove a test only with the behaviour it covers or when an
   equivalent or broader check replaces it.
-- No license has been chosen: workspace crates are `publish = false` with no `license` field.
+- The license is BUSL-1.1 (`LICENSE`, plain-English summary in `LICENSING.md`). Every crate sets
+  `license.workspace = true` and stays `publish = false`; `deny.toml` allows `BUSL-1.1` for them.
 
 ## Working with Bent
 

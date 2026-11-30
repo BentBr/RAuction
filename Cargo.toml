@@ -16,7 +16,8 @@ members = [
 # through the x-release-please-version marker.
 version = "0.1.0" # x-release-please-version
 edition = "2024"
-# No license chosen yet (no LICENSE file); the crates are private.
+license = "BUSL-1.1"
+repository = "https://github.com/BentBr/RAuction"
 publish = false
 
 [workspace.dependencies]
