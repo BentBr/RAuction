@@ -40,6 +40,15 @@ impl Variant {
         Self(parts.join(";"))
     }
 
+    /// Wrap a key read back from storage.
+    ///
+    /// The string is trusted to already be in canonical form (it was written
+    /// from [`Variant::as_str`]); it is not parsed or re-sorted.
+    #[must_use]
+    pub fn from_stored(stored: &str) -> Self {
+        Self(stored.to_owned())
+    }
+
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -60,6 +69,16 @@ mod tests {
             "b:7;m:9=2,28=1",
             "both parts, modifiers sorted"
         );
+    }
+
+    #[test]
+    fn from_stored_round_trips_every_shape() {
+        for key in ["", "b:5,12742", "m:28=5238", "b:7;m:9=2,28=1"] {
+            let variant = Variant::from_stored(key);
+            assert_eq!(variant.as_str(), key, "text is kept verbatim");
+        }
+        let built = Variant::from_parts(&[7], &[(28, 1), (9, 2)]);
+        assert_eq!(Variant::from_stored(built.as_str()), built, "round trip of a built key");
     }
 
     #[test]
