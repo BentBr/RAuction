@@ -2,21 +2,17 @@
 
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
 the auction houses of one region and ruleset through Blizzard's Game Data API, keeps price and
-volume history, and suggests buys. Design: `.claude/specs/2026-11-30-rauction-design.md`.
+volume history, and suggests buys.
 
 ## Quick start
 
 1. Copy `.env.example` to `.env` and fill in the placeholders (see Configuration). `.env` is
    git-ignored; never commit it.
-2. `docker compose up -d postgres` starts the database (the full stack follows with the other
-   crates).
+2. `docker compose up -d postgres` starts the database; `docker compose up -d --build scanner`
+   starts the scanner (after the migrator).
 3. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
 
 Everything runs in Docker. Do not install Rust, Node or a database to run project code.
-
-## License
-
-No license has been chosen yet. The crates are private (`publish = false`).
 
 ## Configuration
 
@@ -64,7 +60,7 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 - Scans every auction house, item and commodity auctions separately. Blizzard publishes each about
   once an hour, so the scanner checks every `SCAN_INTERVAL_SECONDS` until shortly before the
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
-  around it (see the design spec, "Scan frequency"). A check that finds nothing new is a cheap
+  around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
 - Syncs the item catalogue and icons at start and then daily, in its own task.
 - Prunes old rows once per UTC day (`RETENTION_*`).
@@ -93,8 +89,8 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt sqlx-prepare` | Regenerate `.sqlx/` offline query metadata |
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
-| `rdt openapi` | Write `fe/openapi.json` (planned: needs the api and openapi crates) |
-| `rdt openapi-check` | Fail when the OpenAPI spec drifted (planned, see `rdt openapi`) |
+| `rdt openapi` | Write `fe/openapi.json` |
+| `rdt openapi-check` | Fail when the OpenAPI spec drifted from the committed `fe/openapi.json` |
 
 ## Scripts
 

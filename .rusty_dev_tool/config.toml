@@ -34,12 +34,12 @@ no_docker_compose = true
         "execution"  = "./scripts/cargo-in-network.sh test --workspace"
 
     [commands.openapi]
-        "description" = "Dump the OpenAPI spec to fe/openapi.json (planned: the api and openapi crates do not exist yet)"
+        "description" = "Dump the OpenAPI spec to fe/openapi.json"
         "alias" = "openapi"
         "execution"  = "./scripts/openapi.sh write"
 
     [commands.openapi-check]
-        "description" = "Fail if the OpenAPI spec drifted from the committed one (planned: see openapi)"
+        "description" = "Fail if the OpenAPI spec drifted from the committed one"
         "alias" = "openapi-check"
         "execution"  = "./scripts/openapi.sh check"
 
