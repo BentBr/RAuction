@@ -314,6 +314,24 @@ async fn a_failed_lookup_leaves_a_placeholder_that_is_retried_only_after_seven_d
 }
 
 #[tokio::test]
+async fn a_named_item_with_an_old_failure_time_is_not_resolved_again() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(1, "Known")], t0()).await.unwrap();
+    list_items(&db, &[1]).await;
+    sqlx::query!("UPDATE items SET lookup_failed_at = $1 WHERE id = 1", t0())
+        .execute(&db.pool)
+        .await
+        .unwrap();
+
+    let ids = items_to_resolve(&db.pool, retry_before(t0() + time::Duration::days(30)), 10)
+        .await
+        .unwrap();
+
+    assert!(ids.is_empty(), "a named row is never fetched again, whatever its failure time");
+    db.teardown().await;
+}
+
+#[tokio::test]
 async fn a_second_failure_moves_the_time_and_never_blanks_a_real_item() {
     let db = TestDb::new().await;
     upsert_items(&db.pool, &[item(1, "Real")], t0()).await.unwrap();

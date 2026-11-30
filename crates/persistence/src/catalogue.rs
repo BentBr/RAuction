@@ -144,7 +144,7 @@ pub async fn record_name_checked(
 ///
 /// Listed means an active listing or any `item_daily` row (every item that was
 /// ever listed has one). Not resolved means no
-/// `items` row at all, or only a placeholder whose last failed lookup is before
+/// `items` row at all, or only a placeholder (empty name) whose last failed lookup is before
 /// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet).
 ///
 /// # Errors
@@ -159,7 +159,7 @@ pub async fn items_to_resolve(
          FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
                UNION SELECT item_id FROM item_daily) ids \
          LEFT JOIN items ON items.id = ids.item_id \
-         WHERE items.id IS NULL OR items.lookup_failed_at < $1 \
+         WHERE items.id IS NULL OR (items.name = '' AND items.lookup_failed_at < $1) \
          ORDER BY ids.item_id LIMIT $2",
         retry_before,
         limit,

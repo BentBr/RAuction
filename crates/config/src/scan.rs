@@ -103,7 +103,8 @@ impl ScanSettings {
         if self.retention_scans_days < self.retention_item_stats_days {
             return Err(ConfigError::Validation(
                 "RETENTION_SCANS_DAYS must be at least RETENTION_ITEM_STATS_DAYS \
-                 (deleting a scan cascades to its statistics)"
+                 (statistics belong to a scan and are removed with it, so a shorter \
+                 scans window would shorten the statistics window)"
                     .to_owned(),
             ));
         }
@@ -253,7 +254,7 @@ mod tests {
         let m = test_map(&[("RETENTION_SCANS_DAYS", "29"), ("RETENTION_ITEM_STATS_DAYS", "30")]);
         assert!(
             matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))),
-            "deleting a scan cascades to its statistics"
+            "statistics are removed with their scan, so a shorter scans window shortens theirs"
         );
         let equal =
             test_map(&[("RETENTION_SCANS_DAYS", "30"), ("RETENTION_ITEM_STATS_DAYS", "30")]);

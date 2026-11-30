@@ -17,7 +17,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 |---|---|
 | `crates/config/src/common.rs` | `ConfigError` (`Env`, `Validation`), `BPS_MAX` (10 000), `DatabaseSettings` (`DATABASE_URL`), the shared `envy` loaders and `require_positive` / `require_bps`. |
 | `crates/config/src/blizzard.rs` | `BlizzardSettings`: `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET` (both required), OAuth and API URLs, region, both namespaces, `BNET_NAMESPACE_ITEM_FALLBACK` (static namespace asked for an item the main one lacks, default `static-classic1x-eu`, empty disables), locale, `BNET_RULESET_ID`. |
-| `crates/config/src/scan.rs` | `ScanSettings`: interval, expected period, hot window, retry, item lookups per second (1 to 1000; counts items, a fallback lookup is a second request), `ITEM_FALLBACK_RECHECK_DAYS` (default 30, above 0: age after which a fallback-named item is looked up again), three retention windows (each above 0, scans at least as long as item statistics because deleting a scan cascades to them). |
+| `crates/config/src/scan.rs` | `ScanSettings`: interval, expected period, hot window, retry, item lookups per second (1 to 1000; counts items, a fallback lookup is a second request), `ITEM_FALLBACK_RECHECK_DAYS` (default 30, above 0: age after which a fallback-named item is looked up again), three retention windows (each above 0, scans at least as long as item statistics because statistics rows belong to a scan and are removed with it once the scan expires, so a shorter scans window would shorten the statistics window). |
 | `crates/config/src/deals.rs` | `DealSettings`: window days, minimum days, minimum sold per day, discount, share and auction house cut in basis points. |
 | `crates/config/src/api.rs` | `ApiSettings`: `API_BIND`. |
 

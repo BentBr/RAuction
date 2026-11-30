@@ -42,7 +42,7 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   `catalogue::record_name_checked(pool, item, now)` moves only the check time (a miss in every
   namespace never blanks the name). Rows stored before `name_source` existed are `catalogue`.
 - `catalogue::items_to_resolve(pool, retry_before, limit)`: listed item IDs (an active listing or any
-  `item_daily` row) with no `items` row, or only a placeholder whose `lookup_failed_at` is before
+  `item_daily` row) with no `items` row, or only a placeholder (empty name; a named row is never returned) whose `lookup_failed_at` is before
   `retry_before`. `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
   with class and subclass -1 (class 0 is Consumable), or moves the failure time of the placeholder
   that is there; a row that has a name is not touched. Placeholders still appear in
