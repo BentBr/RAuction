@@ -1,0 +1,8 @@
+.env
+.idea/
+.superpowers/
+target/
+node_modules/
+fe/dist/
+.claude/settings.local.json
+.claude/worktrees/

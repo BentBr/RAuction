@@ -1,0 +1,24 @@
+name: rauction
+
+services:
+    postgres:
+        image: postgres:18-alpine
+        # Credentials come from .env (never committed). Only the password has no default.
+        env_file: .env
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:-rauction}
+            POSTGRES_DB: ${POSTGRES_DB:-rauction}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+        # Published on loopback only.
+        ports:
+            - "127.0.0.1:5432:5432"
+        volumes:
+            - pgdata:/var/lib/postgresql/data
+        healthcheck:
+            test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rauction} -d $${POSTGRES_DB:-rauction}" ]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+volumes:
+    pgdata:

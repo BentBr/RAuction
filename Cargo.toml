@@ -1,0 +1,111 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/config",
+]
+
+[workspace.package]
+# Single source of truth for every crate's version (each crate uses
+# `version.workspace = true`).
+version = "0.1.0"
+edition = "2024"
+license = "BUSL-1.1"
+
+[workspace.dependencies]
+# No default features: drops `http2` and the `compress-*` codecs. The API sits
+# behind nginx speaking HTTP/1.1 and uses no `Compress` middleware.
+actix-web = { version = "4.19", default-features = false, features = ["macros", "cookies", "unicode", "compat"] }
+actix-cors = "0.7.1"
+anyhow = "1.0"
+async-trait = "0.1"
+# Workspace introspection for crates/arch-tests (dependency matrix, package refs).
+cargo_metadata = "0.23"
+clap = { version = "4.6", features = ["derive", "env"] }
+dotenvy = "0.15"
+envy = "0.4"
+futures-util = "0.3"
+# Rust source parsing for the arch-tests SQL scan (macro bodies are walked as
+# token streams, hence proc-macro2).
+proc-macro2 = "1"
+reqwest = { version = "0.13", features = ["json", "rustls"], default-features = false }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-rustls", "time", "macros", "migrate"] }
+syn = { version = "3", features = ["full", "visit", "parsing"] }
+thiserror = "2"
+time = { version = "0.3", features = ["serde-well-known", "serde-human-readable", "macros", "formatting", "parsing"] }
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-actix-web = "0.7"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+url = "2.5"
+utoipa = { version = "6", features = ["actix_extras", "time"] }
+utoipa-swagger-ui = { version = "10", features = ["actix-web"] }
+wiremock = "0.6"
+# Workflow YAML parsing for the arch-tests timeout rule.
+yaml-rust2 = "0.13"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+missing_debug_implementations = "deny"
+unreachable_pub = "deny"
+unused_qualifications = "deny"
+let_underscore_drop = "deny"
+
+# Strict gate: `pedantic` + `nursery` at deny, all four big lint groups
+# enforced. Fix findings in source. Where a lint genuinely does not fit,
+# use `#[expect(lint, reason = "…")]` — never `#[allow]` (denied below):
+# an expect that stops firing is itself an error, so suppressions cannot
+# go stale. Structural causes get one module-level `#![expect]`. Test-only
+# allowances (unwrap/expect/index/panic/print in tests) live in clippy.toml.
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+nursery = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+indexing_slicing = "deny"
+float_arithmetic = "deny"
+shadow_unrelated = "deny"
+# Tightened 2026-11 (measured; see PR "chore/rust-lint-regime"). Not adopted:
+# tests_outside_test_module (flags every integration test in tests/, 150 hits).
+# as_conversions adopted 2026-11-22: use From/TryFrom or a typed binding for unsizing.
+unwrap_in_result = "deny"
+get_unwrap = "deny"
+exit = "deny"
+mem_forget = "deny"
+rc_mutex = "deny"
+str_to_string = "deny"
+clone_on_ref_ptr = "deny"
+wildcard_dependencies = "deny"
+unused_result_ok = "deny"
+string_slice = "deny"
+arithmetic_side_effects = "deny"
+as_conversions = "deny"
+missing_assert_message = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"
+
+# Optimize dependencies (only) at opt-level 2 in the unoptimized profiles; our own
+# crates stay at opt-level 0 so incremental rebuilds remain fast.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.test.package."*"]
+opt-level = 2
