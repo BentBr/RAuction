@@ -29,6 +29,9 @@ pub struct ScanSettings {
     pub retention_scans_days: u16,
 }
 
+/// Lookups are paced in whole milliseconds, so a higher rate could not throttle.
+const MAX_LOOKUPS_PER_SECOND: u32 = 1000;
+
 const fn default_interval() -> u64 {
     600
 }
@@ -56,13 +59,15 @@ const fn default_scans_days() -> u16 {
 
 impl ScanSettings {
     /// # Errors
-    /// Returns an error on unparsable values a zero cadence value or an inconsistent window.
+    /// Returns an error on unparsable values a zero cadence, retention or lookup value, a lookup rate above 1000, or an
+    /// inconsistent window or retention pair.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::validated(load_env()?)
     }
 
     /// # Errors
-    /// Returns an error on unparsable values a zero cadence value or an inconsistent window.
+    /// Returns an error on unparsable values a zero cadence, retention or lookup value, a lookup rate above 1000, or an
+    /// inconsistent window or retention pair.
     pub fn from_map(map: &HashMap<String, String>) -> Result<Self, ConfigError> {
         Self::validated(load_map(map)?)
     }
@@ -73,6 +78,24 @@ impl ScanSettings {
         require_positive("SCAN_WINDOW_SECONDS", self.window_seconds)?;
         require_positive("SCAN_RETRY_SECONDS", self.retry_seconds)?;
         require_positive("ITEM_LOOKUPS_PER_SECOND", u64::from(self.item_lookups_per_second))?;
+        if self.item_lookups_per_second > MAX_LOOKUPS_PER_SECOND {
+            return Err(ConfigError::Validation(format!(
+                "ITEM_LOOKUPS_PER_SECOND must be at most {MAX_LOOKUPS_PER_SECOND}"
+            )));
+        }
+        require_positive("RETENTION_ITEM_STATS_DAYS", u64::from(self.retention_item_stats_days))?;
+        require_positive(
+            "RETENTION_ENDED_LISTINGS_DAYS",
+            u64::from(self.retention_ended_listings_days),
+        )?;
+        require_positive("RETENTION_SCANS_DAYS", u64::from(self.retention_scans_days))?;
+        if self.retention_scans_days < self.retention_item_stats_days {
+            return Err(ConfigError::Validation(
+                "RETENTION_SCANS_DAYS must be at least RETENTION_ITEM_STATS_DAYS \
+                 (deleting a scan cascades to its statistics)"
+                    .to_owned(),
+            ));
+        }
         if self.retry_seconds > self.interval_seconds {
             return Err(ConfigError::Validation(
                 "SCAN_RETRY_SECONDS must be at most SCAN_INTERVAL_SECONDS".to_owned(),
@@ -105,9 +128,9 @@ mod tests {
 
     #[test]
     fn scan_overrides_are_read() {
-        let m = test_map(&[("SCAN_INTERVAL_SECONDS", "60"), ("RETENTION_SCANS_DAYS", "7")]);
+        let m = test_map(&[("SCAN_INTERVAL_SECONDS", "60"), ("RETENTION_SCANS_DAYS", "45")]);
         let s = ScanSettings::from_map(&m).unwrap();
-        assert_eq!((s.interval_seconds, s.retention_scans_days), (60, 7));
+        assert_eq!((s.interval_seconds, s.retention_scans_days), (60, 45));
     }
 
     #[test]
@@ -183,5 +206,38 @@ mod tests {
             matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))),
             "window == period"
         );
+    }
+
+    #[test]
+    fn retention_windows_must_be_above_zero() {
+        for name in
+            ["RETENTION_ITEM_STATS_DAYS", "RETENTION_ENDED_LISTINGS_DAYS", "RETENTION_SCANS_DAYS"]
+        {
+            let m = test_map(&[(name, "0")]);
+            assert!(
+                matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))),
+                "{name} = 0 rejected"
+            );
+        }
+    }
+
+    #[test]
+    fn scans_must_be_kept_at_least_as_long_as_item_stats() {
+        let m = test_map(&[("RETENTION_SCANS_DAYS", "29"), ("RETENTION_ITEM_STATS_DAYS", "30")]);
+        assert!(
+            matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))),
+            "deleting a scan cascades to its statistics"
+        );
+        let equal =
+            test_map(&[("RETENTION_SCANS_DAYS", "30"), ("RETENTION_ITEM_STATS_DAYS", "30")]);
+        assert!(ScanSettings::from_map(&equal).is_ok(), "equal is fine");
+    }
+
+    #[test]
+    fn lookup_rate_above_1000_is_rejected_because_it_could_not_throttle() {
+        let m = test_map(&[("ITEM_LOOKUPS_PER_SECOND", "1001")]);
+        assert!(matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))), "1001");
+        let ok = test_map(&[("ITEM_LOOKUPS_PER_SECOND", "1000")]);
+        assert!(ScanSettings::from_map(&ok).is_ok(), "1000 is the limit");
     }
 }

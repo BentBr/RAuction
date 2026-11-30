@@ -138,10 +138,10 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0) |
 | `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
 | `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
-| `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (above 0) |
-| `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics |
-| `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings |
-| `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records |
+| `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (1 to 1000) |
+| `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics and estimated sales (above 0, at most `RETENTION_SCANS_DAYS`) |
+| `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
+| `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`: deleting a scan cascades to its statistics) |
 | `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (above 0) |
 | `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (above 0) |
 | `DEALS_MIN_SOLD_PER_DAY` | `20` | Minimum estimated sales per day |
