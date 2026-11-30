@@ -2,14 +2,27 @@
 # Applies migrations/ to the database in DATABASE_URL and exits.
 # Dev and CI only: used by the compose `migrator` service.
 
-FROM rust:1.91-slim-bookworm AS builder
+# rustup comes from the 1.91 image; the toolchain that actually builds is the
+# nightly pinned in rust-toolchain.toml, installed in its own cached layer.
+FROM rust:1.91-slim-bookworm AS toolchain
 WORKDIR /app
-COPY . .
+COPY rust-toolchain.toml ./
+RUN rustup show active-toolchain || rustup toolchain install
+
+FROM toolchain AS builder
 ENV SQLX_OFFLINE=true
-RUN cargo build --release -p rauction-migrator
+COPY Cargo.toml Cargo.lock ./
+COPY crates ./crates
+COPY migrations ./migrations
+COPY .sqlx ./.sqlx
+# Cache mounts keep the registry and compiled dependencies between builds.
+RUN --mount=type=cache,target=/usr/local/cargo/registry \
+    --mount=type=cache,target=/app/target \
+    cargo build --release --locked -p rauction-migrator \
+    && cp target/release/rauction-migrator /usr/local/bin/rauction-migrator
 
 FROM debian:bookworm-slim
 RUN useradd --system --no-create-home --uid 10001 migrator
-COPY --from=builder /app/target/release/rauction-migrator /usr/local/bin/rauction-migrator
+COPY --from=builder /usr/local/bin/rauction-migrator /usr/local/bin/rauction-migrator
 USER 10001
 ENTRYPOINT ["/usr/local/bin/rauction-migrator"]

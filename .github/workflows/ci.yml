@@ -186,4 +186,6 @@ jobs:
               env:
                   # Dummy values only; real ones live in the git-ignored .env.
                   POSTGRES_PASSWORD: ci
-              run: docker compose config -q
+              run: |
+                  docker compose config -q
+                  docker compose --profile tools config -q

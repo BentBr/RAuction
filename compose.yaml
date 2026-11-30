@@ -27,7 +27,10 @@ services:
         profiles: [ "tools" ]
         image: rust:1-bookworm
         working_dir: /workspace
-        env_file: .env
+        # Optional so `docker compose config` works without a .env (CI).
+        env_file:
+            - path: .env
+              required: false
         environment:
             # Derived from the Postgres variables so it can never drift from the
             # password the database was initialised with. Overrides env_file.

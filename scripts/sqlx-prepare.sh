@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerate the committed .sqlx/ offline query metadata. Runs in the compose
-# `rust` tooling service (next to Postgres), migrates the dev database first and
-# installs sqlx-cli into the tooling service's cargo volume on first use.
+# `rust` tooling service (next to Postgres), applies migrations/ to the dev
+# database first and installs sqlx-cli into the tooling service cargo volume on
+# first use.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -21,6 +22,8 @@ exec docker compose --profile tools run --rm ${tty_flag[@]+"${tty_flag[@]}"} \
             cargo install sqlx-cli --version "$SQLX_CLI_VERSION" --locked \
                 --no-default-features --features rustls,postgres
         fi
-        cargo run -p rauction-migrator
+        # query! needs the tables to exist at compile time, so migrate with
+        # sqlx-cli first (the migrator crate cannot compile on a clean database).
+        cargo sqlx migrate run --source migrations
         cargo sqlx prepare --workspace -- --all-targets
     '
