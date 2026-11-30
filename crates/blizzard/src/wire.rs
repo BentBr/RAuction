@@ -6,6 +6,7 @@
     reason = "the unreachable_pub lint forbids a bare pub here, so pub(crate) is the only fit"
 )]
 
+use std::collections::HashMap;
 use std::fmt;
 
 use rauction_domain::TimeLeft;
@@ -92,4 +93,72 @@ impl Visitor<'_> for TimeLeftVisitor {
 /// Unknown buckets fail the whole body: they must be handled, never defaulted.
 fn time_left<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TimeLeft, D::Error> {
     deserializer.deserialize_str(TimeLeftVisitor)
+}
+
+/// A name per locale, e.g. `{"en_US": "Sword", "de_DE": "Schwert"}`.
+pub(crate) type LocaleNames = HashMap<String, String>;
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ItemSearch {
+    pub(crate) results: Vec<SearchResult>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct SearchResult {
+    pub(crate) data: SearchItem,
+}
+
+/// Only the `id` is needed to keep a record; everything else is optional so one
+/// odd record cannot fail a page of 1000.
+#[derive(Debug, Deserialize)]
+pub(crate) struct SearchItem {
+    pub(crate) id: Option<i32>,
+    #[serde(default)]
+    pub(crate) name: LocaleNames,
+    pub(crate) level: Option<i32>,
+    pub(crate) required_level: Option<i32>,
+    pub(crate) item_class: Option<IdRef>,
+    pub(crate) item_subclass: Option<IdRef>,
+    pub(crate) quality: Option<Quality>,
+    pub(crate) media: Option<IdRef>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct IdRef {
+    pub(crate) id: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Quality {
+    #[serde(rename = "type")]
+    pub(crate) kind: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ClassIndex {
+    pub(crate) item_classes: Vec<WireClass>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct WireClass {
+    pub(crate) id: i32,
+    pub(crate) name: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ClassDetail {
+    #[serde(default)]
+    pub(crate) item_subclasses: Vec<WireClass>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Media {
+    #[serde(default)]
+    pub(crate) assets: Vec<MediaAsset>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct MediaAsset {
+    pub(crate) key: String,
+    pub(crate) value: Option<String>,
 }

@@ -1,0 +1,9 @@
+{
+  "_links": {"self": {"href": "https://eu.api.blizzard.com/data/wow/item-class/7?namespace=static-forever-eu"}},
+  "class_id": 7,
+  "name": "Trade Goods",
+  "item_subclasses": [
+    {"key": {"href": "https://eu.api.blizzard.com/data/wow/item-class/7/item-subclass/5?namespace=static-forever-eu"}, "name": "Cloth", "id": 5},
+    {"key": {"href": "https://eu.api.blizzard.com/data/wow/item-class/7/item-subclass/8?namespace=static-forever-eu"}, "name": "Other", "id": 8}
+  ]
+}

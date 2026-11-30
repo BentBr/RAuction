@@ -79,6 +79,11 @@ impl BlizzardClient {
         format!("/data/wow/ruleset/{}/auctions{suffix}", self.cfg.ruleset_id)
     }
 
+    /// The configured locale (`en_US`, `de_DE`, ...).
+    pub(crate) fn locale(&self) -> &str {
+        &self.cfg.locale
+    }
+
     /// GET a dynamic-namespace route with the bearer token. A 401 fetches a new
     /// token and retries once; a second 401 is [`SourceError::Auth`]. No other retries.
     pub(crate) async fn get(
@@ -86,11 +91,32 @@ impl BlizzardClient {
         path: &str,
         since: Option<OffsetDateTime>,
     ) -> Result<Response, SourceError> {
-        let first = self.send(path, since, false).await?;
+        self.get_in(&self.cfg.namespace_dynamic, path, &[], since).await
+    }
+
+    /// GET a static-namespace route (`query` is added next to the namespace), with
+    /// the same token and 401 handling as [`Self::get`].
+    pub(crate) async fn get_static(
+        &self,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<Response, SourceError> {
+        self.get_in(&self.cfg.namespace_static, path, query, None).await
+    }
+
+    async fn get_in(
+        &self,
+        namespace: &str,
+        path: &str,
+        query: &[(&str, &str)],
+        since: Option<OffsetDateTime>,
+    ) -> Result<Response, SourceError> {
+        let request = Request { namespace, path, query, since };
+        let first = self.send(&request, false).await?;
         if first.status() != StatusCode::UNAUTHORIZED {
             return Ok(first);
         }
-        let second = self.send(path, since, true).await?;
+        let second = self.send(&request, true).await?;
         if second.status() == StatusCode::UNAUTHORIZED {
             return Err(SourceError::Auth);
         }
@@ -99,8 +125,7 @@ impl BlizzardClient {
 
     async fn send(
         &self,
-        path: &str,
-        since: Option<OffsetDateTime>,
+        request: &Request<'_>,
         force_new_token: bool,
     ) -> Result<Response, SourceError> {
         let token = if force_new_token {
@@ -108,17 +133,26 @@ impl BlizzardClient {
         } else {
             self.tokens.current(&self.http, &self.cfg).await?
         };
-        let url = format!("{}{path}", self.cfg.api_url.trim_end_matches('/'));
-        let mut request = self
+        let url = format!("{}{}", self.cfg.api_url.trim_end_matches('/'), request.path);
+        let mut builder = self
             .http
             .get(url)
-            .query(&[("namespace", self.cfg.namespace_dynamic.as_str())])
+            .query(&[("namespace", request.namespace)])
+            .query(request.query)
             .bearer_auth(token.expose());
-        if let Some(since) = since {
-            request = request.header(IF_MODIFIED_SINCE, format_http_date(since)?);
+        if let Some(since) = request.since {
+            builder = builder.header(IF_MODIFIED_SINCE, format_http_date(since)?);
         }
-        request.send().await.map_err(http_error)
+        builder.send().await.map_err(http_error)
     }
+}
+
+/// One GET: where, in which namespace, with which extra query and `If-Modified-Since`.
+struct Request<'a> {
+    namespace: &'a str,
+    path: &'a str,
+    query: &'a [(&'a str, &'a str)],
+    since: Option<OffsetDateTime>,
 }
 
 /// Map a transport error without its URL; the message never holds credentials.

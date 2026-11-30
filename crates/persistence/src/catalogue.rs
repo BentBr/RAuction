@@ -1,0 +1,141 @@
+//! The item catalogue: items, classes and icon URLs.
+
+use rauction_domain::{CatalogueItem, ItemClass, ItemId};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+
+use crate::error::PersistenceError;
+
+/// Insert or update catalogue items and return the rows written.
+///
+/// `synced_at` becomes `now`. The icon URL is never touched, so a re-sync keeps
+/// icons that were already resolved. When an ID appears twice in `items`, the
+/// last one wins.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn upsert_items(
+    pool: &PgPool,
+    items: &[CatalogueItem],
+    now: OffsetDateTime,
+) -> Result<u64, PersistenceError> {
+    // One row per ID: ON CONFLICT cannot touch the same row twice in a statement.
+    let mut unique: Vec<&CatalogueItem> = Vec::with_capacity(items.len());
+    for item in items.iter().rev() {
+        if !unique.iter().any(|seen| seen.id == item.id) {
+            unique.push(item);
+        }
+    }
+    let ids: Vec<i32> = unique.iter().map(|i| i.id.0).collect();
+    let names: Vec<String> = unique.iter().map(|i| i.name.clone()).collect();
+    let qualities: Vec<String> = unique.iter().map(|i| i.quality.clone()).collect();
+    let classes: Vec<i32> = unique.iter().map(|i| i.class_id).collect();
+    let subclasses: Vec<i32> = unique.iter().map(|i| i.subclass_id).collect();
+    let levels: Vec<i32> = unique.iter().map(|i| i.level).collect();
+    let required: Vec<i32> = unique.iter().map(|i| i.required_level).collect();
+    let media: Vec<i32> = unique.iter().map(|i| i.media_id).collect();
+    let result = sqlx::query!(
+        "INSERT INTO items \
+             (id, name, quality, class_id, subclass_id, level, required_level, media_id, synced_at) \
+         SELECT id, name, quality, class_id, subclass_id, level, required_level, media_id, $9 \
+         FROM UNNEST($1::int4[], $2::text[], $3::text[], $4::int4[], $5::int4[], $6::int4[], \
+                     $7::int4[], $8::int4[]) \
+              AS t(id, name, quality, class_id, subclass_id, level, required_level, media_id) \
+         ON CONFLICT (id) DO UPDATE SET \
+             name = EXCLUDED.name, quality = EXCLUDED.quality, class_id = EXCLUDED.class_id, \
+             subclass_id = EXCLUDED.subclass_id, level = EXCLUDED.level, \
+             required_level = EXCLUDED.required_level, media_id = EXCLUDED.media_id, \
+             synced_at = EXCLUDED.synced_at",
+        &ids,
+        &names,
+        &qualities,
+        &classes,
+        &subclasses,
+        &levels,
+        &required,
+        &media,
+        now,
+    )
+    .execute(pool)
+    .await?;
+    Ok(result.rows_affected())
+}
+
+/// Insert or rename classes and their subclasses in one transaction. Rows that
+/// are no longer in `classes` are kept.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn upsert_classes(pool: &PgPool, classes: &[ItemClass]) -> Result<(), PersistenceError> {
+    let class_ids: Vec<i32> = classes.iter().map(|c| c.id).collect();
+    let class_names: Vec<String> = classes.iter().map(|c| c.name.clone()).collect();
+    let mut sub_classes: Vec<i32> = Vec::new();
+    let mut sub_ids: Vec<i32> = Vec::new();
+    let mut sub_names: Vec<String> = Vec::new();
+    for class in classes {
+        for (id, name) in &class.subclasses {
+            sub_classes.push(class.id);
+            sub_ids.push(*id);
+            sub_names.push(name.clone());
+        }
+    }
+    let mut tx = pool.begin().await?;
+    sqlx::query!(
+        "INSERT INTO item_classes (id, name) \
+         SELECT * FROM UNNEST($1::int4[], $2::text[]) \
+         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name",
+        &class_ids,
+        &class_names,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO item_subclasses (class_id, id, name) \
+         SELECT * FROM UNNEST($1::int4[], $2::int4[], $3::text[]) \
+         ON CONFLICT (class_id, id) DO UPDATE SET name = EXCLUDED.name",
+        &sub_classes,
+        &sub_ids,
+        &sub_names,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Up to `limit` item IDs, ascending, that have no icon lookup yet and that are
+/// or were listed (the ID appears in `listings` or `item_daily`).
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn items_missing_icon(
+    pool: &PgPool,
+    limit: i64,
+) -> Result<Vec<ItemId>, PersistenceError> {
+    let rows = sqlx::query!(
+        "SELECT id FROM items \
+         WHERE icon_url IS NULL \
+           AND id IN (SELECT item_id FROM listings UNION SELECT item_id FROM item_daily) \
+         ORDER BY id LIMIT $1",
+        limit,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
+}
+
+/// Store the icon URL of an item. `None` stores an empty string: the item was
+/// looked up and has no icon, so it is not looked up again.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn set_icon(
+    pool: &PgPool,
+    item: ItemId,
+    url: Option<&str>,
+) -> Result<(), PersistenceError> {
+    sqlx::query!("UPDATE items SET icon_url = $2 WHERE id = $1", item.0, url.unwrap_or_default())
+        .execute(pool)
+        .await?;
+    Ok(())
+}

@@ -1,0 +1,94 @@
+//! `CatalogueSource` for the Blizzard client: item search, classes and icons.
+
+use async_trait::async_trait;
+use rauction_domain::{CatalogueItem, CatalogueSource, ItemClass, ItemId, SourceError};
+use reqwest::StatusCode;
+
+use crate::auctions::{decode, require_ok};
+use crate::client::{BlizzardClient, http_error};
+use crate::wire::{
+    ClassDetail, ClassIndex, ItemSearch, LocaleNames, Media, MediaAsset, SearchItem,
+};
+
+/// The fallback locale every item has a name in.
+const FALLBACK_LOCALE: &str = "en_US";
+/// The largest page the search allows.
+const PAGE_SIZE: &str = "1000";
+
+#[async_trait]
+impl CatalogueSource for BlizzardClient {
+    async fn item_page(&self, after_id: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
+        // Keyset by ID: page numbers are capped, an ID range is not.
+        let first = after_id.0.saturating_add(1);
+        let range = format!("[{first},]");
+        let query = [("orderby", "id"), ("_pageSize", PAGE_SIZE), ("id", range.as_str())];
+        let response = self.get_static("/data/wow/search/item", &query).await?;
+        require_ok(&response)?;
+        let page: ItemSearch = decode(&response.bytes().await.map_err(http_error)?)?;
+        Ok(page.results.into_iter().filter_map(|r| catalogue_item(r.data, self.locale())).collect())
+    }
+
+    async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
+        let locale = [("locale", self.locale())];
+        let response = self.get_static("/data/wow/item-class/index", &locale).await?;
+        require_ok(&response)?;
+        let index: ClassIndex = decode(&response.bytes().await.map_err(http_error)?)?;
+        let mut classes = Vec::with_capacity(index.item_classes.len());
+        for class in index.item_classes {
+            let detail = self.class_detail(class.id).await?;
+            classes.push(ItemClass {
+                id: class.id,
+                name: class.name,
+                subclasses: detail.item_subclasses.into_iter().map(|s| (s.id, s.name)).collect(),
+            });
+        }
+        Ok(classes)
+    }
+
+    async fn icon_url(&self, item: ItemId) -> Result<Option<String>, SourceError> {
+        let route = format!("/data/wow/media/item/{item}");
+        let response = self.get_static(&route, &[("locale", self.locale())]).await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        require_ok(&response)?;
+        let media: Media = decode(&response.bytes().await.map_err(http_error)?)?;
+        Ok(media.assets.into_iter().find_map(icon_of))
+    }
+}
+
+impl BlizzardClient {
+    async fn class_detail(&self, class_id: i32) -> Result<ClassDetail, SourceError> {
+        let route = format!("/data/wow/item-class/{class_id}");
+        let response = self.get_static(&route, &[("locale", self.locale())]).await?;
+        require_ok(&response)?;
+        decode(&response.bytes().await.map_err(http_error)?)
+    }
+}
+
+/// `None` (record skipped) without an ID.
+fn catalogue_item(data: SearchItem, locale: &str) -> Option<CatalogueItem> {
+    Some(CatalogueItem {
+        id: ItemId(data.id?),
+        name: pick_name(&data.name, locale),
+        quality: data.quality.and_then(|q| q.kind).unwrap_or_default(),
+        class_id: data.item_class.and_then(|c| c.id).unwrap_or_default(),
+        subclass_id: data.item_subclass.and_then(|c| c.id).unwrap_or_default(),
+        level: data.level.unwrap_or_default(),
+        required_level: data.required_level.unwrap_or_default(),
+        media_id: data.media.and_then(|m| m.id).unwrap_or_default(),
+    })
+}
+
+/// The configured locale, then `en_US`, else empty (the read layer shows `Item #<id>`).
+fn pick_name(names: &LocaleNames, locale: &str) -> String {
+    names.get(locale).or_else(|| names.get(FALLBACK_LOCALE)).cloned().unwrap_or_default()
+}
+
+/// The icon asset's URL, only when it is `https` (it ends up in an `<img src>`).
+fn icon_of(asset: MediaAsset) -> Option<String> {
+    if asset.key != "icon" {
+        return None;
+    }
+    asset.value.filter(|url| url.strip_prefix("https://").is_some_and(|rest| !rest.is_empty()))
+}

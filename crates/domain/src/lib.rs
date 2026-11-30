@@ -2,6 +2,7 @@
 //! sold rule, the clock and the source traits. No I/O, no internal crate
 //! dependencies (enforced by `crates/arch-tests`).
 
+pub mod catalogue;
 pub mod clock;
 pub mod deals;
 pub mod ids;
@@ -11,6 +12,7 @@ pub mod sold;
 pub mod source;
 pub mod variant;
 
+pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass};
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use deals::{Deal, DealInput, DealParams, rank, score};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};

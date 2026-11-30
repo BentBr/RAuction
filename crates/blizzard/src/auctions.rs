@@ -1,5 +1,10 @@
 //! `AuctionSource` for the Blizzard client: the house index and snapshots.
 
+#![expect(
+    clippy::redundant_pub_crate,
+    reason = "the unreachable_pub lint forbids a bare pub here, so pub(crate) is the only fit"
+)]
+
 use async_trait::async_trait;
 use rauction_domain::{
     AuctionId, AuctionSource, Copper, House, HouseId, ItemId, Listing, Snapshot, SnapshotKind,
@@ -55,14 +60,14 @@ impl AuctionSource for BlizzardClient {
     }
 }
 
-fn require_ok(response: &Response) -> Result<(), SourceError> {
+pub(crate) fn require_ok(response: &Response) -> Result<(), SourceError> {
     match response.status() {
         StatusCode::OK => Ok(()),
         other => Err(SourceError::Status(other.as_u16())),
     }
 }
 
-fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, SourceError> {
+pub(crate) fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, SourceError> {
     serde_json::from_slice(body).map_err(|e| SourceError::Decode(e.to_string()))
 }
 

@@ -2,6 +2,7 @@
 //! pool, the installation guard and the repositories; business rules stay in
 //! `rauction-domain`.
 
+pub mod catalogue;
 mod error;
 mod installation;
 pub mod markets;
