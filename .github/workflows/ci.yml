@@ -271,6 +271,10 @@ jobs:
     # no cross-fork token issues.
     coverage-publish:
         needs: coverage
+        # Two quick pushes to main must not race on the gh-pages push.
+        concurrency:
+            group: coverage-publish
+            cancel-in-progress: false
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         runs-on: ubuntu-latest
         timeout-minutes: 10

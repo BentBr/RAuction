@@ -85,6 +85,11 @@ not depend on the proxy.
 no tooling services, no published ports. Put a `.env` next to it (see Configuration; at least
 `POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
 
+GHCR packages are private by default, so the first pull on a server needs `docker login ghcr.io` with
+a token the operator provides (a personal access token with `read:packages`; never store it in the
+repository). The `latest` tag exists only after the first release has published the images; before
+that, pin a version that exists.
+
 ```bash
 # Pull the images and start the stack (the migrator runs first, then the scanner)
 docker compose -f compose.prod.yaml pull
