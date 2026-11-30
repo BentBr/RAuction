@@ -84,7 +84,7 @@ community and confirmed by our own requests.
   (Consumable, Weapon, Armor, Trade Goods with Cloth, Herb and so on).
 - Icons: `GET /data/wow/media/item/{id}` gives an official icon URL on
   `render.worldofwarcraft.com`. No scraping is needed.
-- Refresh interval: being measured (see "Scan frequency").
+- Refresh interval: once per hour per house (see "Scan frequency").
 
 ## Approaches
 
@@ -195,12 +195,28 @@ host. (Call)
 
 ### Scan frequency
 
-Bent wants updates more often than hourly. The scanner cannot get fresher data than Blizzard
-publishes, so it checks every `SCAN_INTERVAL_SECONDS` (default 600) with `If-Modified-Since` and
-downloads only when a house has new data. The real publishing interval is being measured with a
-one-minute poll over about three hours; the result is recorded here:
+Bent wants updates as early as possible. The scanner cannot get fresher data than Blizzard
+publishes, so the goal is to fetch each new snapshot within a couple of minutes of publication.
 
-- Measured interval: (pending)
+Measured on 2026-11-30 (one-minute poll, one full cycle): Blizzard publishes each house once per
+hour, at a fixed minute that differs slightly per house (house 125: 19:21:43 then 20:21:44; house
+110, item auctions and commodities: 19:23:05 then 20:23:35). `Last-Modified` is the generation
+time; the new file became visible about one to two minutes after it.
+
+Schedule (Bent decided on 2026-11-30: query right after the update, and re-check every few minutes
+while the data is unchanged). Per house and kind, with `last` = the stored `Last-Modified`:
+
+- Expected next publication: `last + SCAN_EXPECTED_PERIOD_SECONDS` (default 3600).
+- Before that time, the next check is at the expected time plus `SCAN_PUBLISH_DELAY_SECONDS`
+  (default 60), but never later than `SCAN_INTERVAL_SECONDS` (default 600) from now. The 10-minute
+  fallback keeps the scanner correct if Blizzard changes its rhythm.
+- From the expected time on, while the answer is still "not modified", it re-checks every
+  `SCAN_RETRY_SECONDS` (default 120).
+- With no stored snapshot yet, it checks immediately.
+
+"Unchanged" is decided by `If-Modified-Since` (the server answers 304 with no body), not by
+downloading and hashing the file: that gives the same answer without transferring 150 MB. The
+writer additionally refuses a snapshot whose `Last-Modified` is already stored.
 
 A failed scan is logged, stored as a `scans` row with status `failed`, and retried on the next
 tick. One market failing does not stop the others. The scanner exposes no HTTP port; its health is
@@ -327,7 +343,10 @@ BNET_NAMESPACE_STATIC=static-forever-eu
 BNET_LOCALE=en_GB
 BNET_RULESET_ID=1                        # 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP
 
-SCAN_INTERVAL_SECONDS=600
+SCAN_INTERVAL_SECONDS=600                # fallback: longest gap between checks
+SCAN_EXPECTED_PERIOD_SECONDS=3600        # how often Blizzard publishes
+SCAN_PUBLISH_DELAY_SECONDS=60            # wait after the expected publication time
+SCAN_RETRY_SECONDS=120                   # re-check pace once a publication is due
 ITEM_LOOKUPS_PER_SECOND=10
 RETENTION_ITEM_STATS_DAYS=30
 RETENTION_ENDED_LISTINGS_DAYS=30
