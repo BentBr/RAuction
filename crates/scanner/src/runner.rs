@@ -1,0 +1,168 @@
+//! The update-aware loop: a next-check time per endpoint, driven by the hot-window schedule.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::time::Duration as StdDuration;
+
+use rauction_domain::{AuctionSource, Clock, HouseId, Schedule, next_check};
+use rauction_persistence::{Db, markets};
+use time::{Duration, OffsetDateTime};
+use tracing::{debug, error};
+
+use crate::scan::{
+    Endpoint, KINDS, Outcome, ScanReport, check_endpoint, known_houses, modified_at,
+};
+use crate::shutdown::Shutdown;
+
+/// The house index is fetched again after this long.
+const HOUSES_REFRESH: Duration = Duration::hours(1);
+
+#[derive(Debug, Clone, Copy)]
+struct EndpointState {
+    /// Newest source time known: the stored one, or a rejected snapshot's.
+    seen: Option<OffsetDateTime>,
+    next_check: OffsetDateTime,
+}
+
+/// Scans the endpoints that are due and remembers when each is due next.
+pub struct Scanner {
+    source: Arc<dyn AuctionSource>,
+    clock: Arc<dyn Clock>,
+    schedule: Schedule,
+    houses: Vec<HouseId>,
+    /// When the house index is fetched next; `None` before the first fetch.
+    houses_due: Option<OffsetDateTime>,
+    states: HashMap<Endpoint, EndpointState>,
+}
+
+impl std::fmt::Debug for Scanner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Scanner")
+            .field("schedule", &self.schedule)
+            .field("houses", &self.houses)
+            .field("endpoints", &self.states.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Scanner {
+    #[must_use]
+    pub fn new(source: Arc<dyn AuctionSource>, clock: Arc<dyn Clock>, schedule: Schedule) -> Self {
+        Self {
+            source,
+            clock,
+            schedule,
+            houses: Vec::new(),
+            houses_due: None,
+            states: HashMap::new(),
+        }
+    }
+
+    /// The earliest next-check time (an endpoint's, or the next house index
+    /// fetch), if anything is scheduled.
+    #[must_use]
+    pub fn next_wake(&self) -> Option<OffsetDateTime> {
+        self.states.values().map(|s| s.next_check).chain(self.houses_due).min()
+    }
+
+    /// How long the loop may sleep: until the earliest next check, at least one
+    /// second (also when nothing is scheduled yet).
+    #[must_use]
+    pub fn sleep_for(&self) -> StdDuration {
+        let secs = self.next_wake().map_or(1, |wake| {
+            wake.unix_timestamp().saturating_sub(self.clock.now().unix_timestamp())
+        });
+        StdDuration::from_secs(u64::try_from(secs).unwrap_or(1).max(1))
+    }
+
+    /// Check every endpoint that is due, house by house. A shutdown request is
+    /// honoured between houses: the house in progress is finished.
+    pub async fn run_due(&mut self, db: &Db, stop: &Shutdown) -> ScanReport {
+        self.sync_houses(db).await;
+        let now = self.clock.now();
+        let mut due: Vec<Endpoint> =
+            self.states.iter().filter(|(_, s)| s.next_check <= now).map(|(e, _)| *e).collect();
+        due.sort_by_key(|e| (e.house, e.kind == rauction_domain::SnapshotKind::Commodities));
+
+        let mut report = ScanReport::default();
+        let mut current: Option<HouseId> = None;
+        for endpoint in due {
+            if current != Some(endpoint.house) && stop.is_requested() {
+                break;
+            }
+            current = Some(endpoint.house);
+            let outcome = self.check(db, endpoint).await;
+            report.count(outcome);
+        }
+        report
+    }
+
+    async fn check(&mut self, db: &Db, endpoint: Endpoint) -> Outcome {
+        let seen = self.states.get(&endpoint).and_then(|s| s.seen);
+        let checked = check_endpoint(db, &*self.source, &*self.clock, endpoint, seen).await;
+        let now = self.clock.now();
+        let next = self.next_after(checked.outcome, checked.seen, now);
+        debug!(
+            house = %endpoint.house, kind = endpoint.kind.as_str(), ?checked.outcome,
+            seen = ?checked.seen, next_check = %next, "checked endpoint"
+        );
+        self.states.insert(endpoint, EndpointState { seen: checked.seen, next_check: next });
+        checked.outcome
+    }
+
+    /// An endpoint that failed and has nothing stored waits a whole interval:
+    /// "no snapshot yet" means "check now", which must not turn a persistent
+    /// failure into a loop.
+    fn next_after(
+        &self,
+        outcome: Outcome,
+        seen: Option<OffsetDateTime>,
+        now: OffsetDateTime,
+    ) -> OffsetDateTime {
+        if outcome == Outcome::Failed && seen.is_none() {
+            return now.checked_add(Duration::seconds(self.schedule.interval_secs)).unwrap_or(now);
+        }
+        next_check(seen, now, &self.schedule)
+    }
+
+    /// Bring the endpoint states in line with the house index and the stored
+    /// markets: new endpoints are seeded from their stored `Last-Modified`,
+    /// endpoints of vanished houses are dropped.
+    async fn sync_houses(&mut self, db: &Db) {
+        let now = self.clock.now();
+        if self.houses_due.is_none_or(|at| at <= now) {
+            let known = known_houses(db, &*self.source).await;
+            // A failed fetch is retried after one interval, not on the next round.
+            let wait = if known.refreshed {
+                HOUSES_REFRESH
+            } else {
+                Duration::seconds(self.schedule.interval_secs)
+            };
+            self.houses_due = Some(now.checked_add(wait).unwrap_or(now));
+            if !known.ids.is_empty() {
+                self.houses = known.ids;
+            }
+        }
+        let rows = match markets::list(db).await {
+            Ok(rows) => rows,
+            Err(e) => {
+                error!(error = %e, "could not read the stored markets");
+                return;
+            }
+        };
+        let houses = self.houses.clone();
+        self.states.retain(|endpoint, _| houses.contains(&endpoint.house));
+        for house in houses {
+            for kind in KINDS {
+                let endpoint = Endpoint { house, kind };
+                if self.states.contains_key(&endpoint) {
+                    continue;
+                }
+                let seen =
+                    rows.iter().find(|r| r.house_id == house).and_then(|r| modified_at(r, kind));
+                let next = next_check(seen, now, &self.schedule);
+                self.states.insert(endpoint, EndpointState { seen, next_check: next });
+            }
+        }
+    }
+}

@@ -61,6 +61,25 @@ services:
                 condition: service_healthy
         restart: "no"
 
+    # The scan loop, the catalogue sync and pruning. Reads DATABASE_URL (from the
+    # shared anchor) and the BNET_* credentials from .env; publishes no port.
+    scanner:
+        build:
+            context: .
+            dockerfile: .docker/scanner.Dockerfile
+        # Optional so `docker compose config` works without a .env (CI).
+        env_file:
+            - path: .env
+              required: false
+        environment:
+            DATABASE_URL: *database_url
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        restart: unless-stopped
+        # Lets the current house finish after SIGTERM before Docker kills the container.
+        stop_grace_period: 120s
+
 volumes:
     pgdata:
     rust-target:

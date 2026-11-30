@@ -56,6 +56,22 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `API_BIND` | `0.0.0.0:8080` | API listen address |
 | `HTTP_PORT` | `8080` | Published HTTP port |
 
+## Scanner
+
+`docker compose up -d --build scanner` runs the migrator, then the scanner service (restarts unless
+stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. What it does:
+
+- Scans every auction house, item and commodity auctions separately. Blizzard publishes each about
+  once an hour, so the scanner checks every `SCAN_INTERVAL_SECONDS` until shortly before the
+  expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
+  around it (see the design spec, "Scan frequency"). A check that finds nothing new is a cheap
+  `If-Modified-Since` request.
+- Syncs the item catalogue and icons at start and then daily, in its own task.
+- Prunes old rows once per UTC day (`RETENTION_*`).
+- `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
+- Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
+  check time. They never contain the client secret, the token or the database URL.
+
 ## Tests
 
 Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example

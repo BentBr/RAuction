@@ -1492,6 +1492,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "rauction-scanner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "rauction-blizzard",
+ "rauction-config",
+ "rauction-domain",
+ "rauction-persistence",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

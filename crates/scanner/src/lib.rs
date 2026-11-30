@@ -1,0 +1,22 @@
+//! The scanner service: the update-aware scan loop, the catalogue sync and the
+//! daily prune. `main` wires them to the environment, the Blizzard client and
+//! Postgres; everything here is driven through traits and an injected clock so
+//! it can be tested with a scripted source.
+
+mod app;
+mod catalogue_sync;
+mod error;
+mod prune;
+mod runner;
+mod scan;
+mod settings;
+mod shutdown;
+
+pub use app::run;
+pub use catalogue_sync::sync_catalogue;
+pub use error::ScannerError;
+pub use prune::{prune, prune_due};
+pub use runner::Scanner;
+pub use scan::{Checked, Endpoint, Outcome, ScanReport, check_endpoint, scan_once};
+pub use settings::{Settings, blizzard_config, schedule};
+pub use shutdown::{Shutdown, ShutdownTrigger};
