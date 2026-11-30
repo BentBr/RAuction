@@ -1,8 +1,8 @@
 //! When to check an auction endpoint next.
 //!
 //! Blizzard publishes each house about once per hour. The scanner checks often
-//! in a hot window around the expected publication and slowly elsewhere (see the
-//! design spec, "Scan frequency"). Pure arithmetic on instants: no clock, no I/O.
+//! in a hot window around the expected publication and slowly elsewhere.
+//! Pure arithmetic on instants: no clock, no I/O.
 
 use time::{Duration, OffsetDateTime};
 
