@@ -7,6 +7,7 @@
 
 pub mod deps;
 pub mod docs;
+pub mod release;
 pub mod repo;
 pub mod rules;
 pub mod skills;

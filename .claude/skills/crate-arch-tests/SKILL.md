@@ -22,6 +22,8 @@ CI) therefore enforces them. The crate depends on no internal crate and is exclu
 | Every file in `scripts/` and every rdt command is documented in the README | `src/docs.rs` | `crates/arch-tests/tests/docs_coverage.rs` |
 | Every `crates/<dir>` has a `crate-<dir>` skill; paths quoted in skills, agents and `CLAUDE.md` exist | `src/skills.rs` | `crates/arch-tests/tests/skill_refs.rs` |
 
+| Every workspace package has a `Cargo.lock` version entry in `release-please-config.json` (the images build with `--locked`) | `src/release.rs` | `crates/arch-tests/tests/release_lock.rs` |
+
 `src/repo.rs` finds the repository root and the workspace packages through `cargo_metadata`;
 `src/violation.rs` holds `Violation` and `report`.
 

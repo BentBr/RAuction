@@ -11,7 +11,14 @@
             "prerelease": false,
             "include-v-in-tag": true,
             "extra-files": [
-                "Cargo.toml"
+                "Cargo.toml",
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-arch-tests')].version" },
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-blizzard')].version" },
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-config')].version" },
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-domain')].version" },
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-migrator')].version" },
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-persistence')].version" },
+                { "type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='rauction-scanner')].version" }
             ]
         }
     }
