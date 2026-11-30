@@ -95,6 +95,12 @@ Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper
 `tools`), `migrator` (runs once) and `scanner`. Config: `.env` from `.env.example`; only
 `rauction-config` reads it.
 
+Local routing: every service joins the `rauction` network as `<service>.rauction.docker`
+(`DATABASE_URL` uses `postgres.rauction.docker`). A service with an HTTP port sets `VIRTUAL_HOST` and
+`VIRTUAL_PORT` for the dinghy-http-proxy. Reserved names: `rauction.docker` (frontend) and
+`api.rauction.docker` (API, Swagger under `/api/docs`). Setup and troubleshooting: README, "Local
+routing".
+
 ## Engineering principles
 
 Never copy code, abstract it. Money is copper (`i64`), ratios basis points, no floats. Time only through

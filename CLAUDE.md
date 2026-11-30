@@ -12,7 +12,7 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
   machines IT marked as Rust dev machines (marker file `/Library/Application Support/ClaudeCode/dev-machine`
   on macOS); elsewhere Rust runs in Docker. Never install Rust, Node, pnpm or a database on the host.
 - Tests that need Postgres run inside the compose network:
-  `./scripts/cargo-in-network.sh test -p <package> --test <name>`. Postgres is `postgres:5432` inside
+  `./scripts/cargo-in-network.sh test -p <package> --test <name>`. Postgres is `postgres.rauction.docker:5432` inside
   the network and `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` on the host.
 - sqlx is offline by default: `.cargo/config.toml` sets `SQLX_OFFLINE=true` (host cargo, hooks, IDE) and
   the compose `rust` service defaults to it too, so `query!` is checked against the committed `.sqlx/`.

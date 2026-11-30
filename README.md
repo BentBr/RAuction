@@ -21,6 +21,60 @@ volume history, and suggests buys.
 
 Everything runs in Docker. Do not install Rust, Node or a database to run project code.
 
+## Local routing
+
+Every compose service joins the `rauction` network under the alias `<service>.rauction.docker`
+(`postgres.rauction.docker`, `migrator.rauction.docker`, `scanner.rauction.docker`,
+`rust.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
+uses `postgres.rauction.docker`. A service with an HTTP port also sets `VIRTUAL_HOST` and
+`VIRTUAL_PORT`, so the browser reaches it as `http://<name>.docker` without a published port.
+
+How it works: the [dinghy-http-proxy](https://github.com/codekitchen/dinghy-http-proxy) container
+watches the Docker socket, joins the networks of containers that set `VIRTUAL_HOST` and proxies port 80
+to them by hostname. It also runs a small DNS server on UDP port 19322 that answers every `*.docker`
+name with `127.0.0.1`. macOS sends `.docker` lookups there because of the `/etc/resolver/docker` file.
+
+One-time setup on the host (macOS), once per machine:
+
+```bash
+# The proxy and DNS container (restarts with Docker)
+docker run -d --restart=always \
+   -v /var/run/docker.sock:/tmp/docker.sock:ro \
+   -v ~/.dinghy/certs:/etc/nginx/certs \
+   -p 80:80 -p 443:443 -p 19322:19322/udp \
+   -e CONTAINER_NAME=http-proxy \
+   --name http-proxy \
+   codekitchen/dinghy-http-proxy
+
+# Send *.docker lookups to it
+sudo mkdir -pv /etc/resolver
+sudo bash -c 'echo "nameserver 127.0.0.1" > /etc/resolver/docker'
+sudo bash -c 'echo "port 19322" >> /etc/resolver/docker'
+```
+
+Reserved hostnames:
+
+| Hostname | Service |
+| --- | --- |
+| `rauction.docker` | Frontend |
+| `api.rauction.docker` | API, Swagger under `/api/docs` |
+| `postgres.rauction.docker` | Postgres (network alias only, no HTTP) |
+| `migrator.rauction.docker`, `scanner.rauction.docker`, `rust.rauction.docker` | Network aliases only, no HTTP |
+
+The frontend and the API names are reserved for those services. Services without an HTTP port are
+reachable by their network alias only, inside the compose network.
+
+When a name does not resolve, check in this order:
+
+1. `docker ps --filter name=http-proxy`: the proxy container is running (`docker start http-proxy`).
+2. `cat /etc/resolver/docker` shows `nameserver 127.0.0.1` and `port 19322`.
+3. `dscacheutil -q host -a name rauction.docker` answers `127.0.0.1` (macOS caches DNS; `sudo killall -HUP mDNSResponder` clears it).
+4. The service is up (`docker compose ps`) and sets `VIRTUAL_HOST` and `VIRTUAL_PORT`.
+5. Port 80 on the host is free: another web server on it hides the proxy.
+
+Inside the compose network the aliases need none of this. CI uses a Postgres service container and does
+not depend on the proxy.
+
 ## Configuration
 
 Secrets live in a local, git-ignored `.env`, which compose hands to containers via
@@ -79,7 +133,7 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 
 Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example
 `./scripts/cargo-in-network.sh test -p rauction-config`. The wrapper runs cargo in the compose
-`rust` service, which sits in the same network as Postgres (`postgres:5432` inside the network;
+`rust` service, which sits in the same network as Postgres (`postgres.rauction.docker:5432` inside the network;
 published on `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` for the host). The repository rules in
 `crates/arch-tests` (crate boundaries, SQL only in persistence, workflow timeouts, this README)
 run with `cargo test -p rauction-arch-tests`.
