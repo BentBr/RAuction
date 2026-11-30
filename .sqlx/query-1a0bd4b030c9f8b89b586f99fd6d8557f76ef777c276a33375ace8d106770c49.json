@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO item_stats (scan_id, house_id, item_id, min_price, median_price, quantity, listing_count, at) VALUES ($1, 1, $2, 1, 1, 1, 1, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1a0bd4b030c9f8b89b586f99fd6d8557f76ef777c276a33375ace8d106770c49"
+}

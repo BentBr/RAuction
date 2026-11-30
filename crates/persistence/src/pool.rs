@@ -1,3 +1,4 @@
+use std::ops::Deref;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -25,4 +26,38 @@ pub async fn connect(url: &str) -> Result<PgPool, PersistenceError> {
         .connect_with(options)
         .await?;
     Ok(pool)
+}
+
+/// The connection pool as this crate hands it to binaries.
+///
+/// Binaries that may not depend on sqlx (the scanner, the API) hold a `Db` and
+/// pass `&db` to the repository functions: it derefs to the pool they take.
+/// [`connect`] stays for callers that need the raw pool (the migrator, tests).
+#[derive(Debug, Clone)]
+pub struct Db {
+    pool: PgPool,
+}
+
+impl Db {
+    /// [`connect`], wrapped.
+    ///
+    /// # Errors
+    /// As [`connect`].
+    pub async fn connect(url: &str) -> Result<Self, PersistenceError> {
+        connect(url).await.map(Self::from)
+    }
+}
+
+impl From<PgPool> for Db {
+    fn from(pool: PgPool) -> Self {
+        Self { pool }
+    }
+}
+
+impl Deref for Db {
+    type Target = PgPool;
+
+    fn deref(&self) -> &PgPool {
+        &self.pool
+    }
 }

@@ -9,8 +9,9 @@ use crate::error::PersistenceError;
 /// Insert or update catalogue items and return the rows written.
 ///
 /// `synced_at` becomes `now`. The icon URL is never touched, so a re-sync keeps
-/// icons that were already resolved. When an ID appears twice in `items`, the
-/// last one wins.
+/// icons that were already resolved. An empty `name` or `quality` never
+/// overwrites a stored non-empty one (a locale hiccup must not blank an item).
+/// When an ID appears twice in `items`, the last one wins.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -19,6 +20,9 @@ pub async fn upsert_items(
     items: &[CatalogueItem],
     now: OffsetDateTime,
 ) -> Result<u64, PersistenceError> {
+    if items.is_empty() {
+        return Ok(0);
+    }
     // One row per ID: ON CONFLICT cannot touch the same row twice in a statement.
     let mut unique: Vec<&CatalogueItem> = Vec::with_capacity(items.len());
     for item in items.iter().rev() {
@@ -42,7 +46,9 @@ pub async fn upsert_items(
                      $7::int4[], $8::int4[]) \
               AS t(id, name, quality, class_id, subclass_id, level, required_level, media_id) \
          ON CONFLICT (id) DO UPDATE SET \
-             name = EXCLUDED.name, quality = EXCLUDED.quality, class_id = EXCLUDED.class_id, \
+             name = COALESCE(NULLIF(EXCLUDED.name, ''), items.name), \
+             quality = COALESCE(NULLIF(EXCLUDED.quality, ''), items.quality), \
+             class_id = EXCLUDED.class_id, \
              subclass_id = EXCLUDED.subclass_id, level = EXCLUDED.level, \
              required_level = EXCLUDED.required_level, media_id = EXCLUDED.media_id, \
              synced_at = EXCLUDED.synced_at",

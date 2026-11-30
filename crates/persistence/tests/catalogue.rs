@@ -90,6 +90,39 @@ async fn upsert_items_of_nothing_writes_nothing() {
 }
 
 #[tokio::test]
+async fn upsert_items_keeps_a_stored_name_and_quality_when_the_new_ones_are_empty() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(1, "Sword")], t0()).await.unwrap();
+
+    let blank =
+        CatalogueItem { name: String::new(), quality: String::new(), level: 12, ..item(1, "") };
+    upsert_items(&db.pool, &[blank], t0()).await.unwrap();
+
+    let row = sqlx::query!("SELECT name, quality, level FROM items WHERE id = 1")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(row.name, "Sword", "name kept");
+    assert_eq!(row.quality, "COMMON", "quality kept");
+    assert_eq!(row.level, 12, "other fields still update");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn upsert_items_stores_an_empty_name_for_a_new_item() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[CatalogueItem { name: String::new(), ..item(9, "") }], t0())
+        .await
+        .unwrap();
+    let name = sqlx::query_scalar!("SELECT name FROM items WHERE id = 9")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(name, "", "a first sync may carry no name");
+    db.teardown().await;
+}
+
+#[tokio::test]
 async fn upsert_items_keeps_the_last_duplicate_in_one_call() {
     let db = TestDb::new().await;
     upsert_items(&db.pool, &[item(1, "First"), item(1, "Second")], t0()).await.unwrap();

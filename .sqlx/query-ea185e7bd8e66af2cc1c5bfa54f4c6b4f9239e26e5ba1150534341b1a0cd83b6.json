@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listings (house_id, auction_id, kind, item_id, quantity, unit_price, time_left, first_seen_at, last_seen_at, ended_at, outcome) VALUES (1, $1, 'items', 1, 1, 1, 'LONG', $2, $2, $2, 'unknown')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea185e7bd8e66af2cc1c5bfa54f4c6b4f9239e26e5ba1150534341b1a0cd83b6"
+}

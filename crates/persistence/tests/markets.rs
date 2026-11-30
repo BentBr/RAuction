@@ -2,7 +2,7 @@ mod common;
 
 use common::TestDb;
 use rauction_domain::{House, HouseId, SnapshotKind};
-use rauction_persistence::markets;
+use rauction_persistence::{Db, markets};
 use time::macros::datetime;
 
 fn house(id: i32, name: &str) -> House {
@@ -82,4 +82,16 @@ async fn touch_checked_on_unknown_house_changes_nothing() {
     .unwrap();
     assert!(markets::list(&db.pool).await.unwrap().is_empty(), "no row appears");
     db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_db_handle_passes_as_the_pool_to_repository_functions() {
+    let test_db = TestDb::new().await;
+    let db = Db::from(test_db.pool.clone());
+
+    markets::upsert(&db, &[house(7, "Horde")]).await.unwrap();
+
+    let rows = markets::list(&db).await.unwrap();
+    assert_eq!(rows.len(), 1, "written and read through the handle");
+    test_db.teardown().await;
 }

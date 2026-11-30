@@ -7,11 +7,12 @@ mod error;
 mod installation;
 pub mod markets;
 mod pool;
+pub mod prune;
 mod scan_sql;
 pub mod scan_writer;
 
 pub use error::{InstallationKey, PersistenceError};
 pub use installation::ensure_installation;
 pub use markets::MarketRow;
-pub use pool::connect;
+pub use pool::{Db, connect};
 pub use scan_writer::{ScanResult, record_failure, store_snapshot};

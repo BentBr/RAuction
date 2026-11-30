@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (id, name, quality, class_id, subclass_id, level, required_level, media_id, synced_at) SELECT id, name, quality, class_id, subclass_id, level, required_level, media_id, $9 FROM UNNEST($1::int4[], $2::text[], $3::text[], $4::int4[], $5::int4[], $6::int4[], $7::int4[], $8::int4[]) AS t(id, name, quality, class_id, subclass_id, level, required_level, media_id) ON CONFLICT (id) DO UPDATE SET name = COALESCE(NULLIF(EXCLUDED.name, ''), items.name), quality = COALESCE(NULLIF(EXCLUDED.quality, ''), items.quality), class_id = EXCLUDED.class_id, subclass_id = EXCLUDED.subclass_id, level = EXCLUDED.level, required_level = EXCLUDED.required_level, media_id = EXCLUDED.media_id, synced_at = EXCLUDED.synced_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "TextArray",
+        "TextArray",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array",
+        "Int4Array",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a74f87177228eec3c01713237daccce717e213bad04f9fa1479d50f47f9273d9"
+}

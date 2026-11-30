@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO scans (house_id, kind, started_at, status) VALUES (1, 'items', $1, 'failed')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3d2e590cb710649a33895169ef5675734970a37a3af5e68794d3c237abf755b7"
+}
