@@ -202,7 +202,7 @@ async fn a_failing_house_index_is_retried_after_the_interval_not_every_second() 
 
     assert_eq!(round, counts(0, 0, 0, 0), "nothing to scan without houses");
     assert_eq!(f.scanner.next_wake(), Some(T0 + Duration::minutes(10)), "next try in one interval");
-    assert_eq!(f.scanner.sleep_for(), StdDuration::from_secs(600), "the loop sleeps until then");
+    assert_eq!(f.scanner.sleep_for(), StdDuration::from_mins(10), "the loop sleeps until then");
 
     f.clock.set(T0 + Duration::minutes(10));
     f.source.set_houses(&[110]);
@@ -246,7 +246,7 @@ async fn sleep_for_is_at_least_one_second_and_reaches_the_next_check() {
     assert_eq!(f.scanner.sleep_for(), StdDuration::from_secs(1), "nothing scheduled yet");
     f.source.script_fresh_all(&[110], M0);
     f.scanner.run_due(&f.db, &f.stop).await;
-    assert_eq!(f.scanner.sleep_for(), StdDuration::from_secs(600), "until now + interval");
+    assert_eq!(f.scanner.sleep_for(), StdDuration::from_mins(10), "until now + interval");
 
     f.clock.set(T0 + Duration::seconds(599) + Duration::milliseconds(500));
     assert_eq!(f.scanner.sleep_for(), StdDuration::from_secs(1), "never below a second");

@@ -26,7 +26,7 @@ no_docker_compose = true
     [commands.lint]
         "description" = "Run all linters (rust fmt, clippy, machete, file size)"
         "alias" = "lint"
-        "execution"  = "cargo fmt --all -- --check && cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery && cargo machete && ./scripts/check-file-size.sh"
+        "execution"  = "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery && cargo machete && ./scripts/check-file-size.sh"
 
     [commands.test]
         "description" = "Run all tests (cargo, inside the compose network)"

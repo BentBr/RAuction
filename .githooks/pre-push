@@ -9,7 +9,7 @@ run() {
 }
 
 run "rust fmt"    cargo fmt --all -- --check
-run "clippy"      cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
+run "clippy"      cargo clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
 run "arch tests"  cargo test -p rauction-arch-tests
 run "rust tests"  ./scripts/cargo-in-network.sh test --workspace
 run "machete"     cargo machete

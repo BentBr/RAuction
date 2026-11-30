@@ -30,7 +30,7 @@ Edition 2024, nightly toolchain pinned in `rust-toolchain.toml`. Workspace lints
 - Tests may unwrap, expect, index, panic and print: `clippy.toml` sets the `allow-*-in-tests`
   options. Shared helpers under `tests/common` need a module-level `#![expect]`. Every assert needs a
   message (`missing_assert_message`).
-- The exact gate: `cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all
+- The exact gate: `cargo clippy --workspace --all-targets --all-features -- -D clippy::all
   -D warnings -D clippy::pedantic -D clippy::nursery` (also inside `rdt lint`).
 - File size: source soft 300 / hard 500 lines (the `#[cfg(test)]` block is excluded); test files hard
   500. `scripts/check-file-size.sh`.

@@ -50,7 +50,7 @@ async fn scan_count(db: &TestDb, status: &str) -> i64 {
 
 /// A listing present in every snapshot of the phantom-sale tests, so no snapshot is empty
 /// (an empty snapshot after a non-empty one is held back until confirmed).
-fn keeper() -> Listing {
+const fn keeper() -> Listing {
     listing(900, 99, 1, 1, TimeLeft::VeryLong)
 }
 
