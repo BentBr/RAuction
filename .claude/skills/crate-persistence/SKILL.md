@@ -52,6 +52,41 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   a table delivered a full batch. A row exactly on the boundary stays; active listings and `item_daily`
   are never pruned. A scan past the scans window first loses its statistics and sales (whatever their own age) within the same per table limit and is deleted only when it has none, so its `ON DELETE CASCADE` never does bulk work.
 
+## Read queries (`crates/persistence/src/read/`, `rauction_persistence::read`)
+
+Every function takes `&Db` and a house, takes the time it needs as a parameter and maps rows into the
+plain view types in `rauction_domain::views`. SQL is one `query!` per function; user text is only ever a
+bound parameter and the sort column and direction are chosen from fixed codes bound as integers.
+
+- `list_items(db, house, &ItemFilter, ItemSort, desc, Page, today)` returns one row per item and the
+  number of matching items. Prices and quantities come from the newest stored `ok` scan of each kind
+  (`item_stats` of those scan IDs), never from a scan over all statistics. The row's variant is the one
+  with the lowest price; price, quantity and sold per day are over all variants. Listed items missing
+  from the catalogue, or with a placeholder (`name = ''`), are `Item #<id>` without category or quality;
+  `listed_only = false` adds named catalogue items nobody sells (no price, quantity 0), not
+  placeholders. Class and subclass are `None` without a row in `item_classes` / `item_subclasses`.
+  The level filter is the required level. Search escapes `%`, `_` and `\` (`read/search.rs`), matches
+  names case-insensitively, and a bare number or `Item #n` also matches that item ID. Prices sort with
+  missing ones last in both directions; ties by item ID. A page past the end still reports the total.
+- `item_variants(db, house, item, today)`: the listed variants, cheapest first, each with its own
+  numbers; one priceless row for a catalogue item nobody sells; none for an unknown item.
+- Sold per day (`read/sold.rs`): sold units over the last 14 days (today included) divided by the days
+  with data, rounded down per variant; an item sums its variants. It is loaded for the rows of the page
+  only, except when sorting by it (then for every item, the slowest list query).
+- `current_listings(db, house, item, &Variant, Page)`: active listings by unit price then auction ID,
+  with the total.
+- `history(db, house, item, &Variant, HistoryRange, now)`: `Day` (24 h) and `Week` read `item_stats`
+  per scan (no `sold_qty`); `Month` (30 days), `Quarter` (90) and `All` read `item_daily`, points at
+  midnight UTC. A day's row also reflects scans of that day after `now`.
+- `deal_candidates(db, house, &DealParams, today)`: data only, scoring is `rauction_domain::score`. The
+  window is the `window_days` days before `today`; reference price is the median of daily medians,
+  `days` the days with data, `sold_per_day` as above; items under `min_days`, `min_sold_per_day`, with a
+  reference of 0 or without an active listing at or below `reference - min_discount` are left out.
+  `cheapest` is `(unit price, units)` per price ascending. Sorted by item ID and variant.
+- `recent_scans(db, house, limit)` newest first, any status; `categories(db)` classes with subclasses.
+- Indexes the reads rely on: `item_stats` primary key (scan), `item_stats_key`, `item_daily` primary key
+  and `item_daily_house_day`, `listings_active`, `scans_house_started`, `scans_ok_unique`.
+
 ## Scan writer rules (one transaction, `crates/persistence/src/scan_writer.rs`)
 
 1. Under a per house and kind advisory lock: an `ok` scan with the same house, kind and `modified_at`

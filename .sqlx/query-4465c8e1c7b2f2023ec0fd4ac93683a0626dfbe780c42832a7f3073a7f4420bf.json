@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT at, min_price, median_price, quantity FROM item_stats WHERE house_id = $1 AND item_id = $2 AND variant = $3 AND at >= $4 AND at <= $5 ORDER BY at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "min_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "min_price"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "median_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "median_price"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "quantity",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "quantity"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4465c8e1c7b2f2023ec0fd4ac93683a0626dfbe780c42832a7f3073a7f4420bf"
+}

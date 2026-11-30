@@ -1,0 +1,86 @@
+//! Candidates for suggested buys: the market facts per item and variant. The
+//! scoring stays in `rauction_domain::deals`.
+
+use rauction_domain::{Copper, DealInput, DealParams, HouseId, ItemId, Variant};
+use time::Date;
+
+use crate::error::PersistenceError;
+use crate::pool::Db;
+
+/// The items and variants of `house` worth scoring, each with the active
+/// listings at or below the discount threshold.
+///
+/// The window is the `window_days` days before `today` (today itself is not
+/// complete). The reference price is the median of the daily median prices in
+/// the window; `days` counts the days with data and `sold_per_day` is the sold
+/// estimate over those days, rounded down. Items with fewer than `min_days`
+/// days, a `sold_per_day` below `min_sold_per_day` or a reference price of 0
+/// are left out, and so are those with no listing at or below
+/// `reference - min_discount`. `cheapest` holds `(unit price, units)` per
+/// price, ascending. Sorted by item ID then variant.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn deal_candidates(
+    db: &Db,
+    house: HouseId,
+    params: &DealParams,
+    today: Date,
+) -> Result<Vec<DealInput>, PersistenceError> {
+    let rows = sqlx::query!(
+        "WITH win AS ( \
+             SELECT item_id, variant, \
+                    percentile_disc(0.5) WITHIN GROUP (ORDER BY median_price) AS reference, \
+                    count(*)::int4 AS days, (sum(sold_qty) / count(*))::int8 AS sold_per_day \
+             FROM item_daily \
+             WHERE house_id = $1 AND day >= $2::date - $3::int4 AND day < $2::date \
+             GROUP BY item_id, variant \
+             HAVING count(*) >= $4::int4 \
+                AND sum(sold_qty) / count(*) >= $5::int8 \
+                AND percentile_disc(0.5) WITHIN GROUP (ORDER BY median_price) > 0 \
+         ), cutoff AS ( \
+             SELECT w.*, w.reference - floor(w.reference::numeric * $6::int8 / 10000)::int8 \
+                        AS threshold \
+             FROM win w \
+         ) \
+         SELECT t.item_id AS \"item_id!\", t.variant AS \"variant!\", \
+                t.reference AS \"reference!\", t.days AS \"days!\", \
+                t.sold_per_day AS \"sold_per_day!\", \
+                c.prices AS \"prices!\", c.quantities AS \"quantities!\" \
+         FROM cutoff t \
+         CROSS JOIN LATERAL ( \
+             SELECT array_agg(p.price ORDER BY p.price) AS prices, \
+                    array_agg(p.units ORDER BY p.price) AS quantities \
+             FROM (SELECT unit_price AS price, sum(quantity)::int8 AS units FROM listings \
+                   WHERE house_id = $1 AND item_id = t.item_id AND variant = t.variant \
+                     AND ended_at IS NULL AND unit_price <= t.threshold \
+                   GROUP BY unit_price) p \
+             HAVING count(*) > 0 \
+         ) c \
+         ORDER BY t.item_id, t.variant",
+        house.0,
+        today,
+        i32::from(params.window_days),
+        i32::from(params.min_days),
+        i64::from(params.min_sold_per_day),
+        i64::from(params.min_discount.get()),
+    )
+    .fetch_all(&**db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| DealInput {
+            item_id: ItemId(r.item_id),
+            variant: Variant::from_stored(&r.variant),
+            reference_price: Copper(r.reference),
+            days: u16::try_from(r.days).unwrap_or(u16::MAX),
+            sold_per_day: u32::try_from(r.sold_per_day).unwrap_or(u32::MAX),
+            cheapest: r
+                .prices
+                .into_iter()
+                .zip(r.quantities)
+                .map(|(price, units)| (Copper(price), u32::try_from(units).unwrap_or(u32::MAX)))
+                .collect(),
+        })
+        .collect())
+}

@@ -8,6 +8,7 @@ mod installation;
 pub mod markets;
 mod pool;
 pub mod prune;
+pub mod read;
 mod scan_sql;
 pub mod scan_writer;
 

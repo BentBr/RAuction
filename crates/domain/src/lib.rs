@@ -12,6 +12,7 @@ pub mod schedule;
 pub mod sold;
 pub mod source;
 pub mod variant;
+pub mod views;
 
 pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass, NameSource, ResolvedItem};
 pub use clock::{Clock, FixedClock, SystemClock};

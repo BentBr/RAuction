@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS class_id, c.name AS class_name, s.id AS \"sub_id?\", s.name AS \"sub_name?\" FROM item_classes c LEFT JOIN item_subclasses s ON s.class_id = c.id ORDER BY c.id, s.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "class_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_classes",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "class_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "item_classes",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sub_id?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_subclasses",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "sub_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "item_subclasses",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "038c3b8b28f6ad306ae26b3fda8ce124d1044ed17776a51e9c4d4e19f12002bb"
+}

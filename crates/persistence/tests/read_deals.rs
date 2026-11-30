@@ -1,0 +1,174 @@
+//! Candidates for suggested buys.
+#![expect(
+    clippy::unwrap_used,
+    clippy::arithmetic_side_effects,
+    reason = "test helpers outside #[test] fns: unwrap is the assertion, date arithmetic cannot overflow"
+)]
+
+mod common;
+#[path = "common/read_daily_fixtures.rs"]
+mod daily_fixtures;
+#[path = "common/read_fixtures.rs"]
+mod fixtures;
+
+use common::TestDb;
+use daily_fixtures::{daily, today};
+use fixtures::{HOUSE, Row, handle, items_snapshot, snapshot, t0};
+use rauction_domain::{
+    Bps, Copper, DealInput, DealParams, HouseId, ItemId, SnapshotKind, Variant, score,
+};
+use rauction_persistence::read::deal_candidates;
+use time::Duration;
+
+const fn params() -> DealParams {
+    DealParams {
+        window_days: 14,
+        min_days: 5,
+        min_sold_per_day: 20,
+        min_discount: Bps::new(2500).unwrap(),
+        max_share: Bps::new(2000).unwrap(),
+        ah_cut: Bps::new(500).unwrap(),
+    }
+}
+
+/// Daily rows `days_back` days before today, each with the given median and sold quantity.
+async fn history(db: &TestDb, item: i32, variant: &str, days_back: &[i64], median: i64, sold: i64) {
+    for back in days_back {
+        daily(db, HOUSE, item, variant, today() - Duration::days(*back), median, sold).await;
+    }
+}
+
+async fn candidates(db: &TestDb) -> Vec<DealInput> {
+    deal_candidates(&handle(db), HOUSE, &params(), today()).await.unwrap()
+}
+
+fn input(item: i32, reference: i64, days: u16, sold: u32, cheapest: &[(i64, u32)]) -> DealInput {
+    DealInput {
+        item_id: ItemId(item),
+        variant: Variant::none(),
+        reference_price: Copper(reference),
+        days,
+        sold_per_day: sold,
+        cheapest: cheapest.iter().map(|&(price, units)| (Copper(price), units)).collect(),
+    }
+}
+
+#[tokio::test]
+async fn returns_the_facts_of_an_item_with_its_cheap_listings_ascending() {
+    let db = TestDb::new().await;
+    for (back, median, sold) in
+        [(1, 900, 20), (2, 1000, 30), (3, 1000, 25), (4, 1100, 25), (5, 1000, 25), (6, 1000, 25)]
+    {
+        daily(&db, HOUSE, 1, "", today() - Duration::days(back), median, sold).await;
+    }
+    items_snapshot(
+        &db,
+        t0(),
+        &[
+            (1, 1, "", 3, 700),
+            (2, 1, "", 2, 700),
+            (3, 1, "", 1, 750),
+            (4, 1, "", 4, 800),
+            (5, 1, "", 9, 1200),
+            (6, 1, "", 1, 600),
+        ],
+    )
+    .await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(
+        found,
+        vec![input(1, 1000, 6, 25, &[(600, 1), (700, 5), (750, 1)])],
+        "median 1000 (disc), 6 days, 150 / 6 sold; threshold 750 is inclusive; equal prices are merged"
+    );
+    let deal = score(&found[0], &params()).unwrap();
+    assert_eq!(
+        (deal.quantity, deal.buy_up_to),
+        (5, Copper(700)),
+        "the cap of 5 units is reached at 700"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn too_little_data_or_volume_is_left_out() {
+    let db = TestDb::new().await;
+    let rows: Vec<Row> = (2..=5).map(|i| (i64::from(i), i, "", 1, 100)).collect();
+    history(&db, 2, "", &[1, 2, 3, 4], 1000, 50).await; // 4 days
+    history(&db, 3, "", &[1, 2, 3, 4, 5, 6], 1000, 19).await; // 19 sold per day
+    history(&db, 4, "", &[1, 2, 3, 4, 5, 6], 1000, 20).await; // exactly 20: kept
+    history(&db, 5, "", &[1, 2, 3, 4, 5, 6], 0, 50).await; // reference price 0
+    items_snapshot(&db, t0(), &rows).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(
+        found.iter().map(|c| c.item_id.0).collect::<Vec<_>>(),
+        vec![4],
+        "only the 20 a day item"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_window_ends_before_today_and_reaches_back_window_days() {
+    let db = TestDb::new().await;
+    history(&db, 1, "", &[0, 1, 2, 3, 4], 1000, 50).await; // today does not count: 4 days
+    history(&db, 2, "", &[1, 2, 3, 4, 15], 1000, 50).await; // 15 days back is outside
+    history(&db, 3, "", &[1, 2, 3, 4, 14], 1000, 50).await; // 14 days back is inside
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 1, 100), (3, 3, "", 1, 100)]).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(found.iter().map(|c| (c.item_id.0, c.days)).collect::<Vec<_>>(), vec![(3, 5)]);
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_item_without_a_listing_at_the_threshold_is_left_out() {
+    let db = TestDb::new().await;
+    history(&db, 1, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    history(&db, 2, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 5, 751), (2, 2, "", 5, 1000)]).await;
+
+    assert!(candidates(&db).await.is_empty(), "751 is above the threshold of 750");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn ended_listings_other_variants_and_other_houses_do_not_count() {
+    let db = TestDb::new().await;
+    history(&db, 1, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    history(&db, 2, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    history(&db, 3, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    // Item 1: cheap listing that is gone in the next snapshot. Item 2: cheap only as another
+    // variant. Item 3: cheap only in house 2. Item 4 keeps a plain listing alive.
+    let kept: [Row; 3] = [(10, 2, "b:1", 1, 100), (11, 3, "", 1, 900), (12, 4, "", 1, 5)];
+    let mut first = vec![(1, 1, "", 1, 100)];
+    first.extend(kept);
+    items_snapshot(&db, t0(), &first).await;
+    items_snapshot(&db, t0() + Duration::hours(3), &kept).await;
+    snapshot(&db, HouseId(2), SnapshotKind::Items, t0(), &[(1, 3, "", 1, 100)]).await;
+
+    assert!(candidates(&db).await.is_empty(), "no active, plain, house 1 listing is cheap");
+    let other_house = deal_candidates(&handle(&db), HouseId(2), &params(), today()).await.unwrap();
+    assert!(other_house.is_empty(), "house 2 has no daily history");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn variants_are_candidates_on_their_own_history() {
+    let db = TestDb::new().await;
+    history(&db, 1, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    history(&db, 1, "b:1", &[1, 2, 3, 4, 5], 5000, 50).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 900), (2, 1, "b:1", 2, 3000)]).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(found.len(), 1, "the plain variant has nothing cheap");
+    assert_eq!(found[0].variant, Variant::from_stored("b:1"), "variant");
+    assert_eq!(found[0].reference_price, Copper(5000), "its own reference");
+    assert_eq!(found[0].cheapest, vec![(Copper(3000), 2)], "its own listings");
+    db.teardown().await;
+}

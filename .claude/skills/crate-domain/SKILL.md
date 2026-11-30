@@ -26,6 +26,7 @@ regime: `rust-foundations`.
 | Sources (`crates/domain/src/source.rs`) | `House`, `Snapshot` (`NotModified` or `Fresh { modified_at, listings, skipped }`), `SourceError` (`Http`, `Status`, `Decode`, `Auth`), `#[async_trait] AuctionSource` (`houses`, `snapshot`). |
 | Catalogue (`crates/domain/src/catalogue.rs`) | `CatalogueItem`, `ItemClass`, `CatalogueSource` (`item_page`, `item`, `classes`, `icon_url`). |
 | Deals (`crates/domain/src/deals.rs`) | `DealParams`, `DealInput`, `Deal`, `score`, `rank`. |
+| Views (`crates/domain/src/views.rs`) | Plain data of the read queries: `ItemFilter`, `ItemSort`, `Page` (1 based, size at most `MAX_PAGE_SIZE` 100, `limit` / `offset` clamp), `ItemRow`, `ListingRow`, `HistoryRange`, `HistoryPoint`, `ScanRow`. No sqlx; persistence maps rows into them. |
 
 ## Rules
 
