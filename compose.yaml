@@ -35,7 +35,7 @@ services:
             # Derived from the Postgres variables so it can never drift from the
             # password the database was initialised with. Overrides env_file.
             DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-rauction}
-            SQLX_OFFLINE: ${SQLX_OFFLINE:-false}
+            SQLX_OFFLINE: ${SQLX_OFFLINE:-true}
             RUSTUP_HOME: /usr/local/rustup
             CARGO_HOME: /usr/local/cargo
             CARGO_TARGET_DIR: /workspace/target

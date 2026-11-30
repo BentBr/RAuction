@@ -73,8 +73,10 @@ Fix the code or change the rule deliberately with a reason, never to get green.
 
 - `query!` / `query_as!` only, checked at compile time against the committed `.sqlx/`.
 - After adding or changing a query run `rdt sqlx-prepare` (`cargo sqlx prepare --workspace`) against a
-  migrated database and commit the `.sqlx/` diff with the change. `SQLX_OFFLINE=true` builds without a
-  database (CI default).
+  migrated database and commit the `.sqlx/` diff with the change (`scripts/sqlx-prepare.sh` migrates
+  first and runs inside the network). Offline is the default everywhere: `.cargo/config.toml` sets
+  `SQLX_OFFLINE=true` for host cargo and the compose `rust` service defaults to it; only
+  `sqlx-prepare.sh` sets it to `false`. An explicit environment value wins over `[env]`.
 - Migrations live in `migrations/`, additive and numbered.
 
 ## Testing
@@ -94,7 +96,7 @@ Fix the code or change the rule deliberately with a reason, never to get green.
 | Symptom | Fix |
 |---|---|
 | clippy fails on unwrap, expect, index, `as` | Rewrite with `?`, `.get()`, `From` / `TryFrom`; do not `#[allow]`. |
-| `DATABASE_URL` must be set at build | `SQLX_OFFLINE=true`, or run through `cargo-in-network.sh`. |
+| `query!` fails with a database lookup error on the host | Offline is the default via `.cargo/config.toml`; check `SQLX_OFFLINE` is not set to `false` in your shell. |
 | Query change fails CI with sqlx drift | Run `rdt sqlx-prepare`, commit `.sqlx/`. |
 | `docker compose run` fails to attach in a hook | Use `./scripts/cargo-in-network.sh` (adds `-T`). |
 | arch-tests: "must not depend on internal crate" | Respect the matrix; move the code to the right crate. |

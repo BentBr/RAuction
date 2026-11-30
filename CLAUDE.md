@@ -16,8 +16,10 @@ are built task by task; the plan says what exists when.
 - Tests that need Postgres run inside the compose network:
   `./scripts/cargo-in-network.sh test -p <package> --test <name>`. Postgres is `postgres:5432` inside
   the network and `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` on the host.
-- Builds without a reachable DB: `SQLX_OFFLINE=true` (CI default). SQL arrives with the persistence
-  crate; after changing a `query!` run `rdt sqlx-prepare` and commit `.sqlx/`.
+- sqlx is offline by default: `.cargo/config.toml` sets `SQLX_OFFLINE=true` (host cargo, hooks, IDE) and
+  the compose `rust` service defaults to it too, so `query!` is checked against the committed `.sqlx/`.
+  After changing a `query!` run `rdt sqlx-prepare` (`scripts/sqlx-prepare.sh`, sets it to false inside
+  the network) and commit `.sqlx/`.
 - Frontend tooling (planned, `fe/`) runs only in a container through `scripts/fe-in-container.sh`.
   Never run node or pnpm on the host.
 - OpenAPI (planned): `rdt openapi` writes `fe/openapi.json`, `rdt openapi-check` fails on drift.

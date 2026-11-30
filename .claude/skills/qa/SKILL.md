@@ -34,7 +34,7 @@ Record every command with its exit code. With CI, do not run the full suite loca
 | `ci` (workflows, hooks, compose, scripts, Dockerfiles) | `cargo machete`; `./scripts/check-file-size.sh`; yamllint, actionlint, hadolint and `docker compose config -q` in Docker as the CI `infra` job runs them |
 
 Clippy gate flags: `cargo +nightly clippy --all-targets --all-features -- -D clippy::all -D warnings
--D clippy::pedantic -D clippy::nursery`. Without a reachable database use `SQLX_OFFLINE=true`.
+-D clippy::pedantic -D clippy::nursery`. sqlx is offline by default (`.cargo/config.toml`), no database needed.
 
 ## 3. Review
 

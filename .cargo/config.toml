@@ -1,0 +1,5 @@
+# Offline sqlx by default: query! checks run against the committed .sqlx/ cache,
+# so host cargo (hooks, IDE) never needs the compose-network database. Not forced:
+# scripts/sqlx-prepare.sh sets SQLX_OFFLINE=false to regenerate the cache.
+[env]
+SQLX_OFFLINE = "true"
