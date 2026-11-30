@@ -75,6 +75,36 @@ When a name does not resolve, check in this order:
 Inside the compose network the aliases need none of this. CI uses a Postgres service container and does
 not depend on the proxy.
 
+## Production
+
+`compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
+`ghcr.io/bentbr/rauction-scanner`) next to Postgres. It is independent of `compose.yaml`: no builds,
+no tooling services, no published ports. Put a `.env` next to it (see Configuration; at least
+`POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
+
+```bash
+# Pull the images and start the stack (the migrator runs first, then the scanner)
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+
+# Pin a version (default: latest)
+RAUCTION_VERSION=0.1.0 docker compose -f compose.prod.yaml up -d
+# or set RAUCTION_VERSION=0.1.0 in .env
+
+# Logs and status
+docker compose -f compose.prod.yaml ps
+docker compose -f compose.prod.yaml logs -f scanner
+
+# Update: pull the new images and recreate the changed services
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
+stop scanner` lets the current house finish before it exits. Check the file with
+`POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
+(dummy values; CI runs the same check).
+
 ## Configuration
 
 Secrets live in a local, git-ignored `.env`, which compose hands to containers via

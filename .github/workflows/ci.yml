@@ -317,7 +317,7 @@ jobs:
               with:
                   persist-credentials: false
             - name: yamllint
-              run: docker run --rm -v "$PWD:/w" -w /w cytopia/yamllint:1.26 -c .yamllint.yaml .github compose.yaml
+              run: docker run --rm -v "$PWD:/w" -w /w cytopia/yamllint:1.26 -c .yamllint.yaml .github compose.yaml compose.prod.yaml
             - name: actionlint
               run: docker run --rm -v "$PWD:/w" -w /w rhysd/actionlint:1.7.7
             - name: hadolint
@@ -335,3 +335,10 @@ jobs:
               run: |
                   docker compose config -q
                   docker compose --profile tools config -q
+            - name: docker compose config (production)
+              env:
+                  # Dummy values only; real ones live in the .env on the server.
+                  POSTGRES_PASSWORD: x
+                  BNET_CLIENT_ID: x
+                  BNET_CLIENT_SECRET: x
+              run: docker compose -f compose.prod.yaml config -q
