@@ -12,8 +12,9 @@ members = [
 
 [workspace.package]
 # Single source of truth for every crate's version (each crate uses
-# `version.workspace = true`).
-version = "0.1.0"
+# `version.workspace = true`). release-please bumps the line below on release
+# through the x-release-please-version marker.
+version = "0.1.0" # x-release-please-version
 edition = "2024"
 # No license chosen yet (no LICENSE file); the crates are private.
 publish = false
