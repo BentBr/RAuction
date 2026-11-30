@@ -15,7 +15,7 @@ mod shutdown;
 pub use app::run;
 pub use catalogue_sync::sync_catalogue;
 pub use error::ScannerError;
-pub use prune::{prune, prune_due};
+pub use prune::{PruneLimits, PruneRun, prune, prune_due, prune_loop};
 pub use runner::Scanner;
 pub use scan::{Checked, Endpoint, Outcome, ScanReport, check_endpoint, scan_once};
 pub use settings::{Settings, blizzard_config, schedule};

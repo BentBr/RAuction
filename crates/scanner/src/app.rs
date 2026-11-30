@@ -5,16 +5,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rauction_blizzard::BlizzardClient;
-use rauction_config::ScanSettings;
 use rauction_domain::{AuctionSource, Clock, SystemClock};
 use rauction_persistence::{Db, ensure_installation};
-use time::Date;
 use tokio::signal::unix::{SignalKind, signal};
+use tokio::sync::watch;
 use tracing::{error, info};
 
 use crate::catalogue_sync::sync_catalogue;
 use crate::error::ScannerError;
-use crate::prune::{prune, prune_due};
+use crate::prune::{PruneLimits, prune_loop};
 use crate::runner::Scanner;
 use crate::scan::ScanReport;
 use crate::settings::{Settings, blizzard_config, schedule};
@@ -53,12 +52,26 @@ pub async fn run(settings: Settings) -> Result<(), ScannerError> {
         stop.clone(),
     ));
 
+    // The prune waits for the first scan round, then runs beside the scan loop.
+    let (round_done, first_round) = watch::channel(false);
+    let prune = tokio::spawn(prune_loop(
+        db.clone(),
+        Arc::clone(&clock),
+        settings.scan.clone(),
+        PruneLimits::DEFAULT,
+        first_round,
+        stop.clone(),
+    ));
+
     let source: Arc<dyn AuctionSource> = client;
     let mut scanner = Scanner::new(source, Arc::clone(&clock), cadence);
-    scan_loop(&db, &mut scanner, &*clock, &settings.scan, stop).await;
+    scan_loop(&db, &mut scanner, &*clock, &round_done, stop).await;
 
     if let Err(e) = catalogue.await {
         error!(error = %e, "the catalogue task ended abnormally");
+    }
+    if let Err(e) = prune.await {
+        error!(error = %e, "the prune task ended abnormally");
     }
     info!("scanner stopped");
     Ok(())
@@ -81,13 +94,13 @@ async fn scan_loop(
     db: &Db,
     scanner: &mut Scanner,
     clock: &dyn Clock,
-    scan: &ScanSettings,
+    round_done: &watch::Sender<bool>,
     mut stop: Shutdown,
 ) {
-    let mut last_pruned: Option<Date> = None;
     while !stop.is_requested() {
         let started = clock.now();
         let report = scanner.run_due(db, &stop).await;
+        round_done.send_replace(true);
         if report != ScanReport::default() {
             let elapsed = clock.now().unix_timestamp().saturating_sub(started.unix_timestamp());
             info!(
@@ -95,21 +108,6 @@ async fn scan_loop(
                 rejected = report.rejected, elapsed_secs = elapsed,
                 next_check = ?scanner.next_wake(), "scan round"
             );
-        }
-        if prune_due(last_pruned, clock.now()) {
-            match prune(db, clock, scan).await {
-                Ok(pruned) => {
-                    last_pruned = Some(clock.now().date());
-                    info!(
-                        scans = pruned.scans,
-                        listings = pruned.listings,
-                        item_stats = pruned.item_stats,
-                        sales_est = pruned.sales_est,
-                        "pruned"
-                    );
-                }
-                Err(e) => error!(error = %e, "prune failed, retrying next round"),
-            }
         }
         tokio::select! {
             () = tokio::time::sleep(scanner.sleep_for()) => {}

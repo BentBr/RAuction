@@ -7,12 +7,14 @@
 mod common;
 
 use common::TestDb;
-use rauction_persistence::prune::{Retention, prune};
+use rauction_persistence::prune::{Pruned, Retention, prune_batch};
 use sqlx::PgPool;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
 const NOW: OffsetDateTime = datetime!(2026-11-30 12:00 UTC);
+/// Large enough that one batch does everything.
+const ALL: i64 = 10_000;
 const RETENTION: Retention =
     Retention { scans_days: 90, ended_listings_days: 30, item_stats_days: 30 };
 
@@ -100,7 +102,7 @@ async fn prune_deletes_by_the_three_windows_and_keeps_the_rest() {
     .await
     .unwrap();
 
-    let pruned = prune(&db.pool, NOW, &RETENTION).await.unwrap();
+    let pruned = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
 
     assert_eq!(count(&db.pool, "scans").await, 1, "scan older than 90 days gone");
     let kept = sqlx::query_scalar!("SELECT id FROM scans").fetch_one(&db.pool).await.unwrap();
@@ -123,8 +125,8 @@ async fn prune_deletes_by_the_three_windows_and_keeps_the_rest() {
 #[tokio::test]
 async fn prune_is_a_no_op_on_an_empty_database_and_repeatable() {
     let db = TestDb::new().await;
-    let first = prune(&db.pool, NOW, &RETENTION).await.unwrap();
-    let again = prune(&db.pool, NOW, &RETENTION).await.unwrap();
+    let first = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
+    let again = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
     assert_eq!(first, again, "nothing to delete twice");
     assert_eq!(first.scans + first.listings + first.item_stats + first.sales_est, 0, "all zero");
     db.teardown().await;
@@ -137,10 +139,87 @@ async fn prune_keeps_rows_exactly_on_the_boundary() {
     listing(&db.pool, 1, Some(days_ago(30))).await;
     stats(&db.pool, on_edge, 1, days_ago(30)).await;
 
-    prune(&db.pool, NOW, &RETENTION).await.unwrap();
+    prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
 
     assert_eq!(count(&db.pool, "scans").await, 1, "scan on the edge stays");
     assert_eq!(count(&db.pool, "listings").await, 1, "listing on the edge stays");
     assert_eq!(count(&db.pool, "item_stats").await, 1, "stats on the edge stay");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_batch_deletes_the_oldest_rows_first_up_to_the_limit_and_the_rest_follow() {
+    let db = TestDb::new().await;
+    let recent_scan = scan(&db.pool, days_ago(5), days_ago(5)).await;
+    // 25 ended listings 31..=55 days old (past the window), two inside it, one active.
+    for (auction, age) in (1_i64..).zip(31_i64..=55) {
+        listing(&db.pool, auction, Some(days_ago(age))).await;
+    }
+    listing(&db.pool, 100, Some(days_ago(10))).await;
+    listing(&db.pool, 101, Some(days_ago(29))).await;
+    listing(&db.pool, 102, None).await;
+    // 25 old statistics rows and 25 old sales, one of each inside the window.
+    for (item, age) in (1_i32..).zip(31_i64..=55) {
+        stats(&db.pool, recent_scan, item, days_ago(age)).await;
+        sale(&db.pool, recent_scan, days_ago(age)).await;
+    }
+    stats(&db.pool, recent_scan, 500, days_ago(3)).await;
+    sale(&db.pool, recent_scan, days_ago(3)).await;
+
+    let first = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    assert_eq!(
+        first,
+        Pruned { scans: 0, listings: 10, item_stats: 10, sales_est: 10, more: true },
+        "a full batch of each, more to do"
+    );
+    let oldest_left =
+        sqlx::query_scalar!("SELECT min(auction_id) FROM listings").fetch_one(&db.pool).await;
+    assert_eq!(oldest_left.unwrap(), Some(1), "the oldest listings are auctions 25 down to 16");
+    let remaining = sqlx::query_scalar!("SELECT count(*) FROM listings WHERE auction_id <= 25")
+        .fetch_one(&db.pool)
+        .await;
+    assert_eq!(remaining.unwrap(), Some(15), "ten of the 25 are gone, the oldest ones");
+    let gone = sqlx::query_scalar!(
+        "SELECT count(*) FROM listings WHERE auction_id >= 16 AND auction_id <= 25"
+    )
+    .fetch_one(&db.pool)
+    .await;
+    assert_eq!(gone.unwrap(), Some(0), "ages 55 down to 46 went first");
+
+    let second = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    assert!(second.more, "ten again");
+    let third = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    assert_eq!(
+        third,
+        Pruned { scans: 0, listings: 5, item_stats: 5, sales_est: 5, more: false },
+        "the last five, nothing more to do"
+    );
+
+    let auctions = sqlx::query_scalar!("SELECT auction_id FROM listings ORDER BY auction_id")
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(auctions, vec![100, 101, 102], "exactly the rows inside the window stay");
+    assert_eq!(count(&db.pool, "item_stats").await, 1, "one stats row inside the window");
+    assert_eq!(count(&db.pool, "sales_est").await, 1, "one sale inside the window");
+    let again = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    assert!(!again.more, "nothing left");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn old_scans_are_deleted_in_batches_too() {
+    let db = TestDb::new().await;
+    for age in 91..=105 {
+        scan(&db.pool, days_ago(age), days_ago(age)).await;
+    }
+    scan(&db.pool, days_ago(1), days_ago(1)).await;
+
+    let first = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    let second = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+
+    assert_eq!((first.scans, first.more), (10, true), "first batch");
+    assert_eq!((second.scans, second.more), (5, false), "second batch");
+    assert_eq!(count(&db.pool, "scans").await, 1, "only the recent scan stays");
     db.teardown().await;
 }

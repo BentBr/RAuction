@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM scans WHERE id IN (SELECT id FROM scans WHERE started_at < $1 ORDER BY started_at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ff4103b5be27a576d28cb2543b7ea212a5c97d883271d0ef245885b3caa82d2"
+}
