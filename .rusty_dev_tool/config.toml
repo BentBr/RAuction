@@ -33,6 +33,11 @@ no_docker_compose = true
         "alias" = "test"
         "execution"  = "./scripts/cargo-in-network.sh test --workspace"
 
+    [commands.coverage]
+        "description" = "Backend coverage report and 90 percent threshold (cargo-llvm-cov inside the compose network)"
+        "alias" = "coverage"
+        "execution"  = "./scripts/coverage.sh all"
+
     [commands.openapi]
         "description" = "Dump the OpenAPI spec to fe/openapi.json"
         "alias" = "openapi"

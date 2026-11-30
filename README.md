@@ -89,6 +89,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt sqlx-prepare` | Regenerate `.sqlx/` offline query metadata |
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
+| `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
 | `rdt openapi` | Write `fe/openapi.json` |
 | `rdt openapi-check` | Fail when the OpenAPI spec drifted from the committed `fe/openapi.json` |
 
@@ -97,6 +98,7 @@ run with `cargo test -p rauction-arch-tests`.
 | Script | What it does |
 | --- | --- |
 | `./scripts/cargo-in-network.sh` | Run a cargo command in the compose `rust` service next to Postgres |
+| `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |

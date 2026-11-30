@@ -164,6 +164,109 @@ jobs:
               run: cargo run -p rauction-migrator
             - run: cargo test --workspace --all-targets
 
+    # Backend line coverage. The exclusion regex and the 90 percent threshold live in
+    # scripts/coverage.sh, the single source for CI and `rdt coverage`.
+    coverage:
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        # Pushing coverage.json to gh-pages needs write access; the other jobs stay read-only.
+        permissions:
+            contents: write
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_USER: rauction
+                    POSTGRES_PASSWORD: rauction
+                    POSTGRES_DB: rauction
+                ports: ["5432:5432"]
+                options: >-
+                    --health-cmd "pg_isready -U rauction"
+                    --health-interval 5s --health-timeout 3s --health-retries 10
+        env:
+            DATABASE_URL: postgres://rauction:rauction@localhost:5432/rauction
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@nightly
+              with:
+                  components: llvm-tools-preview
+            - uses: Swatinem/rust-cache@v2
+            - name: Cache cargo bin
+              uses: actions/cache@v6
+              with:
+                  path: ~/.cargo/bin
+                  key: ${{ runner.os }}-cargo-bin-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-cargo-bin-
+            - name: Install cargo-llvm-cov
+              run: |
+                  if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
+                      cargo install cargo-llvm-cov --locked
+                  fi
+            - name: Apply migrations
+              run: cargo run -p rauction-migrator
+            - name: Run coverage (profdata, LCOV and JSON)
+              run: |
+                  ./scripts/coverage.sh profile
+                  ./scripts/coverage.sh lcov
+                  ./scripts/coverage.sh json
+            - name: Append coverage summary to the step summary
+              run: |
+                  {
+                      echo "## Rust coverage"
+                      echo ""
+                      echo '```'
+                      ./scripts/coverage.sh summary
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+            - name: Enforce coverage threshold
+              run: ./scripts/coverage.sh check
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: rust-coverage
+                  path: |
+                      coverage/rust.lcov
+                      coverage/rust.json
+                  retention-days: 14
+            - name: Publish coverage badge to gh-pages
+              # Only on push to main: no gh-pages churn during PR runs and no cross-fork token issues.
+              if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  REPO: ${{ github.repository }}
+              run: |
+                  PCT=$(jq -r '.data[0].totals.lines.percent | tostring | .[0:5]' coverage/rust.json)
+                  COLOR=$(awk -v p="$PCT" 'BEGIN{
+                      if (p+0 >= 90) print "brightgreen";
+                      else if (p+0 >= 80) print "green";
+                      else if (p+0 >= 70) print "yellowgreen";
+                      else if (p+0 >= 60) print "yellow";
+                      else if (p+0 >= 50) print "orange";
+                      else print "red";
+                  }')
+                  printf '{"schemaVersion":1,"label":"BE coverage","message":"%s%%","color":"%s"}\n' "$PCT" "$COLOR" > /tmp/coverage.json
+
+                  # Clone gh-pages (or initialize it when it does not exist yet).
+                  cd /tmp
+                  rm -rf pages
+                  if git clone --branch gh-pages --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" pages 2>/dev/null; then
+                      cd pages
+                  else
+                      mkdir pages && cd pages
+                      git init -b gh-pages
+                      git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+                  fi
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  cp /tmp/coverage.json coverage.json
+                  git add coverage.json
+                  if git diff --staged --quiet; then
+                      echo "coverage unchanged, skipping push"
+                  else
+                      git commit -m "chore(coverage): update badge to ${PCT}%"
+                      git push origin gh-pages
+                  fi
+
     # Infrastructure validation: yamllint, actionlint, hadolint, compose config.
     infra:
         runs-on: ubuntu-latest
