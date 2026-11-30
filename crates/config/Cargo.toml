@@ -2,8 +2,7 @@
 name = "rauction-config"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
-publish = false
+publish.workspace = true
 
 [dependencies]
 envy.workspace = true

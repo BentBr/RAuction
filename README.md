@@ -1,6 +1,22 @@
 # rauction
 
-Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend.
+Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
+the auction houses of one region and ruleset through Blizzard's Game Data API, keeps price and
+volume history, and suggests buys. Design: `.claude/specs/2026-11-30-rauction-design.md`.
+
+## Quick start
+
+1. Copy `.env.example` to `.env` and fill in the placeholders (see Configuration). `.env` is
+   git-ignored; never commit it.
+2. `docker compose up -d postgres` starts the database (the full stack follows with the other
+   crates).
+3. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
+
+Everything runs in Docker. Do not install Rust, Node or a database to run project code.
+
+## License
+
+No license has been chosen yet. The crates are private (`publish = false`).
 
 ## Configuration
 
@@ -37,6 +53,42 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `API_BIND` | `0.0.0.0:8080` | API listen address |
 | `HTTP_PORT` | `8080` | Published HTTP port |
 
-## Development
+## Tests
 
-Everything runs in Docker. Start the database with `docker compose up -d postgres`.
+Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example
+`./scripts/cargo-in-network.sh test -p rauction-config`. The wrapper runs cargo in the compose
+`rust` service, which sits in the same network as Postgres (`postgres:5432` inside the network;
+published on `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` for the host). The repository rules in
+`crates/arch-tests` (crate boundaries, SQL only in persistence, workflow timeouts, this README)
+run with `cargo test -p rauction-arch-tests`.
+
+## Commands
+
+`rdt` is the task runner (config in `.rusty_dev_tool/config.toml`).
+
+| Command | What it does |
+| --- | --- |
+| `rdt start` | Build and start the whole stack (`docker compose up -d --build`) |
+| `rdt stop` | Stop the stack, volumes are kept |
+| `rdt migrate` | Apply pending database migrations (the migrator service arrives with the persistence crate) |
+| `rdt sqlx-prepare` | Regenerate `.sqlx/` offline query metadata |
+| `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
+| `rdt test` | `cargo test --workspace` inside the compose network |
+| `rdt openapi` | Write `fe/openapi.json` (planned: needs the api and openapi crates) |
+| `rdt openapi-check` | Fail when the OpenAPI spec drifted (planned, see `rdt openapi`) |
+
+## Scripts
+
+| Script | What it does |
+| --- | --- |
+| `./scripts/cargo-in-network.sh` | Run a cargo command in the compose `rust` service next to Postgres |
+| `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
+| `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |
+
+## Gates
+
+- `.githooks/commit-msg`: Conventional Commits.
+- `.githooks/pre-push`: rustfmt, clippy (pedantic and nursery denied), arch tests, workspace
+  tests in Docker, cargo-machete, file size. Never skip it with `--no-verify`.
+- CI (`.github/workflows/ci.yml`): the same gates plus cargo-deny, commit and branch name checks
+  and infrastructure validation (yamllint, actionlint, hadolint, `docker compose config`).

@@ -3,13 +3,14 @@ name: rauction
 services:
     postgres:
         image: postgres:18-alpine
-        # Credentials come from .env (never committed). Only the password has no default.
-        env_file: .env
+        # Credentials come from .env (never committed) through interpolation, so the
+        # Blizzard secret in the same file is not passed into this container.
+        # Only the password has no default.
         environment:
             POSTGRES_USER: ${POSTGRES_USER:-rauction}
             POSTGRES_DB: ${POSTGRES_DB:-rauction}
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-        # Published on loopback only.
+        # Published on loopback only. Inside the compose network it is postgres:5432.
         ports:
             - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
         volumes:

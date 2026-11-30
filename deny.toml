@@ -7,7 +7,8 @@ yanked = "deny"
 ignore = []
 
 [licenses]
-# BUSL-1.1 is our own workspace licence; the rest are third-party deps.
+# Third-party licences only. The workspace crates have no licence yet and are
+# private (publish = false), so cargo-deny ignores them.
 allow = [
     "MIT",
     "Apache-2.0",
@@ -22,11 +23,13 @@ allow = [
     "MPL-2.0",
     "BSL-1.0",
     "OpenSSL",
-    "BUSL-1.1",
     "0BSD",
     "CDLA-Permissive-2.0",
 ]
 confidence-threshold = 0.93
+
+[licenses.private]
+ignore = true
 
 [bans]
 # Duplicate transitive versions are inevitable across the ecosystem

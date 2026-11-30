@@ -9,4 +9,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-exec docker compose --profile tools run --rm rust cargo "$@"
+# No TTY on stdin (git hooks, CI): compose needs -T or `run` fails to attach.
+tty_flag=()
+if [ ! -t 0 ]; then
+    tty_flag=(-T)
+fi
+
+exec docker compose --profile tools run --rm ${tty_flag[@]+"${tty_flag[@]}"} rust cargo "$@"

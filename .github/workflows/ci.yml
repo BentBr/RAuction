@@ -1,0 +1,188 @@
+name: ci
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+    workflow_dispatch:
+
+env:
+    CARGO_TERM_COLOR: always
+    SQLX_OFFLINE: "true"
+    RUSTFLAGS: "-D warnings"
+
+permissions:
+    contents: read
+
+jobs:
+    # Conventional Commits on every commit of the PR, plus the branch name.
+    commits:
+        if: ${{ github.event_name == 'pull_request' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+            - name: Validate Conventional Commits
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+                  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+              run: |
+                  conventional_pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?(!)?: .+'
+                  merge_pattern='^Merge '
+                  invalid_commits=()
+                  while IFS= read -r commit_sha; do
+                      [[ -z "$commit_sha" ]] && continue
+                      subject="$(git log -1 --format='%s' "$commit_sha")"
+                      if [[ "$subject" =~ $merge_pattern ]]; then
+                          continue
+                      fi
+                      if ! [[ "$subject" =~ $conventional_pattern ]]; then
+                          invalid_commits+=("$commit_sha: $subject")
+                      fi
+                  done < <(git rev-list "$BASE_SHA..$HEAD_SHA")
+
+                  if [[ ${#invalid_commits[@]} -gt 0 ]]; then
+                      echo "::error::The following commits do not follow Conventional Commits format:"
+                      for msg in "${invalid_commits[@]}"; do
+                          echo "  - $msg"
+                      done
+                      echo ""
+                      echo "Expected format: <type>[optional scope][!]: <description>"
+                      echo "Types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert"
+                      exit 1
+                  fi
+                  echo "All commits follow Conventional Commits format"
+            - name: Validate branch name
+              env:
+                  BRANCH_NAME: ${{ github.head_ref }}
+              run: |
+                  regex='^(main|master|develop|dependabot(--|/).+|(feat|fix|hotfix|chore|docs|refactor|perf|test|build|ci|style|revert)/[a-z0-9][a-z0-9._-]*)$'
+                  if [[ ! "$BRANCH_NAME" =~ $regex ]]; then
+                      echo "::error::Branch name '$BRANCH_NAME' does not follow the naming convention."
+                      echo ""
+                      echo "Expected: <type>/<description>"
+                      echo "Types: feat, fix, hotfix, chore, docs, refactor, perf, test, build, ci, style, revert"
+                      echo "Description: lowercase alphanumeric + . _ - (must start alphanumeric; no uppercase)"
+                      echo ""
+                      echo "Exempt branches: main, master, develop, dependabot/*"
+                      exit 1
+                  fi
+                  echo "Branch name '$BRANCH_NAME' is valid"
+
+    # Soft 300 / hard 500 lines (see scripts/check-file-size.sh). No toolchain needed.
+    file-size:
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        steps:
+            - uses: actions/checkout@v7
+            - run: ./scripts/check-file-size.sh
+
+    # Repo rules (crates/arch-tests): crate boundaries, SQL location, workflow
+    # timeouts, README coverage. No services needed.
+    arch:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@nightly
+            - uses: Swatinem/rust-cache@v2
+            - run: cargo test -p rauction-arch-tests
+
+    clippy:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@nightly
+              with:
+                  components: clippy
+            - uses: Swatinem/rust-cache@v2
+            - run: cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
+
+    fmt:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@nightly
+              with:
+                  components: rustfmt
+            - run: cargo fmt --all -- --check
+
+    deny-machete:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@nightly
+            - uses: Swatinem/rust-cache@v2
+            - name: Cache cargo bin
+              uses: actions/cache@v6
+              with:
+                  path: ~/.cargo/bin
+                  key: ${{ runner.os }}-cargo-bin-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-cargo-bin-
+            - name: Install cargo-deny
+              run: |
+                  if ! command -v cargo-deny >/dev/null 2>&1; then
+                      cargo install cargo-deny --locked
+                  fi
+            - run: cargo deny check
+            - name: Install cargo-machete
+              run: |
+                  if ! command -v cargo-machete >/dev/null 2>&1; then
+                      # Pinned: 0.10.x needs Path::is_empty, unstable on our pinned nightly.
+                      cargo install cargo-machete --version 0.9.2 --locked
+                  fi
+            - name: Unused dependencies
+              run: cargo machete
+
+    test:
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_USER: rauction
+                    POSTGRES_PASSWORD: rauction
+                    POSTGRES_DB: rauction
+                ports: ["5432:5432"]
+                options: >-
+                    --health-cmd "pg_isready -U rauction"
+                    --health-interval 5s --health-timeout 3s --health-retries 10
+        env:
+            DATABASE_URL: postgres://rauction:rauction@localhost:5432/rauction
+        steps:
+            - uses: actions/checkout@v7
+            - uses: dtolnay/rust-toolchain@nightly
+            - uses: Swatinem/rust-cache@v2
+            # The migrator step is added together with the migrator crate.
+            - run: cargo test --workspace --all-targets
+
+    # Infrastructure validation: yamllint, actionlint, hadolint, compose config.
+    infra:
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+            - name: yamllint
+              run: docker run --rm -v "$PWD:/w" -w /w cytopia/yamllint:1.26 -c .yamllint.yaml .github compose.yaml
+            - name: actionlint
+              run: docker run --rm -v "$PWD:/w" -w /w rhysd/actionlint:1.7.7
+            - name: hadolint
+              run: |
+                  mapfile -t files < <(find .docker -type f -name '*Dockerfile*' 2>/dev/null | sort)
+                  if [ "${#files[@]}" -eq 0 ]; then
+                      echo "no Dockerfiles under .docker yet"
+                      exit 0
+                  fi
+                  docker run --rm -v "$PWD:/w" -w /w hadolint/hadolint:v2.12.0 hadolint "${files[@]}"
+            - name: docker compose config
+              env:
+                  # Dummy values only; real ones live in the git-ignored .env.
+                  POSTGRES_PASSWORD: ci
+              run: docker compose config -q

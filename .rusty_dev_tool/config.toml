@@ -1,0 +1,47 @@
+local_key = "rauction"
+no_docker_compose = true
+
+# Project-level RDT config. See: https://github.com/BentBr/rusty_dev_tool
+[commands]
+    [commands.start]
+        "description" = "Build and start the whole stack"
+        "alias" = "start"
+        "execution"  = "docker compose up -d --build"
+
+    [commands.stop]
+        "description" = "Stop the stack (volumes are kept)"
+        "alias" = "stop"
+        "execution"  = "docker compose down"
+
+    [commands.migrate]
+        "description" = "Apply pending DB migrations"
+        "alias" = "migrate"
+        "execution"  = "docker compose run --rm migrator"
+
+    [commands.sqlx-prepare]
+        "description" = "Regenerate .sqlx/ offline query metadata (needs DATABASE_URL reachable from the host, e.g. localhost:5433; sqlx-cli is added with the persistence crate)"
+        "alias" = "sqlx-prepare"
+        "execution"  = "cargo sqlx prepare --workspace"
+
+    [commands.lint]
+        "description" = "Run all linters (rust fmt, clippy, machete, file size)"
+        "alias" = "lint"
+        "execution"  = "cargo fmt --all -- --check && cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery && cargo machete && ./scripts/check-file-size.sh"
+
+    [commands.test]
+        "description" = "Run all tests (cargo, inside the compose network)"
+        "alias" = "test"
+        "execution"  = "./scripts/cargo-in-network.sh test --workspace"
+
+    [commands.openapi]
+        "description" = "Dump the OpenAPI spec to fe/openapi.json (planned: the api and openapi crates do not exist yet)"
+        "alias" = "openapi"
+        "execution"  = "./scripts/openapi.sh write"
+
+    [commands.openapi-check]
+        "description" = "Fail if the OpenAPI spec drifted from the committed one (planned: see openapi)"
+        "alias" = "openapi-check"
+        "execution"  = "./scripts/openapi.sh check"
+
+# Mandatory node
+[environments]

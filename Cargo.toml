@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/config",
+  "crates/arch-tests",
 ]
 
 [workspace.package]
@@ -9,7 +10,8 @@ members = [
 # `version.workspace = true`).
 version = "0.1.0"
 edition = "2024"
-license = "BUSL-1.1"
+# No license chosen yet (no LICENSE file); the crates are private.
+publish = false
 
 [workspace.dependencies]
 # No default features: drops `http2` and the `compress-*` codecs. The API sits
