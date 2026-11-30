@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use rauction_domain::{CatalogueItem, CatalogueSource, ItemClass, ItemId, SourceError};
 use reqwest::StatusCode;
 
-use crate::auctions::{decode, require_ok};
+use crate::auctions::{decode, item_id, require_ok};
 use crate::client::{BlizzardClient, http_error};
 use crate::wire::{
     ClassDetail, ClassIndex, ItemSearch, LocaleNames, Media, MediaAsset, SearchItem, pick_name,
@@ -74,7 +74,7 @@ impl BlizzardClient {
 /// `None` (record skipped) without an ID.
 fn catalogue_item(data: SearchItem, locale: &str) -> Option<CatalogueItem> {
     Some(CatalogueItem {
-        id: ItemId(data.id?),
+        id: ItemId(item_id(data.id?)?),
         name: item_name(&data.name, locale),
         quality: data.quality.and_then(|q| q.kind).unwrap_or_default(),
         class_id: data.item_class.and_then(|c| c.id).unwrap_or_default(),

@@ -119,6 +119,11 @@ fn collect_listings<A>(
     (listings, skipped)
 }
 
+/// An item ID is a positive `i32`; anything else is not an item we can store.
+pub(crate) fn item_id(wire: i64) -> Option<i32> {
+    i32::try_from(wire).ok().filter(|id| *id > 0)
+}
+
 /// `None` for bid-only auctions (no buyout), quantity 0 and negative buyouts.
 fn item_listing(auction: &ItemAuction) -> Option<Listing> {
     let buyout = auction.buyout.filter(|b| *b >= 0)?;
@@ -127,7 +132,7 @@ fn item_listing(auction: &ItemAuction) -> Option<Listing> {
         auction.item.modifiers.iter().map(|m| (m.kind, m.value)).collect();
     Some(Listing {
         auction_id: AuctionId(auction.id),
-        item_id: ItemId(auction.item.id),
+        item_id: ItemId(item_id(auction.item.id)?),
         variant: Variant::from_parts(&auction.item.bonus_lists, &modifiers),
         quantity: auction.quantity,
         unit_price: Copper(unit_price),
@@ -144,7 +149,7 @@ fn commodity_listing(auction: &CommodityAuction) -> Option<Listing> {
     }
     Some(Listing {
         auction_id: AuctionId(auction.id),
-        item_id: ItemId(auction.item.id),
+        item_id: ItemId(item_id(auction.item.id)?),
         variant: Variant::none(),
         quantity: auction.quantity,
         unit_price: Copper(unit_price),

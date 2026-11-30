@@ -192,19 +192,27 @@ async fn a_subclass_id_sent_as_unsigned_32_bit_is_read_as_minus_one() {
 }
 
 #[tokio::test]
-async fn item_ids_beyond_32_bits_do_not_fail_the_page() {
+async fn only_class_fields_read_unsigned_32_bit_values_as_negative() {
     let server = server_with_token().await;
-    let page = r#"{"results":[{"data":{"id":7,"name":{"en_US":"A"},
-        "item_subclass":{"id":4294967295},"level":4294967295,"required_level":1099511627776}}]}"#;
+    let page = r#"{"results":[
+        {"data":{"id":7,"name":{"en_US":"A"},"item_class":{"id":4294967295},
+                 "item_subclass":{"id":4294967295},"level":4294967295,
+                 "required_level":1099511627776,"media":{"id":4294967295}}},
+        {"data":{"id":4294967295,"name":{"en_US":"Not an item id"}}},
+        {"data":{"id":-5,"name":{"en_US":"Negative id"}}},
+        {"data":{"id":0,"name":{"en_US":"Zero id"}}}]}"#;
     mount_search(&server, "[1,]", json(page)).await;
     let (client, _clock) = client(&server);
 
     let items = client.item_page(ItemId(0)).await.unwrap();
 
+    assert_eq!(items.len(), 1, "item ids outside 1..=i32::MAX are skipped, not reinterpreted");
     let item = items.first().unwrap();
-    assert_eq!(item.subclass_id, -1, "unsigned 32-bit minus one");
-    assert_eq!(item.level, -1, "same wrap for the level");
-    assert_eq!(item.required_level, 0, "a value that fits no 32 bits is treated as missing");
+    assert_eq!(item.id, ItemId(7), "the valid record");
+    assert_eq!((item.class_id, item.subclass_id), (-1, -1), "class fields keep the -1 reading");
+    assert_eq!(item.level, 0, "an out-of-range level is missing, not -1");
+    assert_eq!(item.required_level, 0, "beyond 32 bits is missing");
+    assert_eq!(item.media_id, 0, "an out-of-range media id is missing, not -1");
 }
 
 #[tokio::test]

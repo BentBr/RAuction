@@ -193,6 +193,30 @@ async fn an_empty_house_without_an_auctions_key_is_an_empty_snapshot() {
 }
 
 #[tokio::test]
+async fn auctions_with_an_item_id_outside_the_positive_i32_range_are_skipped_and_counted() {
+    let server = server_with_token().await;
+    let items = r#"{"auctions":[
+        {"id":1,"item":{"id":19019},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":2,"item":{"id":4294967295},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":3,"item":{"id":-1},"buyout":100,"quantity":1,"time_left":"LONG"}]}"#;
+    let commodities = r#"{"auctions":[
+        {"id":4,"item":{"id":2589},"unit_price":5,"quantity":20,"time_left":"LONG"},
+        {"id":5,"item":{"id":4294967295},"unit_price":5,"quantity":20,"time_left":"LONG"}]}"#;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/110", ok(items)).await;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/110/commodities", ok(commodities)).await;
+    let (client, _clock) = client(&server);
+
+    for (kind, valid, skipped_expected) in
+        [(SnapshotKind::Items, 1, 2), (SnapshotKind::Commodities, 1, 1)]
+    {
+        let snapshot = client.snapshot(HouseId(110), kind, None).await.unwrap();
+        let (_, listings, skipped) = fresh(snapshot).unwrap();
+        assert_eq!(listings.len(), valid, "{kind:?}: one valid listing");
+        assert_eq!(skipped, skipped_expected, "{kind:?}: the others are counted as skipped");
+    }
+}
+
+#[tokio::test]
 async fn throttling_and_server_errors_are_status_errors() {
     let server = server_with_token().await;
     mount_get(&server, "/data/wow/ruleset/1/auctions/110", ResponseTemplate::new(429)).await;

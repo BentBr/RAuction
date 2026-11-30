@@ -53,7 +53,8 @@ pub(crate) struct ItemAuction {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct WireItem {
-    pub(crate) id: i32,
+    /// Wide on purpose: a value outside the positive `i32` range skips the auction.
+    pub(crate) id: i64,
     #[serde(default)]
     pub(crate) bonus_lists: Vec<i32>,
     #[serde(default)]
@@ -86,7 +87,8 @@ pub(crate) struct CommodityAuction {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct CommodityItem {
-    pub(crate) id: i32,
+    /// Wide on purpose: a value outside the positive `i32` range skips the auction.
+    pub(crate) id: i64,
 }
 
 struct TimeLeftVisitor;
@@ -119,22 +121,30 @@ pub(crate) fn pick_name<'a>(names: &'a LocaleNames, locale: &str) -> Option<&'a 
     names.get(locale).or_else(|| names.get(FALLBACK_LOCALE))
 }
 
-/// Blizzard sometimes writes a signed 32-bit ID as unsigned: `-1` arrives as
-/// `4294967295`. Values that fit neither reading are `None`.
-fn i32_from_wire(value: i64) -> Option<i32> {
+/// Item classes and subclasses are the one place where Blizzard writes a signed
+/// 32-bit value as unsigned: `-1` arrives as `4294967295`. Values that fit
+/// neither reading are `None`. Never use this for item, media or level values.
+fn class_i32_from_wire(value: i64) -> Option<i32> {
     i32::try_from(value)
         .ok()
         .or_else(|| u32::try_from(value).ok().map(|bits| i32::from_ne_bytes(bits.to_ne_bytes())))
 }
 
-fn lenient_i32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
+/// A class or subclass ID (see [`class_i32_from_wire`]).
+fn class_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
     let value = i64::deserialize(deserializer)?;
-    i32_from_wire(value).ok_or_else(|| de::Error::custom(format!("{value} does not fit 32 bits")))
+    class_i32_from_wire(value)
+        .ok_or_else(|| de::Error::custom(format!("{value} does not fit 32 bits")))
 }
 
-/// Like [`lenient_i32`], but a value that fits no reading is treated as missing.
-fn lenient_opt_i32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {
-    Ok(Option::<i64>::deserialize(deserializer)?.and_then(i32_from_wire))
+/// An optional class or subclass ID; a value that fits no reading is missing.
+fn opt_class_id<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {
+    Ok(Option::<i64>::deserialize(deserializer)?.and_then(class_i32_from_wire))
+}
+
+/// An optional plain `i32`: a value outside the range is missing, never reinterpreted.
+fn strict_opt_i32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {
+    Ok(Option::<i64>::deserialize(deserializer)?.and_then(|v| i32::try_from(v).ok()))
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,23 +161,29 @@ pub(crate) struct SearchResult {
 /// odd record cannot fail a page of 1000.
 #[derive(Debug, Deserialize)]
 pub(crate) struct SearchItem {
-    #[serde(default, deserialize_with = "lenient_opt_i32")]
-    pub(crate) id: Option<i32>,
+    /// Wide on purpose: a value outside the positive `i32` range skips the record.
+    pub(crate) id: Option<i64>,
     #[serde(default)]
     pub(crate) name: LocaleNames,
-    #[serde(default, deserialize_with = "lenient_opt_i32")]
+    #[serde(default, deserialize_with = "strict_opt_i32")]
     pub(crate) level: Option<i32>,
-    #[serde(default, deserialize_with = "lenient_opt_i32")]
+    #[serde(default, deserialize_with = "strict_opt_i32")]
     pub(crate) required_level: Option<i32>,
-    pub(crate) item_class: Option<IdRef>,
-    pub(crate) item_subclass: Option<IdRef>,
+    pub(crate) item_class: Option<ClassRef>,
+    pub(crate) item_subclass: Option<ClassRef>,
     pub(crate) quality: Option<Quality>,
-    pub(crate) media: Option<IdRef>,
+    pub(crate) media: Option<MediaRef>,
 }
 
 #[derive(Debug, Deserialize)]
-pub(crate) struct IdRef {
-    #[serde(default, deserialize_with = "lenient_opt_i32")]
+pub(crate) struct ClassRef {
+    #[serde(default, deserialize_with = "opt_class_id")]
+    pub(crate) id: Option<i32>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct MediaRef {
+    #[serde(default, deserialize_with = "strict_opt_i32")]
     pub(crate) id: Option<i32>,
 }
 
@@ -184,7 +200,7 @@ pub(crate) struct ClassIndex {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct WireClass {
-    #[serde(deserialize_with = "lenient_i32")]
+    #[serde(deserialize_with = "class_id")]
     pub(crate) id: i32,
     pub(crate) name: String,
 }
