@@ -1,0 +1,101 @@
+---
+name: project-concepts
+description: Use when working anywhere in the rauction repo and you need the lay of the land - one installation per region and ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
+---
+
+# rauction: project concepts
+
+Source of truth: `.claude/specs/2026-11-30-rauction-design.md` and the plan
+`.claude/plans/2026-11-30-rauction.md`. Most code is planned, not built; this skill states the
+decisions. For build and test mechanics load `rust-foundations` or `frontend-workflow`, then the
+`crate-*` skill of the crate you touch.
+
+## What it is
+
+Scans the WoW Forever auction house (official Blizzard game, EU PvP ruleset first) on a schedule,
+keeps price and volume history per item, estimates sold quantity, suggests buys. Read-only: no
+buying, posting or cancelling. No accounts, no login, no Redis, no email, no object storage, no
+worker crate, no alerts. Other WoW versions are out of scope.
+
+## Installation, markets, rulesets
+
+- One installation and one database serve exactly one region and one ruleset
+  (`BNET_REGION`, `BNET_RULESET_ID`: EU 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP). A second
+  ruleset or region is a second compose project with its own `.env` and database.
+- The one-row `installation` table stores that pair; scanner and API refuse to start on mismatch.
+- A market is one auction house of the ruleset. Every auction row is keyed by house ID. Item auctions
+  and commodity auctions of a house are fetched separately but belong to the same market. Several
+  houses share a name ("Alliance", "Horde", "Blackwater"); what tells them apart is still unknown.
+  Empty houses are kept but hidden in the UI.
+
+## Blizzard Forever API (undocumented, found by the community, confirmed 2026-11-30)
+
+- Token: `POST https://oauth.battle.net/token`, client credentials, valid 24 h.
+- Namespaces: `dynamic-forever-eu` (auctions) and `static-forever-eu` (items). Rulesets replace realms.
+- `GET /data/wow/ruleset/` lists rulesets. `GET /data/wow/ruleset/{id}/auctions/` lists houses (the
+  trailing slash is required).
+- `GET /data/wow/ruleset/{id}/auctions/{house}`: item auctions `{id, item:{id, bonus_lists?, modifiers?,
+  context?}, buyout, bid?, quantity, time_left}`. `.../{house}/commodities`: `{id, item:{id}, quantity,
+  unit_price, time_left}`. `time_left` is SHORT, MEDIUM, LONG or VERY_LONG.
+- A big house is about 200 000 item auctions (21 MB) plus 140 000 commodity auctions (12 MB); the PvP
+  ruleset is roughly 1.5 million listings per snapshot. `Last-Modified` is sent and `If-Modified-Since`
+  answers 304. `HEAD` is not supported. Gzip works. Refresh is about hourly (measurement pending).
+- Items: `GET /data/wow/search/item` (1000 per page, keyset by ID), item classes under
+  `/data/wow/item-class/`, icons from `/data/wow/media/item/{id}` (render.worldofwarcraft.com URL).
+  `/data/wow/item/{id}` 404s for some items, so search is the catalogue source.
+
+## Scanner decisions
+
+- Every `SCAN_INTERVAL_SECONDS` (600) per market and kind: get token, request with `If-Modified-Since`;
+  on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
+  and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on.
+- Guards: bid-only auctions and quantity 0 are skipped and counted; a snapshot with under half the
+  previous listings (previous at least 1000) is rejected and writes nothing; a `Last-Modified` already
+  stored is never stored twice. Item unit price is the stack buyout divided by quantity, floored.
+- Catalogue sync at start and daily; icon lookups at most `ITEM_LOOKUPS_PER_SECOND`; prune once a day.
+
+## Item variants
+
+The same item ID can differ hugely in value (suffixes, bonus lists, cages). Each listing has a
+`variant` text key: sorted `bonus_lists` as `b:5,12742`, `modifiers` pairs as `m:28=5238`, joined
+with `;`, empty when none. Statistics, daily rows, history and deals key on item ID plus variant.
+Commodities have no variant.
+
+## Sold estimate (always labelled "estimated")
+
+Minimum remaining time per bucket: SHORT 0, MEDIUM 30 min, LONG 2 h, VERY_LONG 12 h. A listing missing
+from a new snapshot counts as sold (estimated) when the time between snapshots is less than its last
+bucket's minimum, otherwise as unknown (neither sold nor expired). A lower quantity counts the
+difference as sold. Limits: cancelled auctions count as sold; with hourly data SHORT and MEDIUM
+listings never count, so the estimate is low by design; a scanner outage cannot create fake sales.
+
+## Suggested buys
+
+Per item (and variant) in a market, defaults from `DEALS_*` and `AH_CUT_BPS`, overridable per request:
+reference price = median of daily median prices over 14 days (needs 5 days of data); sold per day =
+average estimated sold quantity in the window (needs 20); cheap listings are at or below reference
+minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = quantity times
+(reference minus the 5 % cut minus buy price), skipped when not positive. Sorted by expected profit.
+
+## Storage and retention
+
+Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 30 days),
+`item_stats` (30 days), `item_daily` (always), `sales_est` (30 days), `items`, `item_classes`.
+Windows are configurable; the scanner prunes daily.
+
+## API and frontend
+
+Read-only JSON under `/api/v1`: `/health`, `/markets`, `/categories`, `/markets/{id}/items`,
+`.../items/{item_id}`, `.../listings`, `.../history`, `/markets/{id}/deals`, `/markets/{id}/scans`.
+Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper.
+
+## Compose services
+
+Built: `postgres` (18-alpine, volume `pgdata`, published on loopback) and the `rust` tooling service
+(profile `tools`). Planned: `migrator` (runs once), `scanner`, `api`, `fe` (nginx, proxies `/api`),
+`node` tooling. Config: `.env` from `.env.example`; only `rauction-config` reads it.
+
+## Engineering principles
+
+Never copy code, abstract it. Money is copper (`i64`), ratios basis points, no floats. Time only through
+`Clock`. Typed errors and newtypes over strings and primitives. SQL only in `persistence`.
