@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT quantity, unit_price, time_left FROM listings",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quantity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "unit_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "unit_price"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "time_left",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "time_left"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5d3a44229347b58a5d97eb64b463461a5c912a6c1ecbf63a3e3ac9f7843cc00f"
+}

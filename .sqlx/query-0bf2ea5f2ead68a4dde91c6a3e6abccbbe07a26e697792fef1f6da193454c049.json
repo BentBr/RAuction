@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT skipped_count FROM scans",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "skipped_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "scans",
+            "name": "skipped_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0bf2ea5f2ead68a4dde91c6a3e6abccbbe07a26e697792fef1f6da193454c049"
+}

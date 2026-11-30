@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day, sold_qty FROM item_daily ORDER BY day",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sold_qty",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_qty"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e21e30191c723b2385ee95d64e106fd3ab6647e4a6e776d36c4a045d6c64d011"
+}

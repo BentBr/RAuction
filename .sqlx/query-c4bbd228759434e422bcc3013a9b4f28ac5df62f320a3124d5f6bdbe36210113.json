@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH utc_day AS ( SELECT d, (d::timestamp AT TIME ZONE 'UTC') AS start FROM (SELECT ($3::timestamptz AT TIME ZONE 'UTC')::date AS d) x ), keys AS ( SELECT item_id, variant FROM item_stats WHERE scan_id = $1 UNION SELECT item_id, variant FROM sales_est WHERE scan_id = $1 ), listed AS ( SELECT s.item_id, s.variant, min(s.min_price) AS min_price, percentile_disc(0.5) WITHIN GROUP (ORDER BY s.median_price) AS median_price, round(avg(s.quantity))::int8 AS avg_quantity FROM item_stats s JOIN keys k ON k.item_id = s.item_id AND k.variant = s.variant CROSS JOIN utc_day WHERE s.house_id = $2 AND s.at >= utc_day.start AND s.at < utc_day.start + interval '1 day' GROUP BY s.item_id, s.variant ), sold AS ( SELECT e.item_id, e.variant, sum(e.quantity)::int8 AS qty, count(*)::int4 AS n, min(e.unit_price) AS min_price, percentile_disc(0.5) WITHIN GROUP (ORDER BY e.unit_price) AS median_price FROM sales_est e JOIN keys k ON k.item_id = e.item_id AND k.variant = e.variant CROSS JOIN utc_day WHERE e.house_id = $2 AND e.at >= utc_day.start AND e.at < utc_day.start + interval '1 day' GROUP BY e.item_id, e.variant ) INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, avg_quantity, sold_qty, sold_count, median_sold_price) SELECT $2, utc_day.d, k.item_id, k.variant, COALESCE(l.min_price, so.min_price), COALESCE(l.median_price, so.median_price), COALESCE(l.avg_quantity, 0), COALESCE(so.qty, 0), COALESCE(so.n, 0), so.median_price FROM keys k CROSS JOIN utc_day LEFT JOIN listed l ON l.item_id = k.item_id AND l.variant = k.variant LEFT JOIN sold so ON so.item_id = k.item_id AND so.variant = k.variant ON CONFLICT (house_id, item_id, variant, day) DO UPDATE SET min_price = EXCLUDED.min_price, median_price = EXCLUDED.median_price, avg_quantity = EXCLUDED.avg_quantity, sold_qty = EXCLUDED.sold_qty, sold_count = EXCLUDED.sold_count, median_sold_price = EXCLUDED.median_sold_price",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c4bbd228759434e422bcc3013a9b4f28ac5df62f320a3124d5f6bdbe36210113"
+}

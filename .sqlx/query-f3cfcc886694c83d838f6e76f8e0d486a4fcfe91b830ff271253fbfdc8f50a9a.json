@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sold_qty, sold_count FROM item_daily WHERE item_id = 1 AND day = '2026-11-30'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sold_qty",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_qty"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sold_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "f3cfcc886694c83d838f6e76f8e0d486a4fcfe91b830ff271253fbfdc8f50a9a"
+}
