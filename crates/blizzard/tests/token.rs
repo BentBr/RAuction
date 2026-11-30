@@ -183,3 +183,19 @@ async fn config_debug_redacts_the_secret() {
     assert!(text.contains("\"***\""), "secret shown as ***: {text}");
     assert!(text.contains(CLIENT_ID), "the id is not secret: {text}");
 }
+
+#[tokio::test]
+async fn an_oauth_url_that_already_ends_in_token_is_used_as_is() {
+    let server = MockServer::start().await;
+    mount_token(&server, "tok-1", 86_399, 1).await;
+    mount_index(&server, "tok-1", 200, 1).await;
+    let mut cfg = config(&server);
+    cfg.oauth_url = format!("{}/token", server.uri());
+    let client = BlizzardClient::new(
+        cfg,
+        std::sync::Arc::new(FixedClock::new(datetime!(2026-11-30 12:00:00 UTC))),
+    )
+    .unwrap();
+
+    assert_eq!(client.houses().await.unwrap().len(), 15, "no /token/token request");
+}

@@ -101,7 +101,7 @@ impl TokenCache {
     }
 
     async fn fetch(&self, http: &Client, cfg: &BlizzardConfig) -> Result<Cached, SourceError> {
-        let url = format!("{}/token", cfg.oauth_url.trim_end_matches('/'));
+        let url = token_url(&cfg.oauth_url);
         let response = http
             .post(url)
             .basic_auth(&cfg.client_id, Some(&cfg.client_secret))
@@ -128,9 +128,28 @@ impl TokenCache {
     }
 }
 
+/// The token endpoint for a configured OAuth URL: the base URL gets `/token`
+/// appended, a URL that already ends in `/token` is used as is.
+fn token_url(oauth_url: &str) -> String {
+    let base = oauth_url.trim_end_matches('/');
+    if base.ends_with("/token") { base.to_owned() } else { format!("{base}/token") }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn token_url_accepts_a_base_or_the_full_endpoint() {
+        for given in [
+            "https://oauth.battle.net",
+            "https://oauth.battle.net/",
+            "https://oauth.battle.net/token",
+            "https://oauth.battle.net/token/",
+        ] {
+            assert_eq!(token_url(given), "https://oauth.battle.net/token", "{given}");
+        }
+    }
 
     #[test]
     fn access_token_debug_is_redacted() {

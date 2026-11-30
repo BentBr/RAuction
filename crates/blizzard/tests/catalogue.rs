@@ -63,10 +63,10 @@ fn client_with_locale(server: &MockServer, locale: &str) -> BlizzardClient {
 #[tokio::test]
 async fn item_page_maps_the_fixture_with_the_locale_name() {
     let server = server_with_token().await;
-    mount_search(&server, "[101,]", json(SEARCH)).await;
+    mount_search(&server, "[1,]", json(SEARCH)).await;
     let client = client_with_locale(&server, "de_DE");
 
-    let items = client.item_page(ItemId(100)).await.unwrap();
+    let items = client.item_page(ItemId(0)).await.unwrap();
 
     assert_eq!(items.len(), 3, "the record without an id is skipped");
     let sword = items.first().unwrap();
@@ -81,10 +81,10 @@ async fn item_page_maps_the_fixture_with_the_locale_name() {
 #[tokio::test]
 async fn item_page_falls_back_to_en_us_when_the_locale_is_missing() {
     let server = server_with_token().await;
-    mount_search(&server, "[101,]", json(SEARCH)).await;
+    mount_search(&server, "[1,]", json(SEARCH)).await;
     let client = client_with_locale(&server, "de_DE");
 
-    let items = client.item_page(ItemId(100)).await.unwrap();
+    let items = client.item_page(ItemId(0)).await.unwrap();
 
     let odd = items.iter().find(|i| i.id == ItemId(99_999)).unwrap();
     assert_eq!(odd.name, "Odd Thing", "en_US fallback");
@@ -104,6 +104,19 @@ async fn item_page_starts_at_id_one_after_zero() {
 
     let items = client.item_page(ItemId(0)).await.unwrap();
     assert_eq!(items.first().unwrap().name, "Worn Shortsword", "en_US name");
+}
+
+#[tokio::test]
+async fn item_page_drops_records_that_do_not_advance_past_the_cursor() {
+    let server = server_with_token().await;
+    // A server that ignores the id range and returns the same page again.
+    mount_search(&server, "[2590,]", json(SEARCH)).await;
+    let (client, _clock) = client(&server);
+
+    let items = client.item_page(ItemId(2589)).await.unwrap();
+
+    let ids: Vec<i32> = items.iter().map(|i| i.id.0).collect();
+    assert_eq!(ids, vec![99_999], "25 and 2589 are not after the cursor");
 }
 
 #[tokio::test]

@@ -25,7 +25,14 @@ impl CatalogueSource for BlizzardClient {
         let response = self.get_static("/data/wow/search/item", &query).await?;
         require_ok(&response)?;
         let page: ItemSearch = decode(&response.bytes().await.map_err(http_error)?)?;
-        Ok(page.results.into_iter().filter_map(|r| catalogue_item(r.data, self.locale())).collect())
+        // A server that ignores the range would return the same page forever: only
+        // records after the cursor count, so the caller sees an empty page instead.
+        Ok(page
+            .results
+            .into_iter()
+            .filter_map(|r| catalogue_item(r.data, self.locale()))
+            .filter(|item| item.id > after_id)
+            .collect())
     }
 
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {

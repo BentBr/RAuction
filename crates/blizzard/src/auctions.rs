@@ -48,16 +48,23 @@ impl AuctionSource for BlizzardClient {
         require_ok(&response)?;
         let modified_at = last_modified(response.headers())?;
         let body = response.bytes().await.map_err(http_error)?;
-        let (listings, skipped) = match kind {
-            SnapshotKind::Items => {
-                collect_listings(&decode::<ItemAuctions>(&body)?.auctions, item_listing)
-            }
-            SnapshotKind::Commodities => {
-                collect_listings(&decode::<CommodityAuctions>(&body)?.auctions, commodity_listing)
-            }
-        };
+        // Tens of MB of JSON: parse on a blocking thread so the async workers stay free.
+        let (listings, skipped) = tokio::task::spawn_blocking(move || parse_snapshot(kind, &body))
+            .await
+            .map_err(|e| SourceError::Decode(format!("snapshot parser stopped: {e}")))??;
         Ok(Snapshot::Fresh { modified_at, listings, skipped })
     }
+}
+
+fn parse_snapshot(kind: SnapshotKind, body: &[u8]) -> Result<(Vec<Listing>, u32), SourceError> {
+    Ok(match kind {
+        SnapshotKind::Items => {
+            collect_listings(&decode::<ItemAuctions>(body)?.auctions, item_listing)
+        }
+        SnapshotKind::Commodities => {
+            collect_listings(&decode::<CommodityAuctions>(body)?.auctions, commodity_listing)
+        }
+    })
 }
 
 pub(crate) fn require_ok(response: &Response) -> Result<(), SourceError> {
