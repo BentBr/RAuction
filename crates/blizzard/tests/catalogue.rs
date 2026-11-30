@@ -173,6 +173,41 @@ async fn classes_fetches_the_index_and_every_classes_subclasses() {
 }
 
 #[tokio::test]
+async fn a_subclass_id_sent_as_unsigned_32_bit_is_read_as_minus_one() {
+    let server = server_with_token().await;
+    let index = r#"{"item_classes":[{"id":0,"name":"Consumable"}]}"#;
+    let detail =
+        r#"{"item_subclasses":[{"id":4294967295,"name":"NewItem"},{"id":1,"name":"Potion"}]}"#;
+    mount_static(&server, "/data/wow/item-class/index", json(index)).await;
+    mount_static(&server, "/data/wow/item-class/0", json(detail)).await;
+    let (client, _clock) = client(&server);
+
+    let classes = client.classes().await.unwrap();
+
+    assert_eq!(
+        classes.first().unwrap().subclasses,
+        vec![(-1, "NewItem".to_owned()), (1, "Potion".to_owned())],
+        "4294967295 is -1"
+    );
+}
+
+#[tokio::test]
+async fn item_ids_beyond_32_bits_do_not_fail_the_page() {
+    let server = server_with_token().await;
+    let page = r#"{"results":[{"data":{"id":7,"name":{"en_US":"A"},
+        "item_subclass":{"id":4294967295},"level":4294967295,"required_level":1099511627776}}]}"#;
+    mount_search(&server, "[1,]", json(page)).await;
+    let (client, _clock) = client(&server);
+
+    let items = client.item_page(ItemId(0)).await.unwrap();
+
+    let item = items.first().unwrap();
+    assert_eq!(item.subclass_id, -1, "unsigned 32-bit minus one");
+    assert_eq!(item.level, -1, "same wrap for the level");
+    assert_eq!(item.required_level, 0, "a value that fits no 32 bits is treated as missing");
+}
+
+#[tokio::test]
 async fn classes_fail_when_a_class_cannot_be_fetched() {
     let server = server_with_token().await;
     mount_static(&server, "/data/wow/item-class/index", json(CLASSES)).await;

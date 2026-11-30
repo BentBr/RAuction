@@ -48,6 +48,31 @@ fn fresh(snapshot: Snapshot) -> Option<(OffsetDateTime, Vec<Listing>, u32)> {
 }
 
 #[tokio::test]
+async fn houses_accepts_names_per_locale() {
+    let server = server_with_token().await;
+    let body = r#"{"auctions":[
+        {"id":110,"name":{"en_US":"Alliance Auction House","de_DE":"Allianz Auktionshaus"}},
+        {"id":125,"name":{"fr_FR":"Seul","de_DE":"Allein"}},
+        {"id":126,"name":{}}]}"#;
+    mount_get(
+        &server,
+        "/data/wow/ruleset/1/auctions/",
+        ResponseTemplate::new(200).set_body_string(body),
+    )
+    .await;
+    let (client, _clock) = client(&server);
+
+    let houses = client.houses().await.unwrap();
+
+    let names: Vec<(i32, &str)> = houses.iter().map(|h| (h.id.0, h.name.as_str())).collect();
+    assert_eq!(
+        names,
+        vec![(110, "Alliance Auction House"), (125, "Allein"), (126, "House 126")],
+        "configured locale, else en_US, else the first by locale code, else a placeholder"
+    );
+}
+
+#[tokio::test]
 async fn houses_lists_all_fifteen_with_trailing_slash_route() {
     let server = server_with_token().await;
     let index = ResponseTemplate::new(200).set_body_string(INDEX);
@@ -149,6 +174,22 @@ async fn no_if_modified_since_without_since() {
     let (_, listings, skipped) =
         fresh(client.snapshot(HouseId(110), SnapshotKind::Items, None).await.unwrap()).unwrap();
     assert!(listings.is_empty() && skipped == 0, "empty snapshot is fine");
+}
+
+#[tokio::test]
+async fn an_empty_house_without_an_auctions_key_is_an_empty_snapshot() {
+    let server = server_with_token().await;
+    let empty = r#"{"_links":{"self":{"href":"https://eu.api.blizzard.com/data/wow/ruleset/1/auctions/115"}}}"#;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/115", ok(empty)).await;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/115/commodities", ok(empty)).await;
+    let (client, _clock) = client(&server);
+
+    for kind in [SnapshotKind::Items, SnapshotKind::Commodities] {
+        let snapshot = client.snapshot(HouseId(115), kind, None).await.unwrap();
+        let (_, listings, skipped) = fresh(snapshot).unwrap();
+        assert!(listings.is_empty(), "{kind:?}: no listings");
+        assert_eq!(skipped, 0, "{kind:?}: nothing skipped");
+    }
 }
 
 #[tokio::test]

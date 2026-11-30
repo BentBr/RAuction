@@ -7,11 +7,9 @@ use reqwest::StatusCode;
 use crate::auctions::{decode, require_ok};
 use crate::client::{BlizzardClient, http_error};
 use crate::wire::{
-    ClassDetail, ClassIndex, ItemSearch, LocaleNames, Media, MediaAsset, SearchItem,
+    ClassDetail, ClassIndex, ItemSearch, LocaleNames, Media, MediaAsset, SearchItem, pick_name,
 };
 
-/// The fallback locale every item has a name in.
-const FALLBACK_LOCALE: &str = "en_US";
 /// The largest page the search allows.
 const PAGE_SIZE: &str = "1000";
 
@@ -77,7 +75,7 @@ impl BlizzardClient {
 fn catalogue_item(data: SearchItem, locale: &str) -> Option<CatalogueItem> {
     Some(CatalogueItem {
         id: ItemId(data.id?),
-        name: pick_name(&data.name, locale),
+        name: item_name(&data.name, locale),
         quality: data.quality.and_then(|q| q.kind).unwrap_or_default(),
         class_id: data.item_class.and_then(|c| c.id).unwrap_or_default(),
         subclass_id: data.item_subclass.and_then(|c| c.id).unwrap_or_default(),
@@ -88,8 +86,8 @@ fn catalogue_item(data: SearchItem, locale: &str) -> Option<CatalogueItem> {
 }
 
 /// The configured locale, then `en_US`, else empty (the read layer shows `Item #<id>`).
-fn pick_name(names: &LocaleNames, locale: &str) -> String {
-    names.get(locale).or_else(|| names.get(FALLBACK_LOCALE)).cloned().unwrap_or_default()
+fn item_name(names: &LocaleNames, locale: &str) -> String {
+    pick_name(names, locale).cloned().unwrap_or_default()
 }
 
 /// The icon asset's URL, only when it is `https` (it ends up in an `<img src>`).

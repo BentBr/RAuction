@@ -21,11 +21,22 @@ pub(crate) struct HouseIndex {
 #[derive(Debug, Deserialize)]
 pub(crate) struct WireHouse {
     pub(crate) id: i32,
-    pub(crate) name: String,
+    pub(crate) name: WireName,
+}
+
+/// A house name: plain text, or one text per locale (what the API sends when no
+/// `locale` is requested).
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum WireName {
+    Plain(String),
+    Localized(LocaleNames),
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct ItemAuctions {
+    /// An empty house has no `auctions` key at all.
+    #[serde(default)]
     pub(crate) auctions: Vec<ItemAuction>,
 }
 
@@ -58,6 +69,8 @@ pub(crate) struct WireModifier {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct CommodityAuctions {
+    /// An empty house has no `auctions` key at all.
+    #[serde(default)]
     pub(crate) auctions: Vec<CommodityAuction>,
 }
 
@@ -98,6 +111,32 @@ fn time_left<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TimeLeft, D::
 /// A name per locale, e.g. `{"en_US": "Sword", "de_DE": "Schwert"}`.
 pub(crate) type LocaleNames = HashMap<String, String>;
 
+/// The fallback locale every name exists in.
+const FALLBACK_LOCALE: &str = "en_US";
+
+/// The name in `locale`, else in `en_US`.
+pub(crate) fn pick_name<'a>(names: &'a LocaleNames, locale: &str) -> Option<&'a String> {
+    names.get(locale).or_else(|| names.get(FALLBACK_LOCALE))
+}
+
+/// Blizzard sometimes writes a signed 32-bit ID as unsigned: `-1` arrives as
+/// `4294967295`. Values that fit neither reading are `None`.
+fn i32_from_wire(value: i64) -> Option<i32> {
+    i32::try_from(value)
+        .ok()
+        .or_else(|| u32::try_from(value).ok().map(|bits| i32::from_ne_bytes(bits.to_ne_bytes())))
+}
+
+fn lenient_i32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<i32, D::Error> {
+    let value = i64::deserialize(deserializer)?;
+    i32_from_wire(value).ok_or_else(|| de::Error::custom(format!("{value} does not fit 32 bits")))
+}
+
+/// Like [`lenient_i32`], but a value that fits no reading is treated as missing.
+fn lenient_opt_i32<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<i32>, D::Error> {
+    Ok(Option::<i64>::deserialize(deserializer)?.and_then(i32_from_wire))
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct ItemSearch {
     pub(crate) results: Vec<SearchResult>,
@@ -112,10 +151,13 @@ pub(crate) struct SearchResult {
 /// odd record cannot fail a page of 1000.
 #[derive(Debug, Deserialize)]
 pub(crate) struct SearchItem {
+    #[serde(default, deserialize_with = "lenient_opt_i32")]
     pub(crate) id: Option<i32>,
     #[serde(default)]
     pub(crate) name: LocaleNames,
+    #[serde(default, deserialize_with = "lenient_opt_i32")]
     pub(crate) level: Option<i32>,
+    #[serde(default, deserialize_with = "lenient_opt_i32")]
     pub(crate) required_level: Option<i32>,
     pub(crate) item_class: Option<IdRef>,
     pub(crate) item_subclass: Option<IdRef>,
@@ -125,6 +167,7 @@ pub(crate) struct SearchItem {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct IdRef {
+    #[serde(default, deserialize_with = "lenient_opt_i32")]
     pub(crate) id: Option<i32>,
 }
 
@@ -141,6 +184,7 @@ pub(crate) struct ClassIndex {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct WireClass {
+    #[serde(deserialize_with = "lenient_i32")]
     pub(crate) id: i32,
     pub(crate) name: String,
 }

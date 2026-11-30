@@ -16,7 +16,9 @@ use serde::de::DeserializeOwned;
 use time::OffsetDateTime;
 
 use crate::client::{BlizzardClient, http_error, parse_http_date};
-use crate::wire::{CommodityAuction, CommodityAuctions, HouseIndex, ItemAuction, ItemAuctions};
+use crate::wire::{
+    CommodityAuction, CommodityAuctions, HouseIndex, ItemAuction, ItemAuctions, WireName, pick_name,
+};
 
 #[async_trait]
 impl AuctionSource for BlizzardClient {
@@ -27,7 +29,10 @@ impl AuctionSource for BlizzardClient {
         Ok(index
             .auctions
             .into_iter()
-            .map(|house| House { id: HouseId(house.id), name: house.name })
+            .map(|house| House {
+                id: HouseId(house.id),
+                name: house_name(house.name, house.id, self.locale()),
+            })
             .collect())
     }
 
@@ -65,6 +70,17 @@ fn parse_snapshot(kind: SnapshotKind, body: &[u8]) -> Result<(Vec<Listing>, u32)
             collect_listings(&decode::<CommodityAuctions>(body)?.auctions, commodity_listing)
         }
     })
+}
+
+/// The configured locale, then `en_US`, then the first locale code, else a placeholder.
+fn house_name(name: WireName, id: i32, locale: &str) -> String {
+    match name {
+        WireName::Plain(text) => text,
+        WireName::Localized(names) => pick_name(&names, locale)
+            .or_else(|| names.iter().min_by_key(|(code, _)| code.as_str()).map(|(_, text)| text))
+            .cloned()
+            .unwrap_or_else(|| format!("House {id}")),
+    }
 }
 
 pub(crate) fn require_ok(response: &Response) -> Result<(), SourceError> {
