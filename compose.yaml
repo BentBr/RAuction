@@ -11,7 +11,7 @@ services:
             POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
         # Published on loopback only.
         ports:
-            - "127.0.0.1:5432:5432"
+            - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
         volumes:
             - pgdata:/var/lib/postgresql/data
         healthcheck:
@@ -20,5 +20,31 @@ services:
             timeout: 3s
             retries: 10
 
+    # Tooling: run cargo with the toolchain pinned in rust-toolchain.toml.
+    # Use via scripts/cargo-in-network.sh (profile `tools`, not started by `up`).
+    rust:
+        profiles: [ "tools" ]
+        image: rust:1-bookworm
+        working_dir: /workspace
+        env_file: .env
+        environment:
+            SQLX_OFFLINE: ${SQLX_OFFLINE:-false}
+            RUSTUP_HOME: /usr/local/rustup
+            CARGO_HOME: /usr/local/cargo
+            CARGO_TARGET_DIR: /workspace/target
+        volumes:
+            - .:/workspace
+            - rust-target:/workspace/target
+            - cargo-registry:/usr/local/cargo/registry
+            - cargo-git:/usr/local/cargo/git
+            - rustup:/usr/local/rustup
+        depends_on:
+            postgres:
+                condition: service_healthy
+
 volumes:
     pgdata:
+    rust-target:
+    cargo-registry:
+    cargo-git:
+    rustup:

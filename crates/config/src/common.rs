@@ -47,10 +47,17 @@ pub(crate) fn require_bps(name: &str, value: u32) -> Result<(), ConfigError> {
 }
 
 /// Postgres connection settings.
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Deserialize, PartialEq, Eq)]
 pub struct DatabaseSettings {
     #[serde(rename = "database_url")]
     pub url: String,
+}
+
+impl std::fmt::Debug for DatabaseSettings {
+    // The URL embeds the password, so it never reaches logs.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseSettings").field("url", &"***").finish()
+    }
 }
 
 impl DatabaseSettings {
@@ -80,6 +87,14 @@ mod tests {
     fn database_url_is_read() {
         let m = test_map(&[("DATABASE_URL", "postgres://u:p@h:5432/d")]);
         assert_eq!(DatabaseSettings::from_map(&m).unwrap().url, "postgres://u:p@h:5432/d");
+    }
+
+    #[test]
+    fn database_debug_hides_url() {
+        let m = test_map(&[("DATABASE_URL", "postgres://u:hunter2@h:5432/d")]);
+        let shown = format!("{:?}", DatabaseSettings::from_map(&m).unwrap());
+        assert!(!shown.contains("hunter2"));
+        assert!(shown.contains("\"***\""));
     }
 
     #[test]

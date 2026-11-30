@@ -12,6 +12,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `POSTGRES_USER` | `rauction` | Postgres user |
 | `POSTGRES_PASSWORD` | none (required) | Postgres password (secret) |
 | `POSTGRES_DB` | `rauction` | Postgres database name |
+| `POSTGRES_HOST_PORT` | `5433` | Host loopback port for Postgres |
 | `DATABASE_URL` | none (required) | Connection URL, `postgres://<user>:<password>@postgres:5432/<db>` (secret) |
 | `BNET_CLIENT_ID` | none (required) | Battle.net API client id |
 | `BNET_CLIENT_SECRET` | none (required) | Battle.net API client secret (secret) |
