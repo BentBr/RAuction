@@ -26,7 +26,9 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
   (`items.name_source = 'fallback'`) are looked up again once their last check is older than
   `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, main namespace first: a main hit switches the source to
   `catalogue`, a fallback hit updates name and check time, a miss in both keeps the name and only moves
-  the check time. Switching the fallback off does not remove stored names. The prune waits for the first scan round,
+  the check time. Switching the fallback off does not remove stored names. Lookups are paced at one
+  second divided by `ITEM_LOOKUPS_PER_SECOND` (items, not requests: a fallback lookup is a second
+  request). The prune waits for the first scan round,
   runs once per UTC day in bounded batches (`PruneLimits`), pauses between batches and ends at the next
   batch boundary on a stop request; a later run continues.
 - SIGTERM and SIGINT finish the house in progress and exit 0.

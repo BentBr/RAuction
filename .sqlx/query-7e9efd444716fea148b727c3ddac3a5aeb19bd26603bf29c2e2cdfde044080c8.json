@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO items (id, name, quality, class_id, subclass_id, level, required_level, synced_at, lookup_failed_at) VALUES ($1, '', '', -1, -1, 0, 0, $2, $2) ON CONFLICT (id) DO UPDATE SET lookup_failed_at = EXCLUDED.lookup_failed_at WHERE items.name = ''",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e9efd444716fea148b727c3ddac3a5aeb19bd26603bf29c2e2cdfde044080c8"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ids.item_id AS \"item_id!\" FROM (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily) ids LEFT JOIN items ON items.id = ids.item_id WHERE items.id IS NULL OR items.lookup_failed_at < $1 ORDER BY ids.item_id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "93064dc9ee20e8365e6ea756174324a12b2cb2eefbda91b9ef10c67cea430cb7"
+}

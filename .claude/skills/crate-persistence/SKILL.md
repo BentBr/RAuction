@@ -41,10 +41,11 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   `name_checked_at` is strictly before `checked_before`, oldest first;
   `catalogue::record_name_checked(pool, item, now)` moves only the check time (a miss in every
   namespace never blanks the name). Rows stored before `name_source` existed are `catalogue`.
-- `catalogue::items_to_resolve(pool, retry_before, limit)`: listed item IDs (`listings` or
-  `item_daily`) with no `items` row, or only a placeholder whose `lookup_failed_at` is before
+- `catalogue::items_to_resolve(pool, retry_before, limit)`: listed item IDs (an active listing or any
+  `item_daily` row) with no `items` row, or only a placeholder whose `lookup_failed_at` is before
   `retry_before`. `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
-  (or moves the failure time; a resolved item is never blanked). Placeholders still appear in
+  with class and subclass -1 (class 0 is Consumable), or moves the failure time of the placeholder
+  that is there; a row that has a name is not touched. Placeholders still appear in
   `items_missing_icon`, so their icon lookup runs.
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when

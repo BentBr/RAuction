@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM items WHERE icon_url IS NULL AND id IN (SELECT item_id FROM listings UNION SELECT item_id FROM item_daily) ORDER BY id LIMIT $1",
+  "query": "SELECT id FROM items WHERE icon_url IS NULL AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily) ORDER BY id LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "3062fe04acbfae0a4187f3966d65d0feea49c08ce22ed8d5d67175ea4b83dd82"
+  "hash": "2f6d765688f9bbafea5004694baaaed6bd82e109d7f1f82fb9058e65a8db5e1b"
 }

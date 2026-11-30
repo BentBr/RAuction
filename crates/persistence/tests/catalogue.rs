@@ -541,3 +541,50 @@ async fn a_miss_keeps_the_name_and_only_moves_the_check_time() {
     );
     db.teardown().await;
 }
+
+// --- placeholders -------------------------------------------------------------
+
+#[tokio::test]
+async fn a_placeholder_stays_out_of_every_real_category() {
+    let db = TestDb::new().await;
+    record_lookup_failed(&db.pool, ItemId(7), t0()).await.unwrap();
+    let row = sqlx::query!("SELECT class_id, subclass_id FROM items WHERE id = 7")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!((row.class_id, row.subclass_id), (-1, -1), "class 0 is Consumable, so -1");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_failed_lookup_never_touches_an_item_that_has_a_name() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(1, "Sword")], t0()).await.unwrap();
+
+    record_lookup_failed(&db.pool, ItemId(1), t0() + time::Duration::days(1)).await.unwrap();
+
+    let row = sqlx::query!("SELECT name, class_id, lookup_failed_at FROM items WHERE id = 1")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(row.name, "Sword", "name kept");
+    assert_eq!(row.class_id, 2, "category kept");
+    assert_eq!(row.lookup_failed_at, None, "no failure recorded on a named row");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_failed_lookup_moves_the_failure_time_of_a_placeholder() {
+    let db = TestDb::new().await;
+    record_lookup_failed(&db.pool, ItemId(7), t0()).await.unwrap();
+    let later = t0() + time::Duration::days(8);
+
+    record_lookup_failed(&db.pool, ItemId(7), later).await.unwrap();
+
+    let failed = sqlx::query_scalar!("SELECT lookup_failed_at FROM items WHERE id = 7")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(failed, Some(later), "the placeholder's time moved");
+    db.teardown().await;
+}

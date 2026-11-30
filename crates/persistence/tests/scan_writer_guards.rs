@@ -194,7 +194,7 @@ async fn a_snapshot_under_half_of_a_large_previous_one_is_rejected_and_writes_no
 }
 
 #[tokio::test]
-async fn the_rejection_boundary_is_exactly_half_and_small_houses_are_never_rejected() {
+async fn a_shrink_to_exactly_half_is_accepted_and_a_small_house_may_shrink_freely() {
     let db = TestDb::new().await;
     store(&db, t0(), &bulk(1200)).await;
     let at_half = store(&db, t1(), &bulk(600)).await;

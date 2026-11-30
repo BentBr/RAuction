@@ -24,7 +24,8 @@ const ICON_BATCH: usize = 200;
 /// fallback namespace and was last checked more than `recheck_days` days ago are
 /// looked up again, oldest first (the catalogue namespace first, so an item Forever
 /// has learned about switches to Forever's name). Icons are resolved for listed
-/// items. At most `lookups_per_second` lookups per second. Returns the
+/// items. At most `lookups_per_second` items are looked up per second; an item
+/// that falls through to the fallback namespace costs two requests. Returns the
 /// number of items stored (search plus single lookups of missing items).
 ///
 /// A shutdown request ends the sync early; everything is idempotent, so the next
@@ -87,9 +88,11 @@ async fn sync_items(
     Ok(stored)
 }
 
-/// The pause between two lookups for a rate in lookups per second (whole milliseconds).
+/// The pause between two lookups for a rate in lookups per second: one second
+/// divided by the rate, to the nanosecond. A rate of zero (rejected by the
+/// settings) pauses a whole second.
 fn lookup_pause(lookups_per_second: u32) -> Duration {
-    Duration::from_millis(1000_u64.checked_div(u64::from(lookups_per_second)).unwrap_or(1000))
+    Duration::from_secs(1).checked_div(lookups_per_second).unwrap_or(Duration::from_secs(1))
 }
 
 async fn sync_icons(
@@ -127,5 +130,20 @@ async fn sync_icons(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pause_is_one_second_over_the_rate_without_millisecond_rounding() {
+        assert_eq!(lookup_pause(1), Duration::from_secs(1), "one per second");
+        assert_eq!(lookup_pause(10), Duration::from_millis(100), "ten per second");
+        assert_eq!(lookup_pause(3), Duration::from_nanos(333_333_333), "three: not 333 ms");
+        assert_eq!(lookup_pause(7), Duration::from_nanos(142_857_142), "seven: not 142 ms");
+        assert_eq!(lookup_pause(1000), Duration::from_millis(1), "the highest rate");
+        assert_eq!(lookup_pause(0), Duration::from_secs(1), "zero falls back to a second");
     }
 }

@@ -139,7 +139,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0) |
 | `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
 | `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
-| `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (1 to 1000) |
+| `ITEM_LOOKUPS_PER_SECOND` | `10` | Items looked up per second (1 to 1000). Counts items, not requests: an item the main namespace does not know costs a second request in the fallback namespace |
 | `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
 | `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics and estimated sales (above 0, at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
@@ -165,8 +165,8 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   `If-Modified-Since` request.
 - Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
   every listed item the search misses (the main static namespace first, then
-  `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder that is asked for
-  again after 7 days), a re-check of fallback names, and icons.
+  `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder, outside every
+  real category, that is asked for again after 7 days), a re-check of fallback names, and icons.
   Each stored item records where its name came from (`items.name_source`, `catalogue` or `fallback`)
   and when it was last checked. Items named by the fallback are looked up again after
   `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, the main namespace first: a main hit switches the item to

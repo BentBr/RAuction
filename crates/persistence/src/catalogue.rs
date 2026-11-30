@@ -142,7 +142,8 @@ pub async fn record_name_checked(
 
 /// Up to `limit` listed item IDs, ascending, that are not resolved.
 ///
-/// Listed means present in `listings` or `item_daily`. Not resolved means no
+/// Listed means an active listing or any `item_daily` row (every item that was
+/// ever listed has one). Not resolved means no
 /// `items` row at all, or only a placeholder whose last failed lookup is before
 /// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet).
 ///
@@ -155,7 +156,8 @@ pub async fn items_to_resolve(
 ) -> Result<Vec<ItemId>, PersistenceError> {
     let rows = sqlx::query!(
         "SELECT ids.item_id AS \"item_id!\" \
-         FROM (SELECT item_id FROM listings UNION SELECT item_id FROM item_daily) ids \
+         FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
+               UNION SELECT item_id FROM item_daily) ids \
          LEFT JOIN items ON items.id = ids.item_id \
          WHERE items.id IS NULL OR items.lookup_failed_at < $1 \
          ORDER BY ids.item_id LIMIT $2",
@@ -168,8 +170,10 @@ pub async fn items_to_resolve(
 }
 
 /// Remember that no source knows `item`: store an empty placeholder row, or move
-/// the failure time of the row that is already there. A resolved item keeps its
-/// name and quality.
+/// the failure time of the placeholder that is already there.
+///
+/// The placeholder's class and subclass are -1, outside every real category
+/// (class 0 is Consumable). A row that has a name is not touched.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -181,8 +185,9 @@ pub async fn record_lookup_failed(
     sqlx::query!(
         "INSERT INTO items (id, name, quality, class_id, subclass_id, level, required_level, \
                             synced_at, lookup_failed_at) \
-         VALUES ($1, '', '', 0, 0, 0, 0, $2, $2) \
-         ON CONFLICT (id) DO UPDATE SET lookup_failed_at = EXCLUDED.lookup_failed_at",
+         VALUES ($1, '', '', -1, -1, 0, 0, $2, $2) \
+         ON CONFLICT (id) DO UPDATE SET lookup_failed_at = EXCLUDED.lookup_failed_at \
+         WHERE items.name = ''",
         item.0,
         now,
     )
@@ -234,7 +239,7 @@ pub async fn upsert_classes(pool: &PgPool, classes: &[ItemClass]) -> Result<(), 
 }
 
 /// Up to `limit` item IDs, ascending, that have no icon lookup yet and that are
-/// or were listed (the ID appears in `listings` or `item_daily`).
+/// or were listed (an active listing or any `item_daily` row).
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -245,7 +250,8 @@ pub async fn items_missing_icon(
     let rows = sqlx::query!(
         "SELECT id FROM items \
          WHERE icon_url IS NULL \
-           AND id IN (SELECT item_id FROM listings UNION SELECT item_id FROM item_daily) \
+           AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
+                      UNION SELECT item_id FROM item_daily) \
          ORDER BY id LIMIT $1",
         limit,
     )
