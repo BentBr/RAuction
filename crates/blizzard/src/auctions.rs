@@ -1,0 +1,126 @@
+//! `AuctionSource` for the Blizzard client: the house index and snapshots.
+
+use async_trait::async_trait;
+use rauction_domain::{
+    AuctionId, AuctionSource, Copper, House, HouseId, ItemId, Listing, Snapshot, SnapshotKind,
+    SourceError, Variant,
+};
+use reqwest::header::{HeaderMap, LAST_MODIFIED};
+use reqwest::{Response, StatusCode};
+use serde::de::DeserializeOwned;
+use time::OffsetDateTime;
+
+use crate::client::{BlizzardClient, http_error, parse_http_date};
+use crate::wire::{CommodityAuction, CommodityAuctions, HouseIndex, ItemAuction, ItemAuctions};
+
+#[async_trait]
+impl AuctionSource for BlizzardClient {
+    async fn houses(&self) -> Result<Vec<House>, SourceError> {
+        let response = self.get(&self.auctions_path("/"), None).await?;
+        require_ok(&response)?;
+        let index: HouseIndex = decode(&response.bytes().await.map_err(http_error)?)?;
+        Ok(index
+            .auctions
+            .into_iter()
+            .map(|house| House { id: HouseId(house.id), name: house.name })
+            .collect())
+    }
+
+    async fn snapshot(
+        &self,
+        house: HouseId,
+        kind: SnapshotKind,
+        since: Option<OffsetDateTime>,
+    ) -> Result<Snapshot, SourceError> {
+        let suffix = match kind {
+            SnapshotKind::Items => format!("/{house}"),
+            SnapshotKind::Commodities => format!("/{house}/commodities"),
+        };
+        let response = self.get(&self.auctions_path(&suffix), since).await?;
+        if response.status() == StatusCode::NOT_MODIFIED {
+            return Ok(Snapshot::NotModified);
+        }
+        require_ok(&response)?;
+        let modified_at = last_modified(response.headers())?;
+        let body = response.bytes().await.map_err(http_error)?;
+        let (listings, skipped) = match kind {
+            SnapshotKind::Items => {
+                collect_listings(&decode::<ItemAuctions>(&body)?.auctions, item_listing)
+            }
+            SnapshotKind::Commodities => {
+                collect_listings(&decode::<CommodityAuctions>(&body)?.auctions, commodity_listing)
+            }
+        };
+        Ok(Snapshot::Fresh { modified_at, listings, skipped })
+    }
+}
+
+fn require_ok(response: &Response) -> Result<(), SourceError> {
+    match response.status() {
+        StatusCode::OK => Ok(()),
+        other => Err(SourceError::Status(other.as_u16())),
+    }
+}
+
+fn decode<T: DeserializeOwned>(body: &[u8]) -> Result<T, SourceError> {
+    serde_json::from_slice(body).map_err(|e| SourceError::Decode(e.to_string()))
+}
+
+fn last_modified(headers: &HeaderMap) -> Result<OffsetDateTime, SourceError> {
+    let value = headers
+        .get(LAST_MODIFIED)
+        .ok_or_else(|| SourceError::Decode("response has no Last-Modified header".to_owned()))?;
+    let text =
+        value.to_str().map_err(|_| SourceError::Decode("Last-Modified is not text".to_owned()))?;
+    parse_http_date(text)
+}
+
+/// Convert every auction; the ones `convert` rejects are counted as skipped.
+fn collect_listings<A>(
+    auctions: &[A],
+    convert: impl Fn(&A) -> Option<Listing>,
+) -> (Vec<Listing>, u32) {
+    let mut listings = Vec::with_capacity(auctions.len());
+    let mut skipped = 0_u32;
+    for auction in auctions {
+        match convert(auction) {
+            Some(listing) => listings.push(listing),
+            None => skipped = skipped.saturating_add(1),
+        }
+    }
+    (listings, skipped)
+}
+
+/// `None` for bid-only auctions (no buyout), quantity 0 and negative buyouts.
+fn item_listing(auction: &ItemAuction) -> Option<Listing> {
+    let buyout = auction.buyout.filter(|b| *b >= 0)?;
+    let unit_price = buyout.checked_div(i64::from(auction.quantity))?;
+    let modifiers: Vec<(i32, i32)> =
+        auction.item.modifiers.iter().map(|m| (m.kind, m.value)).collect();
+    Some(Listing {
+        auction_id: AuctionId(auction.id),
+        item_id: ItemId(auction.item.id),
+        variant: Variant::from_parts(&auction.item.bonus_lists, &modifiers),
+        quantity: auction.quantity,
+        unit_price: Copper(unit_price),
+        bid: auction.bid.map(Copper),
+        time_left: auction.time_left,
+    })
+}
+
+/// `None` without a unit price or with quantity 0.
+fn commodity_listing(auction: &CommodityAuction) -> Option<Listing> {
+    let unit_price = auction.unit_price.filter(|p| *p >= 0)?;
+    if auction.quantity == 0 {
+        return None;
+    }
+    Some(Listing {
+        auction_id: AuctionId(auction.id),
+        item_id: ItemId(auction.item.id),
+        variant: Variant::none(),
+        quantity: auction.quantity,
+        unit_price: Copper(unit_price),
+        bid: None,
+        time_left: auction.time_left,
+    })
+}

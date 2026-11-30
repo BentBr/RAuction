@@ -3,6 +3,7 @@ resolver = "2"
 members = [
   "crates/config",
   "crates/domain",
+  "crates/blizzard",
   "crates/persistence",
   "crates/migrator",
   "crates/arch-tests",
