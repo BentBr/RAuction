@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sold_qty, sold_count, median_sold_price FROM item_daily WHERE item_id = $1 AND day = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sold_qty",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_qty"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sold_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "median_sold_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "median_sold_price"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "1e04ec6f1b873c9c1c958697d8776a0945bc2057e56972160ca8907f67c38926"
+}

@@ -4,6 +4,7 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 
 use super::Scope;
+use super::close::Retracted;
 use crate::error::PersistenceError;
 
 /// One row per item and variant of the snapshot. The median is over listings
@@ -34,59 +35,72 @@ pub(crate) async fn write_item_stats(
     Ok(())
 }
 
-/// Recompute (never increment) the `item_daily` rows of the UTC day of
-/// `scope.at` for every item and variant this scan wrote statistics or sales
-/// for, from all `item_stats` and `sales_est` rows of that day in this house.
+/// Recompute (never increment) the `item_daily` rows of every (day, item,
+/// variant) this scan touches: the UTC day of `scope.at` for each item and
+/// variant it wrote statistics or sales for, plus the days of the sales it
+/// `retracted`. Each row is rebuilt from all `item_stats` and `sales_est` rows
+/// of its day in this house.
 ///
-/// An item that sold out without being listed in any snapshot of the day has
-/// no statistics; its row then takes the sold prices as min and median and 0
-/// as average quantity, so its sales still count.
+/// A key with statistics or sales that day takes them. An item that sold out
+/// without being listed in any snapshot of the day has no statistics; its row
+/// then takes the sold prices as min and median and 0 as average quantity, so
+/// its sales still count. A key whose only sales were retracted keeps its
+/// stored prices and quantity and drops to no sales.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub(crate) async fn recompute_daily(
     conn: &mut PgConnection,
     scope: Scope,
+    retracted: &[Retracted],
 ) -> Result<(), PersistenceError> {
+    let ats: Vec<OffsetDateTime> = retracted.iter().map(|r| r.at).collect();
+    let items: Vec<i32> = retracted.iter().map(|r| r.item_id).collect();
+    let variants: Vec<String> = retracted.iter().map(|r| r.variant.clone()).collect();
     sqlx::query!(
-        "WITH utc_day AS ( \
-             SELECT d, (d::timestamp AT TIME ZONE 'UTC') AS start \
-             FROM (SELECT ($3::timestamptz AT TIME ZONE 'UTC')::date AS d) x \
-         ), keys AS ( \
-             SELECT item_id, variant FROM item_stats WHERE scan_id = $1 \
+        "WITH targets AS ( \
+             SELECT ($3::timestamptz AT TIME ZONE 'UTC')::date AS d, item_id, variant \
+             FROM item_stats WHERE scan_id = $1 \
              UNION \
-             SELECT item_id, variant FROM sales_est WHERE scan_id = $1 \
+             SELECT ($3::timestamptz AT TIME ZONE 'UTC')::date, item_id, variant \
+             FROM sales_est WHERE scan_id = $1 \
+             UNION \
+             SELECT (r.at AT TIME ZONE 'UTC')::date, r.item_id, r.variant \
+             FROM UNNEST($4::timestamptz[], $5::int4[], $6::text[]) AS r(at, item_id, variant) \
+         ), spans AS ( \
+             SELECT d, item_id, variant, (d::timestamp AT TIME ZONE 'UTC') AS start, \
+                    ((d + 1)::timestamp AT TIME ZONE 'UTC') AS stop \
+             FROM targets \
          ), listed AS ( \
-             SELECT s.item_id, s.variant, min(s.min_price) AS min_price, \
+             SELECT t.d, t.item_id, t.variant, min(s.min_price) AS min_price, \
                     percentile_disc(0.5) WITHIN GROUP (ORDER BY s.median_price) AS median_price, \
                     round(avg(s.quantity))::int8 AS avg_quantity \
-             FROM item_stats s \
-             JOIN keys k ON k.item_id = s.item_id AND k.variant = s.variant \
-             CROSS JOIN utc_day \
-             WHERE s.house_id = $2 AND s.at >= utc_day.start \
-               AND s.at < utc_day.start + interval '1 day' \
-             GROUP BY s.item_id, s.variant \
+             FROM spans t \
+             JOIN item_stats s ON s.item_id = t.item_id AND s.variant = t.variant \
+              AND s.house_id = $2 AND s.at >= t.start AND s.at < t.stop \
+             GROUP BY t.d, t.item_id, t.variant \
          ), sold AS ( \
-             SELECT e.item_id, e.variant, sum(e.quantity)::int8 AS qty, count(*)::int4 AS n, \
+             SELECT t.d, t.item_id, t.variant, sum(e.quantity)::int8 AS qty, count(*)::int4 AS n, \
                     min(e.unit_price) AS min_price, \
                     percentile_disc(0.5) WITHIN GROUP (ORDER BY e.unit_price) AS median_price \
-             FROM sales_est e \
-             JOIN keys k ON k.item_id = e.item_id AND k.variant = e.variant \
-             CROSS JOIN utc_day \
-             WHERE e.house_id = $2 AND e.at >= utc_day.start \
-               AND e.at < utc_day.start + interval '1 day' \
-             GROUP BY e.item_id, e.variant \
+             FROM spans t \
+             JOIN sales_est e ON e.item_id = t.item_id AND e.variant = t.variant \
+              AND e.house_id = $2 AND e.at >= t.start AND e.at < t.stop \
+             GROUP BY t.d, t.item_id, t.variant \
          ) \
          INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
                                  avg_quantity, sold_qty, sold_count, median_sold_price) \
-         SELECT $2, utc_day.d, k.item_id, k.variant, \
-                COALESCE(l.min_price, so.min_price), COALESCE(l.median_price, so.median_price), \
-                COALESCE(l.avg_quantity, 0), COALESCE(so.qty, 0), COALESCE(so.n, 0), \
-                so.median_price \
-         FROM keys k \
-         CROSS JOIN utc_day \
-         LEFT JOIN listed l ON l.item_id = k.item_id AND l.variant = k.variant \
-         LEFT JOIN sold so ON so.item_id = k.item_id AND so.variant = k.variant \
+         SELECT $2, t.d, t.item_id, t.variant, \
+                COALESCE(l.min_price, so.min_price, ex.min_price), \
+                COALESCE(l.median_price, so.median_price, ex.median_price), \
+                COALESCE(l.avg_quantity, ex.avg_quantity, 0), \
+                COALESCE(so.qty, 0), COALESCE(so.n, 0), so.median_price \
+         FROM targets t \
+         LEFT JOIN listed l ON (l.d, l.item_id, l.variant) = (t.d, t.item_id, t.variant) \
+         LEFT JOIN sold so ON (so.d, so.item_id, so.variant) = (t.d, t.item_id, t.variant) \
+         LEFT JOIN item_daily ex ON ex.house_id = $2 AND ex.day = t.d \
+              AND ex.item_id = t.item_id AND ex.variant = t.variant \
+         WHERE COALESCE(l.min_price, so.min_price, ex.min_price) IS NOT NULL \
          ON CONFLICT (house_id, item_id, variant, day) DO UPDATE SET \
              min_price = EXCLUDED.min_price, median_price = EXCLUDED.median_price, \
              avg_quantity = EXCLUDED.avg_quantity, sold_qty = EXCLUDED.sold_qty, \
@@ -94,6 +108,9 @@ pub(crate) async fn recompute_daily(
         scope.scan_id.0,
         scope.house.0,
         scope.at,
+        &ats,
+        &items,
+        &variants,
     )
     .execute(conn)
     .await?;

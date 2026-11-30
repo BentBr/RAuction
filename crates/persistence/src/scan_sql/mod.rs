@@ -16,6 +16,7 @@ use rauction_domain::{HouseId, ScanId, SnapshotKind};
 use time::OffsetDateTime;
 
 pub(crate) mod close;
+pub(crate) mod rows;
 pub(crate) mod stage;
 pub(crate) mod stats;
 

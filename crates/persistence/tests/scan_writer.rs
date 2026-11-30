@@ -1,91 +1,18 @@
-#![expect(
-    clippy::unwrap_used,
-    clippy::arithmetic_side_effects,
-    reason = "test helpers outside #[test] fns: unwrap is the assertion, fixture arithmetic cannot overflow"
-)]
-
 mod common;
+#[path = "common/scan.rs"]
+mod scan;
 
 use common::TestDb;
 use rauction_domain::{
-    AuctionId, Copper, House, HouseId, ItemId, Listing, SnapshotKind, TimeLeft, Variant,
-    outcome_for_missing,
+    House, HouseId, Listing, SnapshotKind, TimeLeft, Variant, outcome_for_missing,
 };
 use rauction_persistence::{PersistenceError, ScanResult, markets, record_failure, store_snapshot};
+use scan::{
+    HOUSE, active_count, bulk, daily_sold, listing, outcome_of, sales, sales_detail, store,
+    store_in, t0, t1,
+};
+use time::Duration;
 use time::macros::datetime;
-use time::{Duration, OffsetDateTime};
-
-const HOUSE: HouseId = HouseId(1);
-
-const fn t0() -> OffsetDateTime {
-    datetime!(2026-11-30 10:00 UTC)
-}
-
-fn t1() -> OffsetDateTime {
-    t0() + Duration::hours(1)
-}
-
-const fn listing(id: i64, item: i32, quantity: u32, price: i64, time_left: TimeLeft) -> Listing {
-    Listing {
-        auction_id: AuctionId(id),
-        item_id: ItemId(item),
-        variant: Variant::none(),
-        quantity,
-        unit_price: Copper(price),
-        bid: None,
-        time_left,
-    }
-}
-
-/// `n` listings with IDs 1..=n spread over 50 items, all LONG.
-fn bulk(n: i64) -> Vec<Listing> {
-    (1..=n)
-        .map(|id| {
-            let item = i32::try_from(id % 50).unwrap();
-            listing(id, item, 3, 1000 + id, TimeLeft::Long)
-        })
-        .collect()
-}
-
-async fn store_in(
-    db: &TestDb,
-    house: HouseId,
-    kind: SnapshotKind,
-    at: OffsetDateTime,
-    listings: &[Listing],
-) -> ScanResult {
-    store_snapshot(&db.pool, house, kind, at, at, listings, 0).await.unwrap()
-}
-
-async fn store(db: &TestDb, at: OffsetDateTime, listings: &[Listing]) -> ScanResult {
-    store_in(db, HOUSE, SnapshotKind::Items, at, listings).await
-}
-
-async fn sales(db: &TestDb) -> Vec<(i32, i32, i64)> {
-    sqlx::query!("SELECT item_id, quantity, unit_price FROM sales_est ORDER BY item_id, id")
-        .fetch_all(&db.pool)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|r| (r.item_id, r.quantity, r.unit_price))
-        .collect()
-}
-
-async fn active_count(db: &TestDb) -> i64 {
-    sqlx::query_scalar!("SELECT count(*) FROM listings WHERE ended_at IS NULL")
-        .fetch_one(&db.pool)
-        .await
-        .unwrap()
-        .unwrap()
-}
-
-async fn outcome_of(db: &TestDb, auction: i64) -> (Option<String>, Option<OffsetDateTime>) {
-    let row = sqlx::query!("SELECT outcome, ended_at FROM listings WHERE auction_id = $1", auction)
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
-    (row.outcome, row.ended_at)
-}
 
 fn first_three() -> Vec<Listing> {
     vec![
@@ -166,6 +93,23 @@ async fn second_scan_estimates_sales_and_closes_missing_listings() {
 }
 
 #[tokio::test]
+async fn a_quantity_decrease_of_a_commodity_is_an_estimated_sale() {
+    let db = TestDb::new().await;
+    let kind = SnapshotKind::Commodities;
+    store_in(&db, HOUSE, kind, t0(), &[listing(7, 70, 50, 5, TimeLeft::Long)]).await;
+    let result = store_in(&db, HOUSE, kind, t1(), &[listing(7, 70, 20, 4, TimeLeft::Long)]).await;
+
+    assert!(matches!(result, ScanResult::Stored { sold_est: 0, unknown: 0, .. }), "{result:?}");
+    assert_eq!(
+        sales_detail(&db).await,
+        vec![(70, 30, 5, Some(7), "decrease".to_owned())],
+        "30 sold at the price the listing had before the scan"
+    );
+    assert_eq!(daily_sold(&db, 70, "2026-11-30").await, Some((30, 1, Some(5))), "daily row");
+    db.teardown().await;
+}
+
+#[tokio::test]
 async fn quantity_increase_records_nothing_and_updates_the_listing() {
     let db = TestDb::new().await;
     store(&db, t0(), &[listing(1, 1, 5, 500, TimeLeft::Long)]).await;
@@ -208,45 +152,6 @@ async fn concurrent_identical_snapshots_store_once() {
     let stored =
         [a.unwrap(), b.unwrap()].iter().filter(|r| matches!(r, ScanResult::Stored { .. })).count();
     assert_eq!(stored, 1, "exactly one writer wins, the other sees a duplicate");
-    db.teardown().await;
-}
-
-#[tokio::test]
-async fn a_snapshot_under_half_of_a_large_previous_one_is_rejected() {
-    let db = TestDb::new().await;
-    store(&db, t0(), &bulk(1200)).await;
-
-    let result = store(&db, t1(), &bulk(599)).await;
-    assert_eq!(result, ScanResult::Rejected { previous: 1200, got: 599 }, "599 * 2 < 1200");
-    assert_eq!(active_count(&db).await, 1200, "no listing ended");
-    let row =
-        sqlx::query!("SELECT status, listing_count, error FROM scans ORDER BY id DESC LIMIT 1")
-            .fetch_one(&db.pool)
-            .await
-            .unwrap();
-    assert_eq!((row.status.as_str(), row.listing_count), ("rejected", 599), "rejected row");
-    assert!(row.error.is_some(), "the reason is stored");
-    let stats = sqlx::query_scalar!("SELECT count(*) FROM item_stats WHERE at = $1", t1())
-        .fetch_one(&db.pool)
-        .await
-        .unwrap();
-    assert_eq!(stats, Some(0), "a rejected scan writes no statistics");
-    db.teardown().await;
-}
-
-#[tokio::test]
-async fn the_rejection_boundary_is_exactly_half_and_small_houses_are_never_rejected() {
-    let db = TestDb::new().await;
-    store(&db, t0(), &bulk(1200)).await;
-    let at_half = store(&db, t1(), &bulk(600)).await;
-    assert!(matches!(at_half, ScanResult::Stored { .. }), "600 * 2 == 1200 is accepted");
-
-    let small = TestDb::new().await;
-    store(&small, t0(), &bulk(999)).await;
-    let empty = store(&small, t1(), &[]).await;
-    assert!(matches!(empty, ScanResult::Stored { .. }), "previous 999 is below the guard");
-    assert_eq!(active_count(&small).await, 0, "everything missing was closed");
-    small.teardown().await;
     db.teardown().await;
 }
 
@@ -402,7 +307,9 @@ async fn store_sets_the_market_times_of_that_kind_only() {
 async fn sql_outcome_agrees_with_the_domain_rule() {
     let db = TestDb::new().await;
     let buckets = [TimeLeft::Short, TimeLeft::Medium, TimeLeft::Long, TimeLeft::VeryLong];
-    let elapsed = [-1_i64, 1, 1799, 1800, 1801, 7199, 7200, 7201, 43_199, 43_200, 43_201, 100_000];
+    // Negative elapsed time cannot reach the close statement any more: an older snapshot is
+    // `Stale` (see scan_writer_guards). The statement keeps its `>= 0` clause as a second guard.
+    let elapsed = [1_i64, 1799, 1800, 1801, 7199, 7200, 7201, 43_199, 43_200, 43_201, 100_000];
     let mut house = 100;
     for bucket in buckets {
         for secs in elapsed {

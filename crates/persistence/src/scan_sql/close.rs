@@ -3,6 +3,7 @@
 
 use rauction_domain::TimeLeft;
 use sqlx::PgConnection;
+use time::OffsetDateTime;
 
 use super::Scope;
 use crate::error::PersistenceError;
@@ -14,12 +15,24 @@ const BUCKETS: [TimeLeft; 4] =
 /// Active listings of this house and kind that are staged with a lower quantity
 /// sold the difference at the price they had. Must run before [`upsert`].
 const DECREASES: &str = "\
-INSERT INTO sales_est (scan_id, house_id, item_id, variant, quantity, unit_price, at)
-SELECT $1::int8, $2::int4, l.item_id, l.variant, l.quantity - s.quantity, l.unit_price, $4::timestamptz
+INSERT INTO sales_est (scan_id, house_id, item_id, variant, quantity, unit_price, at, auction_id, cause)
+SELECT $1::int8, $2::int4, l.item_id, l.variant, l.quantity - s.quantity, l.unit_price,
+       $4::timestamptz, l.auction_id, 'decrease'
 FROM listings l
 JOIN scan_listing s ON s.auction_id = l.auction_id
 WHERE l.house_id = $2::int4 AND l.kind = $3::text AND l.ended_at IS NULL
   AND s.quantity < l.quantity";
+
+/// Staged listings whose stored row is already ended come back: the sale that
+/// was recorded when they vanished was phantom. Its `vanished` rows go (the
+/// `decrease` rows are real and stay) and are returned so the daily rows of
+/// their days can be recomputed. Must run before [`upsert`] reactivates them.
+const RETRACT: &str = "\
+DELETE FROM sales_est e
+USING listings l, scan_listing s
+WHERE s.auction_id = l.auction_id AND l.house_id = $1::int4 AND l.ended_at IS NOT NULL
+  AND e.house_id = l.house_id AND e.auction_id = l.auction_id AND e.cause = 'vanished'
+RETURNING e.at, e.item_id, e.variant";
 
 const UPSERT: &str = "\
 INSERT INTO listings (house_id, auction_id, kind, item_id, variant, quantity, unit_price, bid,
@@ -48,10 +61,12 @@ WITH closed AS (
     WHERE th.time_left = l.time_left
       AND l.house_id = $1::int4 AND l.kind = $2::text AND l.ended_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM scan_listing s WHERE s.auction_id = l.auction_id)
-    RETURNING l.item_id, l.variant, l.quantity, l.unit_price, l.outcome
+    RETURNING l.auction_id, l.item_id, l.variant, l.quantity, l.unit_price, l.outcome
 ), sold AS (
-    INSERT INTO sales_est (scan_id, house_id, item_id, variant, quantity, unit_price, at)
-    SELECT $6::int8, $1::int4, item_id, variant, quantity, unit_price, $3::timestamptz
+    INSERT INTO sales_est (scan_id, house_id, item_id, variant, quantity, unit_price, at,
+                           auction_id, cause)
+    SELECT $6::int8, $1::int4, item_id, variant, quantity, unit_price, $3::timestamptz,
+           auction_id, 'vanished'
     FROM closed WHERE outcome = 'sold_est'
 )
 SELECT count(*) FILTER (WHERE outcome = 'sold_est'),
@@ -81,6 +96,26 @@ pub(crate) async fn record_decreases(
         .execute(conn)
         .await?;
     Ok(())
+}
+
+/// One retracted sale: the (day, item, variant) whose daily row must be recomputed.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub(crate) struct Retracted {
+    pub(crate) at: OffsetDateTime,
+    pub(crate) item_id: i32,
+    pub(crate) variant: String,
+}
+
+/// Delete the `vanished` sales of listings that reappear in this snapshot.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub(crate) async fn retract_phantom_sales(
+    conn: &mut PgConnection,
+    scope: Scope,
+) -> Result<Vec<Retracted>, PersistenceError> {
+    let rows = sqlx::query_as::<_, Retracted>(RETRACT).bind(scope.house.0).fetch_all(conn).await?;
+    Ok(rows)
 }
 
 /// Insert new listings and refresh known ones (a returning listing is active again).

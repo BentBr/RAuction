@@ -34,19 +34,27 @@ auction ID; partial index on active rows), `sales_est`, `item_stats`, `item_dail
 
 ## Scan writer rules (one transaction)
 
-1. An `ok` scan with the same house, kind and `modified_at` exists: `Duplicate`.
-2. Previous `ok` scan had at least 1000 listings and the new one has under half: insert a `rejected`
-   row, change nothing else.
-3. Insert the scan row; load listings into a temp table with `UNNEST` in chunks of 10 000.
-4. Lower quantity on a known listing: the difference goes to `sales_est` at its unit price.
-5. Upsert listings (new: first and last seen = `modified_at`).
+1. Under a per house and kind advisory lock: an `ok` scan with the same house, kind and `modified_at`
+   exists: `Duplicate`. A `modified_at` older than the newest `ok` scan: `Stale`, nothing written.
+2. Previous `ok` scan had at least 1000 listings and the new one has under half: insert one `rejected`
+   row (none if the same snapshot was already rejected), change nothing else, `Rejected`. If the newest
+   scan is `rejected` and this snapshot is newer, the shrink is confirmed: store normally.
+3. Insert the scan row; load listings into a temp table with `UNNEST` in chunks of 10 000 (last
+   duplicate auction ID wins). Statements on the temp table are `sqlx::query` (macros cannot see it).
+4. Lower quantity on a known active listing: the difference goes to `sales_est` (cause `decrease`,
+   with the auction ID) at its unit price.
+5. Listings that come back after being ended: delete that auction's `vanished` sales (phantom), keep
+   `decrease` rows, remember their days for step 8. Then upsert listings (new: first and last seen =
+   `modified_at`; returning ones are active again).
 6. Active listings of this house and kind missing now are ended: sold when
-   `modified_at - last_seen_at` is under the bucket minimum (bound from
-   `TimeLeft::min_remaining_secs`, never hard-coded in SQL), else unknown. Sold ones get a `sales_est`
-   row with the full quantity. An items scan never ends commodity listings and vice versa.
+   `modified_at - last_seen_at` is non-negative and under the bucket minimum (bound from
+   `TimeLeft::min_remaining_secs`, never hard-coded in SQL), else unknown. Sold ones get a
+   `sales_est` row (cause `vanished`) with the full quantity. An items scan never ends commodity
+   listings and vice versa.
 7. `item_stats` per item and variant: min, `percentile_disc(0.5)` median, quantity sum, count.
-8. Recompute `item_daily` for the UTC day of `modified_at` for the affected keys.
-9. Set the market's modified and checked times.
+8. Recompute `item_daily` for the UTC day of `modified_at` for the affected keys, plus the days of
+   retracted sales.
+9. Set the market's modified and checked (scan start) times.
 
 ## Read-query rules
 

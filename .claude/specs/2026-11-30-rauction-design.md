@@ -175,8 +175,15 @@ Guards (Call):
 
 - Auctions without a buyout (bid only) or with quantity 0 are skipped and counted on the scan row.
 - A snapshot with fewer than half the listings of the previous one (when that had at least 1000)
-  is rejected as a glitch: nothing is written and nothing is closed.
+  is rejected as a glitch: only a `rejected` scan row is written, nothing is closed. The same
+  rejected snapshot offered again adds no second row. If the most recent scan is `rejected` and a
+  newer snapshot is also small, the shrink is confirmed by a second independent snapshot and the
+  newer one is stored normally.
 - A snapshot whose `Last-Modified` was already stored is never stored twice.
+- A snapshot older than the newest stored one of the same house and kind is `Stale`: nothing is
+  written, so listings and market times never move backwards.
+- A listing that was closed as sold and reappears is reactivated and its `vanished` sale is
+  retracted (the daily rows of the affected days are recomputed); sales from quantity decreases stay.
 
 ### Catalogue sync
 
@@ -225,7 +232,7 @@ produce fake sales. (Call)
 | `listings` | one row per auction: item, quantity, unit price, bid, time-left, first and last seen, ended at, outcome | active ones always, ended ones 30 days |
 | `item_stats` | per scan and item: lowest price, median price, total quantity, listing count | 30 days |
 | `item_daily` | per day and item: lowest, median, average listed quantity, estimated sold quantity and count, median sold price | always |
-| `sales_est` | one row per estimated sale: house, item, variant, quantity, unit price, time | 30 days |
+| `sales_est` | one row per estimated sale: house, item, variant, quantity, unit price, time, the auction it came from and the cause (`decrease` of a listed quantity, or `vanished` listing); a `vanished` sale is retracted if the same auction reappears | 30 days |
 | `items` | name (in `BNET_LOCALE`), quality, class, subclass, level, icon URL | always |
 | `item_classes` | classes and subclasses for the category tree | always |
 | `installation` | region and ruleset this database belongs to | always |
