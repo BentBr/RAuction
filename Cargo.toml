@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/config",
+  "crates/domain",
   "crates/arch-tests",
 ]
 
