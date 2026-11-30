@@ -36,6 +36,9 @@ pub struct BlizzardConfig {
     pub api_url: String,
     pub namespace_dynamic: String,
     pub namespace_static: String,
+    /// Static namespace asked for an item the main one has no record of; empty
+    /// disables the fallback.
+    pub namespace_item_fallback: String,
     pub locale: String,
     pub ruleset_id: i32,
 }
@@ -49,6 +52,7 @@ impl fmt::Debug for BlizzardConfig {
             .field("api_url", &self.api_url)
             .field("namespace_dynamic", &self.namespace_dynamic)
             .field("namespace_static", &self.namespace_static)
+            .field("namespace_item_fallback", &self.namespace_item_fallback)
             .field("locale", &self.locale)
             .field("ruleset_id", &self.ruleset_id)
             .finish()
@@ -102,6 +106,23 @@ impl BlizzardClient {
         query: &[(&str, &str)],
     ) -> Result<Response, SourceError> {
         self.get_in(&self.cfg.namespace_static, path, query, None).await
+    }
+
+    /// The static namespaces that may know an item, main first.
+    pub(crate) fn item_namespaces(&self) -> impl Iterator<Item = &str> {
+        let fallback = Some(self.cfg.namespace_item_fallback.as_str()).filter(|ns| !ns.is_empty());
+        std::iter::once(self.cfg.namespace_static.as_str()).chain(fallback)
+    }
+
+    /// GET a route in an explicit static namespace, with the same token and 401
+    /// handling as [`Self::get_static`].
+    pub(crate) async fn get_in_namespace(
+        &self,
+        namespace: &str,
+        path: &str,
+        query: &[(&str, &str)],
+    ) -> Result<Response, SourceError> {
+        self.get_in(namespace, path, query, None).await
     }
 
     async fn get_in(

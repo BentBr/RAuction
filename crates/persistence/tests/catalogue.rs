@@ -1,6 +1,7 @@
 #![expect(
     clippy::unwrap_used,
-    reason = "test helpers outside #[test] fns: unwrap is the assertion"
+    clippy::arithmetic_side_effects,
+    reason = "test helpers outside #[test] fns: unwrap is the assertion, date arithmetic cannot overflow"
 )]
 
 mod common;
@@ -10,7 +11,10 @@ use rauction_domain::{
     AuctionId, CatalogueItem, Copper, HouseId, ItemClass, ItemId, Listing, SnapshotKind, TimeLeft,
     Variant,
 };
-use rauction_persistence::catalogue::{items_missing_icon, set_icon, upsert_classes, upsert_items};
+use rauction_persistence::catalogue::{
+    items_missing_icon, items_to_resolve, record_lookup_failed, set_icon, upsert_classes,
+    upsert_items,
+};
 use rauction_persistence::store_snapshot;
 use time::OffsetDateTime;
 use time::macros::datetime;
@@ -247,5 +251,121 @@ async fn upsert_classes_stores_subclasses_and_is_repeatable() {
 async fn upsert_classes_of_nothing_is_ok() {
     let db = TestDb::new().await;
     upsert_classes(&db.pool, &[]).await.unwrap();
+    db.teardown().await;
+}
+
+// --- items that auctions list but the catalogue lacks --------------------
+
+const RETRY_DAYS: i64 = 7;
+
+fn retry_before(now: OffsetDateTime) -> OffsetDateTime {
+    now - time::Duration::days(RETRY_DAYS)
+}
+
+#[tokio::test]
+async fn items_to_resolve_are_listed_ids_without_a_row_in_id_order() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(1, "Known"), item(2, "Known, never listed")], t0())
+        .await
+        .unwrap();
+    list_items(&db, &[5, 1, 3]).await;
+    sqlx::query!(
+        "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
+         avg_quantity) VALUES (1, '2026-11-01', 4, '', 10, 10, 1)"
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let ids = items_to_resolve(&db.pool, retry_before(t0()), 10).await.unwrap();
+
+    assert_eq!(
+        ids,
+        vec![ItemId(3), ItemId(4), ItemId(5)],
+        "listed or in item_daily, no row, by id"
+    );
+    let limited = items_to_resolve(&db.pool, retry_before(t0()), 2).await.unwrap();
+    assert_eq!(limited, vec![ItemId(3), ItemId(4)], "limit applies");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_failed_lookup_leaves_a_placeholder_that_is_retried_only_after_seven_days() {
+    let db = TestDb::new().await;
+    list_items(&db, &[7]).await;
+    let failed_at = t0();
+
+    record_lookup_failed(&db.pool, ItemId(7), failed_at).await.unwrap();
+
+    let row =
+        sqlx::query!("SELECT name, quality, lookup_failed_at, icon_url FROM items WHERE id = 7")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!((row.name.as_str(), row.quality.as_str()), ("", ""), "empty placeholder");
+    assert_eq!(row.lookup_failed_at, Some(failed_at), "failure time recorded");
+    assert_eq!(row.icon_url, None, "the icon is still to be looked up");
+
+    let day_6 = failed_at + time::Duration::days(6);
+    let day_7 = failed_at + time::Duration::days(7);
+    let day_8 = failed_at + time::Duration::days(8);
+    assert!(items_to_resolve(&db.pool, retry_before(day_6), 10).await.unwrap().is_empty(), "day 6");
+    assert!(
+        items_to_resolve(&db.pool, retry_before(day_7), 10).await.unwrap().is_empty(),
+        "exactly 7 days"
+    );
+    assert_eq!(
+        items_to_resolve(&db.pool, retry_before(day_8), 10).await.unwrap(),
+        vec![ItemId(7)],
+        "day 8: due again"
+    );
+    assert_eq!(
+        items_missing_icon(&db.pool, 10).await.unwrap(),
+        vec![ItemId(7)],
+        "the icon lookup runs for a placeholder"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_second_failure_moves_the_time_and_never_blanks_a_real_item() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(1, "Real")], t0()).await.unwrap();
+    record_lookup_failed(&db.pool, ItemId(7), t0()).await.unwrap();
+    let later = t0() + time::Duration::days(8);
+
+    record_lookup_failed(&db.pool, ItemId(7), later).await.unwrap();
+    record_lookup_failed(&db.pool, ItemId(1), later).await.unwrap();
+
+    let at = sqlx::query_scalar!("SELECT lookup_failed_at FROM items WHERE id = 7")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(at, Some(later), "the time moved, no second row");
+    let real = sqlx::query!("SELECT name, quality FROM items WHERE id = 1")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!((real.name.as_str(), real.quality.as_str()), ("Real", "COMMON"), "kept");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn resolving_a_placeholder_fills_it_in_clears_the_failure_and_keeps_the_icon() {
+    let db = TestDb::new().await;
+    record_lookup_failed(&db.pool, ItemId(7), t0()).await.unwrap();
+    set_icon(&db.pool, ItemId(7), Some("https://example.test/7.jpg")).await.unwrap();
+
+    upsert_items(&db.pool, &[item(7, "Found at last")], t0() + time::Duration::days(8))
+        .await
+        .unwrap();
+
+    let row = sqlx::query!("SELECT name, lookup_failed_at, icon_url FROM items WHERE id = 7")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(row.name, "Found at last", "name");
+    assert_eq!(row.lookup_failed_at, None, "failure cleared");
+    assert_eq!(row.icon_url.as_deref(), Some("https://example.test/7.jpg"), "icon kept");
     db.teardown().await;
 }

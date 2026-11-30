@@ -51,7 +51,7 @@ pub async fn upsert_items(
              class_id = EXCLUDED.class_id, \
              subclass_id = EXCLUDED.subclass_id, level = EXCLUDED.level, \
              required_level = EXCLUDED.required_level, media_id = EXCLUDED.media_id, \
-             synced_at = EXCLUDED.synced_at",
+             synced_at = EXCLUDED.synced_at, lookup_failed_at = NULL",
         &ids,
         &names,
         &qualities,
@@ -65,6 +65,57 @@ pub async fn upsert_items(
     .execute(pool)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Up to `limit` listed item IDs, ascending, that are not resolved.
+///
+/// Listed means present in `listings` or `item_daily`. Not resolved means no
+/// `items` row at all, or only a placeholder whose last failed lookup is before
+/// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet).
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn items_to_resolve(
+    pool: &PgPool,
+    retry_before: OffsetDateTime,
+    limit: i64,
+) -> Result<Vec<ItemId>, PersistenceError> {
+    let rows = sqlx::query!(
+        "SELECT ids.item_id AS \"item_id!\" \
+         FROM (SELECT item_id FROM listings UNION SELECT item_id FROM item_daily) ids \
+         LEFT JOIN items ON items.id = ids.item_id \
+         WHERE items.id IS NULL OR items.lookup_failed_at < $1 \
+         ORDER BY ids.item_id LIMIT $2",
+        retry_before,
+        limit,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|r| ItemId(r.item_id)).collect())
+}
+
+/// Remember that no source knows `item`: store an empty placeholder row, or move
+/// the failure time of the row that is already there. A resolved item keeps its
+/// name and quality.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn record_lookup_failed(
+    pool: &PgPool,
+    item: ItemId,
+    now: OffsetDateTime,
+) -> Result<(), PersistenceError> {
+    sqlx::query!(
+        "INSERT INTO items (id, name, quality, class_id, subclass_id, level, required_level, \
+                            synced_at, lookup_failed_at) \
+         VALUES ($1, '', '', 0, 0, 0, 0, $2, $2) \
+         ON CONFLICT (id) DO UPDATE SET lookup_failed_at = EXCLUDED.lookup_failed_at",
+        item.0,
+        now,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// Insert or rename classes and their subclasses in one transaction. Rows that

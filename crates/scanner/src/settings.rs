@@ -36,6 +36,7 @@ pub fn blizzard_config(settings: &BlizzardSettings) -> BlizzardConfig {
         api_url: settings.api_url.clone(),
         namespace_dynamic: settings.namespace_dynamic.clone(),
         namespace_static: settings.namespace_static.clone(),
+        namespace_item_fallback: settings.namespace_item_fallback.clone(),
         locale: settings.locale.clone(),
         ruleset_id: settings.ruleset_id,
     }
@@ -85,6 +86,10 @@ mod tests {
         assert_eq!(config.locale, "de_DE", "locale");
         assert_eq!(config.namespace_dynamic, "dynamic-forever-eu", "dynamic namespace");
         assert_eq!(config.namespace_static, "static-forever-eu", "static namespace");
+        assert_eq!(
+            config.namespace_item_fallback, "static-classic1x-eu",
+            "item fallback namespace"
+        );
         assert!(!format!("{config:?}").contains("s3cr3t"), "debug output hides the secret");
     }
 

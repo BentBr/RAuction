@@ -277,3 +277,124 @@ async fn icon_url_maps_server_errors() {
 
     assert_eq!(client.icon_url(ItemId(6)).await.unwrap_err(), SourceError::Status(429), "429");
 }
+
+// --- single items --------------------------------------------------------
+
+const ITEM_3074: &str = r#"{"id":3074,"name":"Smoldering Gloves","level":24,"required_level":19,
+    "quality":{"type":"UNCOMMON","name":"Uncommon"},"item_class":{"id":4,"name":"Armor"},
+    "item_subclass":{"id":1,"name":"Cloth"},"media":{"id":3074}}"#;
+
+/// Mount `GET /data/wow/item/{id}` in one static namespace.
+async fn mount_item(server: &MockServer, namespace: &str, id: i32, template: ResponseTemplate) {
+    Mock::given(method("GET"))
+        .and(path(format!("/data/wow/item/{id}")))
+        .and(query_param("namespace", namespace))
+        .and(query_param("locale", "en_US"))
+        .and(bearer_token("tok-1"))
+        .respond_with(template)
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn item_is_read_from_the_main_namespace() {
+    let server = server_with_token().await;
+    mount_item(&server, "static-forever-eu", 3074, json(ITEM_3074)).await;
+    let (client, _clock) = client(&server);
+
+    let item = client.item(ItemId(3074)).await.unwrap().unwrap();
+
+    assert_eq!(item.id, ItemId(3074), "id");
+    assert_eq!(item.name, "Smoldering Gloves", "name");
+    assert_eq!(item.quality, "UNCOMMON", "quality type");
+    assert_eq!((item.class_id, item.subclass_id), (4, 1), "class and subclass");
+    assert_eq!((item.level, item.required_level, item.media_id), (24, 19, 3074), "numbers");
+}
+
+#[tokio::test]
+async fn item_falls_back_to_the_other_namespace_on_a_404() {
+    let server = server_with_token().await;
+    mount_item(&server, "static-forever-eu", 3074, ResponseTemplate::new(404)).await;
+    mount_item(&server, "static-classic1x-eu", 3074, json(ITEM_3074)).await;
+    let (client, _clock) = client(&server);
+
+    let item = client.item(ItemId(3074)).await.unwrap().unwrap();
+
+    assert_eq!(item.name, "Smoldering Gloves", "the fallback namespace answered");
+}
+
+#[tokio::test]
+async fn item_is_none_when_both_namespaces_have_no_record() {
+    let server = server_with_token().await;
+    mount_item(&server, "static-forever-eu", 284_166, ResponseTemplate::new(404)).await;
+    mount_item(&server, "static-classic1x-eu", 284_166, ResponseTemplate::new(404)).await;
+    let (client, _clock) = client(&server);
+
+    assert_eq!(client.item(ItemId(284_166)).await.unwrap(), None, "404 twice is no record");
+}
+
+#[tokio::test]
+async fn item_does_not_ask_a_fallback_that_is_switched_off() {
+    let server = server_with_token().await;
+    mount_item(&server, "static-forever-eu", 5, ResponseTemplate::new(404)).await;
+    Mock::given(method("GET"))
+        .and(path("/data/wow/item/5"))
+        .and(query_param("namespace", "static-classic1x-eu"))
+        .respond_with(json(ITEM_3074))
+        .expect(0)
+        .mount(&server)
+        .await;
+    let mut cfg = config(&server);
+    cfg.namespace_item_fallback = String::new();
+    let clock = FixedClock::new(datetime!(2026-11-30 12:00:00 UTC));
+    let client = BlizzardClient::new(cfg, Arc::new(clock)).unwrap();
+
+    assert_eq!(client.item(ItemId(5)).await.unwrap(), None, "no fallback, no record");
+}
+
+#[tokio::test]
+async fn item_maps_errors_and_malformed_bodies() {
+    let server = server_with_token().await;
+    mount_item(&server, "static-forever-eu", 1, json("{\"name\": ")).await;
+    mount_item(&server, "static-forever-eu", 2, ResponseTemplate::new(429)).await;
+    mount_item(&server, "static-forever-eu", 3, ResponseTemplate::new(404)).await;
+    mount_item(&server, "static-classic1x-eu", 3, ResponseTemplate::new(503)).await;
+    let (client, _clock) = client(&server);
+
+    assert!(matches!(client.item(ItemId(1)).await, Err(SourceError::Decode(_))), "truncated body");
+    assert_eq!(client.item(ItemId(2)).await.unwrap_err(), SourceError::Status(429), "429");
+    assert_eq!(
+        client.item(ItemId(3)).await.unwrap_err(),
+        SourceError::Status(503),
+        "a failing fallback is an error, not 'no record'"
+    );
+}
+
+#[tokio::test]
+async fn item_with_missing_optional_fields_still_resolves_with_zeros() {
+    let server = server_with_token().await;
+    mount_item(&server, "static-forever-eu", 9, json(r#"{"id":9,"name":"Odd"}"#)).await;
+    let (client, _clock) = client(&server);
+
+    let item = client.item(ItemId(9)).await.unwrap().unwrap();
+
+    assert_eq!(item.name, "Odd", "name");
+    assert_eq!(
+        (item.quality.as_str(), item.class_id, item.subclass_id, item.level, item.media_id),
+        ("", 0, 0, 0, 0),
+        "everything optional defaults"
+    );
+}
+
+#[tokio::test]
+async fn item_rejects_an_id_that_is_not_a_positive_i32() {
+    // No token endpoint is mounted: a request of any kind would fail the test.
+    let server = MockServer::start().await;
+    let (client, _clock) = client(&server);
+
+    assert!(
+        matches!(client.item(ItemId(0)).await, Ok(None)),
+        "ID 0 is not an item: no request is made"
+    );
+    assert!(matches!(client.item(ItemId(-4)).await, Ok(None)), "negative: no request");
+}

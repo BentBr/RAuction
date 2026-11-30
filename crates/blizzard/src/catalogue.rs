@@ -7,7 +7,7 @@ use reqwest::StatusCode;
 use crate::auctions::{decode, item_id, require_ok};
 use crate::client::{BlizzardClient, http_error};
 use crate::wire::{
-    ClassDetail, ClassIndex, ItemSearch, LocaleNames, Media, MediaAsset, SearchItem, pick_name,
+    ClassDetail, ClassIndex, ItemSearch, Media, MediaAsset, SearchItem, WireName, pick_name,
 };
 
 /// The largest page the search allows.
@@ -31,6 +31,26 @@ impl CatalogueSource for BlizzardClient {
             .filter_map(|r| catalogue_item(r.data, self.locale()))
             .filter(|item| item.id > after_id)
             .collect())
+    }
+
+    async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+        if item_id(i64::from(id.0)).is_none() {
+            return Ok(None);
+        }
+        let route = format!("/data/wow/item/{id}");
+        let query = [("locale", self.locale())];
+        for namespace in self.item_namespaces() {
+            let response = self.get_in_namespace(namespace, &route, &query).await?;
+            if response.status() == StatusCode::NOT_FOUND {
+                continue;
+            }
+            require_ok(&response)?;
+            let mut record: SearchItem = decode(&response.bytes().await.map_err(http_error)?)?;
+            // The ID asked for is the one stored, whatever the body repeats.
+            record.id = Some(i64::from(id.0));
+            return Ok(catalogue_item(record, self.locale()));
+        }
+        Ok(None)
     }
 
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
@@ -75,7 +95,7 @@ impl BlizzardClient {
 fn catalogue_item(data: SearchItem, locale: &str) -> Option<CatalogueItem> {
     Some(CatalogueItem {
         id: ItemId(item_id(data.id?)?),
-        name: item_name(&data.name, locale),
+        name: item_name(data.name, locale),
         quality: data.quality.and_then(|q| q.kind).unwrap_or_default(),
         class_id: data.item_class.and_then(|c| c.id).unwrap_or_default(),
         subclass_id: data.item_subclass.and_then(|c| c.id).unwrap_or_default(),
@@ -85,9 +105,14 @@ fn catalogue_item(data: SearchItem, locale: &str) -> Option<CatalogueItem> {
     })
 }
 
-/// The configured locale, then `en_US`, else empty (the read layer shows `Item #<id>`).
-fn item_name(names: &LocaleNames, locale: &str) -> String {
-    pick_name(names, locale).cloned().unwrap_or_default()
+/// Plain text as is; per locale: the configured locale, then `en_US`; else empty
+/// (the read layer shows `Item #<id>`).
+fn item_name(name: Option<WireName>, locale: &str) -> String {
+    match name {
+        Some(WireName::Plain(text)) => text,
+        Some(WireName::Localized(names)) => pick_name(&names, locale).cloned().unwrap_or_default(),
+        None => String::new(),
+    }
 }
 
 /// The icon asset's URL, only when it is `https` (it ends up in an `<img src>`).

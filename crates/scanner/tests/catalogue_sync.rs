@@ -47,6 +47,11 @@ struct FakeCatalogue {
     icon_failures: HashSet<i32>,
     icon_none: HashSet<i32>,
     icon_calls: Mutex<Vec<i32>>,
+    /// Items outside the search that a single lookup finds.
+    resolvable: HashSet<i32>,
+    /// Single lookups that fail with a transient error.
+    item_failures: HashSet<i32>,
+    item_calls: Mutex<Vec<i32>>,
 }
 
 impl FakeCatalogue {
@@ -59,6 +64,9 @@ impl FakeCatalogue {
             icon_failures: HashSet::new(),
             icon_none: HashSet::new(),
             icon_calls: Mutex::new(Vec::new()),
+            resolvable: HashSet::new(),
+            item_failures: HashSet::new(),
+            item_calls: Mutex::new(Vec::new()),
         }
     }
 }
@@ -69,6 +77,14 @@ impl CatalogueSource for FakeCatalogue {
         self.page_calls.lock().unwrap().push(after_id.0);
         let after = if self.stuck { 0 } else { after_id.0 };
         Ok(((after + 1)..=self.total).take(self.page_size).map(item).collect())
+    }
+
+    async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+        self.item_calls.lock().unwrap().push(id.0);
+        if self.item_failures.contains(&id.0) {
+            return Err(SourceError::Status(429));
+        }
+        Ok(self.resolvable.contains(&id.0).then(|| item(id.0)))
     }
 
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
@@ -229,6 +245,9 @@ async fn an_auth_failure_on_an_icon_lookup_aborts_the_sync() {
         async fn item_page(&self, a: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
             self.0.item_page(a).await
         }
+        async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+            self.0.item(id).await
+        }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             self.0.classes().await
         }
@@ -263,5 +282,115 @@ async fn a_requested_shutdown_stops_between_pages() {
         .unwrap();
 
     assert_eq!(stored, 0, "nothing fetched after the request");
+    test_db.teardown().await;
+}
+
+// --- listed items missing from the catalogue -----------------------------
+
+#[tokio::test]
+async fn listed_items_missing_from_the_search_are_looked_up_and_unresolvable_ones_get_a_placeholder()
+ {
+    let (test_db, db) = db().await;
+    let mut source = FakeCatalogue::new(2);
+    source.resolvable.extend([50, 51]);
+    list_items(&db, &[1, 2, 50, 51, 52]).await;
+
+    let stored = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+
+    assert_eq!(stored, 4, "two from the search, two resolved one by one");
+    assert_eq!(*source.item_calls.lock().unwrap(), vec![50, 51, 52], "only the missing ones");
+    let rows = sqlx::query!(
+        "SELECT id, name, lookup_failed_at, icon_url FROM items WHERE id >= 50 ORDER BY id"
+    )
+    .fetch_all(&test_db.pool)
+    .await
+    .unwrap();
+    let rows: Vec<(i32, String, bool, Option<String>)> = rows
+        .into_iter()
+        .map(|r| (r.id, r.name, r.lookup_failed_at.is_some(), r.icon_url))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            (50, "Item 50".to_owned(), false, Some("https://example.test/50.jpg".to_owned())),
+            (51, "Item 51".to_owned(), false, Some("https://example.test/51.jpg".to_owned())),
+            (52, String::new(), true, Some("https://example.test/52.jpg".to_owned())),
+        ],
+        "found items are named; the unresolved one is a placeholder that still got its icon"
+    );
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_placeholder_is_not_asked_for_again_before_seven_days_have_passed() {
+    let (test_db, db) = db().await;
+    let source = FakeCatalogue::new(1);
+    list_items(&db, &[1, 52]).await;
+    let clock = FixedClock::new(NOW);
+
+    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    assert_eq!(*source.item_calls.lock().unwrap(), vec![52], "once");
+
+    clock.set(NOW + time::Duration::days(6));
+    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    assert_eq!(source.item_calls.lock().unwrap().len(), 1, "day 6: still not due");
+
+    clock.set(NOW + time::Duration::days(8));
+    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    assert_eq!(*source.item_calls.lock().unwrap(), vec![52, 52], "day 8: tried again");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_transient_lookup_error_is_neither_a_placeholder_nor_a_loop() {
+    let (test_db, db) = db().await;
+    let mut source = FakeCatalogue::new(1);
+    source.item_failures.insert(52);
+    source.resolvable.insert(53);
+    list_items(&db, &[1, 52, 53]).await;
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+
+    assert_eq!(*source.item_calls.lock().unwrap(), vec![52, 53], "one try each, then on");
+    let row = sqlx::query_scalar!("SELECT count(*) FROM items WHERE id = 52")
+        .fetch_one(&test_db.pool)
+        .await
+        .unwrap();
+    assert_eq!(row, Some(0), "no placeholder: it is retried at the next sync");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
+    struct AuthFails(FakeCatalogue);
+    #[async_trait]
+    impl CatalogueSource for AuthFails {
+        async fn item_page(&self, a: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
+            self.0.item_page(a).await
+        }
+        async fn item(&self, _id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+            Err(SourceError::Auth)
+        }
+        async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
+            self.0.classes().await
+        }
+        async fn icon_url(&self, id: ItemId) -> Result<Option<String>, SourceError> {
+            self.0.icon_url(id).await
+        }
+    }
+    let (test_db, db) = db().await;
+    list_items(&db, &[1, 52]).await;
+
+    let result = sync_catalogue(
+        &db,
+        &AuthFails(FakeCatalogue::new(1)),
+        &FixedClock::new(NOW),
+        1000,
+        &never(),
+    )
+    .await;
+
+    assert!(matches!(result, Err(ScannerError::Source(SourceError::Auth))), "got {result:?}");
     test_db.teardown().await;
 }

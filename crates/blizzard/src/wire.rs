@@ -163,8 +163,9 @@ pub(crate) struct SearchResult {
 pub(crate) struct SearchItem {
     /// Wide on purpose: a value outside the positive `i32` range skips the record.
     pub(crate) id: Option<i64>,
+    /// One text per locale in the search, plain text in a single item (given a locale).
     #[serde(default)]
-    pub(crate) name: LocaleNames,
+    pub(crate) name: Option<WireName>,
     #[serde(default, deserialize_with = "strict_opt_i32")]
     pub(crate) level: Option<i32>,
     #[serde(default, deserialize_with = "strict_opt_i32")]

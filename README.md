@@ -132,6 +132,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `BNET_REGION` | `eu` | Region |
 | `BNET_NAMESPACE_DYNAMIC` | `dynamic-forever-eu` | Dynamic namespace (auctions) |
 | `BNET_NAMESPACE_STATIC` | `static-forever-eu` | Static namespace (items) |
+| `BNET_NAMESPACE_ITEM_FALLBACK` | `static-classic1x-eu` | Static namespace asked for an item the main one has no record of (empty disables) |
 | `BNET_LOCALE` | `en_GB` | Locale for item names |
 | `BNET_RULESET_ID` | `1` | Realm ruleset: 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP |
 | `SCAN_INTERVAL_SECONDS` | `600` | Seconds between checks of an endpoint outside the hot window (above 0) |

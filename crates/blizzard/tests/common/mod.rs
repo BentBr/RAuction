@@ -25,6 +25,7 @@ pub(crate) fn config(server: &MockServer) -> BlizzardConfig {
         api_url: server.uri(),
         namespace_dynamic: "dynamic-forever-eu".to_owned(),
         namespace_static: "static-forever-eu".to_owned(),
+        namespace_item_fallback: "static-classic1x-eu".to_owned(),
         locale: "en_US".to_owned(),
         ruleset_id: 1,
     }

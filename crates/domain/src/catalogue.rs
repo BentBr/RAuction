@@ -35,6 +35,11 @@ pub trait CatalogueSource: Send + Sync {
     /// An empty page means the catalogue is done.
     async fn item_page(&self, after_id: ItemId) -> Result<Vec<CatalogueItem>, SourceError>;
 
+    /// One item by ID. `None` when no record of it exists (404), also in any
+    /// fallback source the implementation knows. The catalogue search misses items
+    /// that auctions still list, so this is how they are resolved.
+    async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError>;
+
     /// The item class tree.
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError>;
 
@@ -69,6 +74,18 @@ mod tests {
                 media_id: 1,
             }])
         }
+        async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+            Ok((id.0 == 1).then(|| CatalogueItem {
+                id,
+                name: "Sword".to_owned(),
+                quality: "COMMON".to_owned(),
+                class_id: 2,
+                subclass_id: 7,
+                level: 1,
+                required_level: 1,
+                media_id: 1,
+            }))
+        }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             Ok(vec![ItemClass { id: 2, name: "Weapon".to_owned(), subclasses: vec![] }])
         }
@@ -91,6 +108,12 @@ mod tests {
         let src: Box<dyn CatalogueSource> = Box::new(Fake);
         assert_eq!(ready(src.item_page(ItemId(0))).unwrap().len(), 1, "first page");
         assert!(ready(src.item_page(ItemId(1))).unwrap().is_empty(), "empty page ends");
+        assert_eq!(
+            ready(src.item(ItemId(1))).unwrap().map(|i| i.name),
+            Some("Sword".to_owned()),
+            "item"
+        );
+        assert_eq!(ready(src.item(ItemId(2))).unwrap(), None, "unknown item");
         assert_eq!(ready(src.classes()).unwrap().len(), 1, "classes");
         assert_eq!(ready(src.icon_url(ItemId(1))).unwrap_err(), SourceError::Auth, "error passes");
     }

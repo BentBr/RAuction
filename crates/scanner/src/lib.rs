@@ -6,6 +6,7 @@
 mod app;
 mod catalogue_sync;
 mod error;
+mod item_lookup;
 mod prune;
 mod runner;
 mod scan;
