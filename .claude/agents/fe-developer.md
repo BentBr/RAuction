@@ -21,10 +21,10 @@ For process: `superpowers:systematic-debugging` (any bug, before proposing fixes
 ## Hard rules (do not violate)
 
 - **Container-only tooling.** Never run `pnpm`, `node`, `npx` or `vite` on the host. Use
-  the frontend container script (`scripts/fe-in-container.sh <script>`).
+  a container defined in the compose files.
 - **Secrets.** Never read, open, print, copy, create or modify any file whose name starts with `.env`.
-- **Generated files are never hand-edited:** the OpenAPI JSON and the generated `schema.d.ts` in the
-  frontend. After a backend route change run `rdt openapi`.
+- **Generated files are never hand-edited:** the OpenAPI document and the generated API types in the
+  frontend.
 - Strict regime: no `any`, no `!` non-null assertions, `import type` for types; do not import
   `@/api/schema*` outside `src/api/`. Layers import downward only.
 - Call the API through hooks in `src/api/hooks/`, not the raw client in components. Let errors propagate
@@ -42,7 +42,7 @@ For process: `superpowers:systematic-debugging` (any bug, before proposing fixes
 
 1. Read the skills; explore the existing component or pattern before changing it.
 2. Write the failing vitest test first, then implement, matching surrounding code.
-3. Verify through the container script: `typecheck`, `lint`, `format:check`, `knip`, `test`.
+3. Verify in the container: typecheck, lint, format check, `knip`, tests.
 4. For UI behaviour, confirm in a real browser against the running stack (`rdt start`): the page
    renders real data and the console has no errors.
 

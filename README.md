@@ -184,8 +184,6 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
 | `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
-| `rdt openapi` | Write `fe/openapi.json` |
-| `rdt openapi-check` | Fail when the OpenAPI spec drifted from the committed `fe/openapi.json` |
 
 ## Scripts
 

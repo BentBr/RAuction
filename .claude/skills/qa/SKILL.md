@@ -28,9 +28,6 @@ Record every command with its exit code. With CI, do not run the full suite loca
 | `rust-local:<crate>` | gate clippy flags on `-p rauction-<crate>`; `cargo test -p rauction-<crate>` (Postgres tests through `./scripts/cargo-in-network.sh`) |
 | `rust-shared` (Cargo.*, clippy.toml, toolchain, deny.toml, migrations, .sqlx) | workspace-wide clippy gate and `cargo test --workspace` |
 | any Rust, docs, ci | `cargo test -p rauction-arch-tests` (always) |
-| `fe-local` (files in the frontend directory) | `./scripts/fe-in-container.sh lint`, `typecheck`, `format:check`, related test files |
-| `fe-shared` (package.json, lockfile, eslint, tsconfig, vite, vitest config) | full FE `format:check`, `lint`, `typecheck`, `test` |
-| routes, `ApiError` or response types changed | `./scripts/openapi.sh check` |
 | `ci` (workflows, hooks, compose, scripts, Dockerfiles) | `cargo machete`; `./scripts/check-file-size.sh`; yamllint, actionlint, hadolint and `docker compose config -q` in Docker as the CI `infra` job runs them |
 
 Clippy gate flags: `cargo +nightly clippy --all-targets --all-features -- -D clippy::all -D warnings

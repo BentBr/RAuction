@@ -18,9 +18,7 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
   the compose `rust` service defaults to it too, so `query!` is checked against the committed `.sqlx/`.
   After changing a `query!` run `rdt sqlx-prepare` (`scripts/sqlx-prepare.sh`, sets it to false inside
   the network) and commit `.sqlx/`.
-- Frontend tooling runs only in a container through the frontend container script. Never run node or
-  pnpm on the host.
-- OpenAPI: `rdt openapi` writes the OpenAPI JSON for the frontend, `rdt openapi-check` fails on drift.
+- Frontend tooling runs only in a container. Never run node or pnpm on the host.
 
 ## Secrets
 
@@ -92,10 +90,10 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
   - `crate-persistence`: schema, installation guard, scan writer, catalogue, prune.
   - `crate-blizzard`: Blizzard HTTP client (token, snapshots, catalogue).
   - `crate-scanner`: scan loop, catalogue sync, prune, shutdown.
-  - `crate-api`: routes, `AppState`, envelope, errors.
+  - `crate-api`: what the API crate is for and what it may depend on.
   - `crate-migrator`: applying migrations.
-  - `crate-openapi`: the OpenAPI document and drift check.
+  - `crate-openapi`: what the OpenAPI crate is for and what it may depend on.
   - `crate-arch-tests`: the repository rules.
-- `frontend-workflow`: Vue/Vuetify layers, stores, API client, i18n, container-only tooling.
+- `frontend-workflow`: the frontend stack and the container-only tooling rule.
 - `/qa` (user-invoked): scope the change, run targeted gates, read-only review by the
   `quality-assurance` agent. `/qa delta` checks only what is new since the last push.
