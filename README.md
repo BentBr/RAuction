@@ -39,7 +39,10 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `BNET_NAMESPACE_STATIC` | `static-forever-eu` | Static namespace (items) |
 | `BNET_LOCALE` | `en_GB` | Locale for item names |
 | `BNET_RULESET_ID` | `1` | Realm ruleset: 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP |
-| `SCAN_INTERVAL_SECONDS` | `600` | Seconds between scans (above 0) |
+| `SCAN_INTERVAL_SECONDS` | `600` | Seconds between checks of an endpoint outside the hot window (above 0) |
+| `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0) |
+| `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
+| `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
 | `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (above 0) |
 | `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings |
