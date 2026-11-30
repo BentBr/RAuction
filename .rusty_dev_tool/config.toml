@@ -19,9 +19,9 @@ no_docker_compose = true
         "execution"  = "docker compose run --rm migrator"
 
     [commands.sqlx-prepare]
-        "description" = "Regenerate .sqlx/ offline query metadata (needs DATABASE_URL reachable from the host, e.g. localhost:5433; sqlx-cli is added with the persistence crate)"
+        "description" = "Regenerate .sqlx/ offline query metadata (inside the compose network)"
         "alias" = "sqlx-prepare"
-        "execution"  = "cargo sqlx prepare --workspace"
+        "execution"  = "./scripts/sqlx-prepare.sh"
 
     [commands.lint]
         "description" = "Run all linters (rust fmt, clippy, machete, file size)"

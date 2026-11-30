@@ -26,10 +26,10 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `POSTGRES_USER` | `rauction` | Postgres user |
-| `POSTGRES_PASSWORD` | none (required) | Postgres password (secret) |
+| `POSTGRES_PASSWORD` | none (required) | Postgres password (secret). Must be URL-safe (letters, digits, `-`, `_`) because compose embeds it in `DATABASE_URL` |
 | `POSTGRES_DB` | `rauction` | Postgres database name |
 | `POSTGRES_HOST_PORT` | `5433` | Host loopback port for Postgres |
-| `DATABASE_URL` | none (required) | Connection URL, `postgres://<user>:<password>@postgres:5432/<db>` (secret) |
+| `DATABASE_URL` | derived by compose | Built from the `POSTGRES_*` variables for every container (it overrides any value in `.env`), so it need not be set |
 | `BNET_CLIENT_ID` | none (required) | Battle.net API client id |
 | `BNET_CLIENT_SECRET` | none (required) | Battle.net API client secret (secret) |
 | `BNET_OAUTH_URL` | `https://oauth.battle.net/token` | OAuth token endpoint |
@@ -70,7 +70,7 @@ run with `cargo test -p rauction-arch-tests`.
 | --- | --- |
 | `rdt start` | Build and start the whole stack (`docker compose up -d --build`) |
 | `rdt stop` | Stop the stack, volumes are kept |
-| `rdt migrate` | Apply pending database migrations (the migrator service arrives with the persistence crate) |
+| `rdt migrate` | Apply pending database migrations (`docker compose run --rm migrator`) |
 | `rdt sqlx-prepare` | Regenerate `.sqlx/` offline query metadata |
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
@@ -83,6 +83,7 @@ run with `cargo test -p rauction-arch-tests`.
 | --- | --- |
 | `./scripts/cargo-in-network.sh` | Run a cargo command in the compose `rust` service next to Postgres |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
+| `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |
 
 ## Gates

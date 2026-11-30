@@ -160,7 +160,8 @@ jobs:
             - uses: actions/checkout@v7
             - uses: dtolnay/rust-toolchain@nightly
             - uses: Swatinem/rust-cache@v2
-            # The migrator step is added together with the migrator crate.
+            - name: Apply migrations
+              run: cargo run -p rauction-migrator
             - run: cargo test --workspace --all-targets
 
     # Infrastructure validation: yamllint, actionlint, hadolint, compose config.

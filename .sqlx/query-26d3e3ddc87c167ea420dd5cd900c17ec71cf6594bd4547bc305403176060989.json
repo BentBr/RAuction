@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE markets SET items_checked_at = $2 WHERE house_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26d3e3ddc87c167ea420dd5cd900c17ec71cf6594bd4547bc305403176060989"
+}
