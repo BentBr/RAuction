@@ -23,6 +23,7 @@ jobs:
         steps:
             - uses: actions/checkout@v7
               with:
+                  persist-credentials: false
                   fetch-depth: 0
             - name: Validate Conventional Commits
               env:
@@ -77,6 +78,8 @@ jobs:
         timeout-minutes: 5
         steps:
             - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
             - run: ./scripts/check-file-size.sh
 
     # Repo rules (crates/arch-tests): crate boundaries, SQL location, workflow
@@ -86,8 +89,12 @@ jobs:
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
-            - uses: Swatinem/rust-cache@v2
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - run: cargo test -p rauction-arch-tests
 
     clippy:
@@ -95,19 +102,25 @@ jobs:
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
               with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
                   components: clippy
-            - uses: Swatinem/rust-cache@v2
-            - run: cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - run: cargo clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
 
     fmt:
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
               with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
                   components: rustfmt
             - run: cargo fmt --all -- --check
 
@@ -116,8 +129,12 @@ jobs:
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
-            - uses: Swatinem/rust-cache@v2
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - name: Cache cargo bin
               uses: actions/cache@v6
               with:
@@ -158,8 +175,12 @@ jobs:
             DATABASE_URL: postgres://rauction:rauction@localhost:5432/rauction
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
-            - uses: Swatinem/rust-cache@v2
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - name: Apply migrations
               run: cargo run -p rauction-migrator
             - run: cargo test --workspace --all-targets
@@ -169,9 +190,8 @@ jobs:
     coverage:
         runs-on: ubuntu-latest
         timeout-minutes: 40
-        # Pushing coverage.json to gh-pages needs write access; the other jobs stay read-only.
         permissions:
-            contents: write
+            contents: read
         services:
             postgres:
                 image: postgres:18-alpine
@@ -187,10 +207,13 @@ jobs:
             DATABASE_URL: postgres://rauction:rauction@localhost:5432/rauction
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
               with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
                   components: llvm-tools-preview
-            - uses: Swatinem/rust-cache@v2
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - name: Cache cargo bin
               uses: actions/cache@v6
               with:
@@ -221,19 +244,7 @@ jobs:
                   } >> "$GITHUB_STEP_SUMMARY"
             - name: Enforce coverage threshold
               run: ./scripts/coverage.sh check
-            - uses: actions/upload-artifact@v7
-              with:
-                  name: rust-coverage
-                  path: |
-                      coverage/rust.lcov
-                      coverage/rust.json
-                  retention-days: 14
-            - name: Publish coverage badge to gh-pages
-              # Only on push to main: no gh-pages churn during PR runs and no cross-fork token issues.
-              if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-              env:
-                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-                  REPO: ${{ github.repository }}
+            - name: Write the coverage badge JSON
               run: |
                   PCT=$(jq -r '.data[0].totals.lines.percent | tostring | .[0:5]' coverage/rust.json)
                   COLOR=$(awk -v p="$PCT" 'BEGIN{
@@ -244,8 +255,38 @@ jobs:
                       else if (p+0 >= 50) print "orange";
                       else print "red";
                   }')
-                  printf '{"schemaVersion":1,"label":"BE coverage","message":"%s%%","color":"%s"}\n' "$PCT" "$COLOR" > /tmp/coverage.json
+                  printf '{"schemaVersion":1,"label":"BE coverage","message":"%s%%","color":"%s"}\n' "$PCT" "$COLOR" > coverage/coverage.json
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: rust-coverage
+                  path: |
+                      coverage/rust.lcov
+                      coverage/rust.json
+                      coverage/coverage.json
+                  retention-days: 14
 
+    # Publishes the badge JSON to gh-pages. A separate job so that the write token never
+    # meets the jobs that build and run project code or third-party actions: this job runs
+    # first-party actions only. Only on push to main: no gh-pages churn during PR runs and
+    # no cross-fork token issues.
+    coverage-publish:
+        needs: coverage
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v8
+              with:
+                  name: rust-coverage
+                  path: coverage
+            - name: Publish coverage badge to gh-pages
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  REPO: ${{ github.repository }}
+              run: |
+                  PCT=$(jq -r '.message' coverage/coverage.json)
                   # Clone gh-pages (or initialize it when it does not exist yet).
                   cd /tmp
                   rm -rf pages
@@ -258,12 +299,12 @@ jobs:
                   fi
                   git config user.name 'github-actions[bot]'
                   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-                  cp /tmp/coverage.json coverage.json
+                  cp "$GITHUB_WORKSPACE/coverage/coverage.json" coverage.json
                   git add coverage.json
                   if git diff --staged --quiet; then
                       echo "coverage unchanged, skipping push"
                   else
-                      git commit -m "chore(coverage): update badge to ${PCT}%"
+                      git commit -m "chore(coverage): update badge to ${PCT}"
                       git push origin gh-pages
                   fi
 
@@ -273,6 +314,8 @@ jobs:
         timeout-minutes: 10
         steps:
             - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
             - name: yamllint
               run: docker run --rm -v "$PWD:/w" -w /w cytopia/yamllint:1.26 -c .yamllint.yaml .github compose.yaml
             - name: actionlint
