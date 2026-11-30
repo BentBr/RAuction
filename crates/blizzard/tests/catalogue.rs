@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use common::{client, config, mount_token};
 use rauction_blizzard::BlizzardClient;
-use rauction_domain::{CatalogueSource, FixedClock, ItemId, SourceError};
+use rauction_domain::{CatalogueSource, FixedClock, ItemId, NameSource, SourceError};
 use time::macros::datetime;
 use wiremock::matchers::{bearer_token, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -302,7 +302,9 @@ async fn item_is_read_from_the_main_namespace() {
     mount_item(&server, "static-forever-eu", 3074, json(ITEM_3074)).await;
     let (client, _clock) = client(&server);
 
-    let item = client.item(ItemId(3074)).await.unwrap().unwrap();
+    let resolved = client.item(ItemId(3074)).await.unwrap().unwrap();
+    assert_eq!(resolved.source, NameSource::Catalogue, "the main namespace answered");
+    let item = resolved.item;
 
     assert_eq!(item.id, ItemId(3074), "id");
     assert_eq!(item.name, "Smoldering Gloves", "name");
@@ -318,9 +320,10 @@ async fn item_falls_back_to_the_other_namespace_on_a_404() {
     mount_item(&server, "static-classic1x-eu", 3074, json(ITEM_3074)).await;
     let (client, _clock) = client(&server);
 
-    let item = client.item(ItemId(3074)).await.unwrap().unwrap();
+    let resolved = client.item(ItemId(3074)).await.unwrap().unwrap();
 
-    assert_eq!(item.name, "Smoldering Gloves", "the fallback namespace answered");
+    assert_eq!(resolved.item.name, "Smoldering Gloves", "the fallback namespace's record");
+    assert_eq!(resolved.source, NameSource::Fallback, "and it says the fallback answered");
 }
 
 #[tokio::test]
@@ -376,7 +379,7 @@ async fn item_with_missing_optional_fields_still_resolves_with_zeros() {
     mount_item(&server, "static-forever-eu", 9, json(r#"{"id":9,"name":"Odd"}"#)).await;
     let (client, _clock) = client(&server);
 
-    let item = client.item(ItemId(9)).await.unwrap().unwrap();
+    let item = client.item(ItemId(9)).await.unwrap().unwrap().item;
 
     assert_eq!(item.name, "Odd", "name");
     assert_eq!(

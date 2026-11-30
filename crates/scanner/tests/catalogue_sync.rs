@@ -6,106 +6,24 @@
 
 #[path = "../../persistence/tests/common/mod.rs"]
 mod db;
+#[path = "common/fake_catalogue.rs"]
+mod fake_catalogue;
 #[path = "common/fixtures.rs"]
 #[expect(dead_code, reason = "this test uses only the listing fixture")]
 mod fixtures;
 
-use std::collections::HashSet;
-use std::sync::Mutex;
-
 use async_trait::async_trait;
 use db::TestDb;
-use rauction_domain::{CatalogueItem, CatalogueSource, FixedClock, ItemClass, ItemId, SourceError};
+use fake_catalogue::FakeCatalogue;
+use rauction_domain::{
+    CatalogueItem, CatalogueSource, FixedClock, ItemClass, ItemId, ResolvedItem, SourceError,
+};
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{ScannerError, Shutdown, sync_catalogue};
 use time::OffsetDateTime;
 use time::macros::datetime;
 
 const NOW: OffsetDateTime = datetime!(2026-11-30 12:00 UTC);
-
-fn item(id: i32) -> CatalogueItem {
-    CatalogueItem {
-        id: ItemId(id),
-        name: format!("Item {id}"),
-        quality: "COMMON".to_owned(),
-        class_id: 2,
-        subclass_id: 7,
-        level: 1,
-        required_level: 1,
-        media_id: id,
-    }
-}
-
-/// A catalogue of items `1..=total`, served in pages of `page_size`, with scripted icons.
-#[derive(Debug)]
-struct FakeCatalogue {
-    total: i32,
-    page_size: usize,
-    /// Return the first page again and again, ignoring the cursor.
-    stuck: bool,
-    page_calls: Mutex<Vec<i32>>,
-    icon_failures: HashSet<i32>,
-    icon_none: HashSet<i32>,
-    icon_calls: Mutex<Vec<i32>>,
-    /// Items outside the search that a single lookup finds.
-    resolvable: HashSet<i32>,
-    /// Single lookups that fail with a transient error.
-    item_failures: HashSet<i32>,
-    item_calls: Mutex<Vec<i32>>,
-}
-
-impl FakeCatalogue {
-    fn new(total: i32) -> Self {
-        Self {
-            total,
-            page_size: 1000,
-            stuck: false,
-            page_calls: Mutex::new(Vec::new()),
-            icon_failures: HashSet::new(),
-            icon_none: HashSet::new(),
-            icon_calls: Mutex::new(Vec::new()),
-            resolvable: HashSet::new(),
-            item_failures: HashSet::new(),
-            item_calls: Mutex::new(Vec::new()),
-        }
-    }
-}
-
-#[async_trait]
-impl CatalogueSource for FakeCatalogue {
-    async fn item_page(&self, after_id: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
-        self.page_calls.lock().unwrap().push(after_id.0);
-        let after = if self.stuck { 0 } else { after_id.0 };
-        Ok(((after + 1)..=self.total).take(self.page_size).map(item).collect())
-    }
-
-    async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
-        self.item_calls.lock().unwrap().push(id.0);
-        if self.item_failures.contains(&id.0) {
-            return Err(SourceError::Status(429));
-        }
-        Ok(self.resolvable.contains(&id.0).then(|| item(id.0)))
-    }
-
-    async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
-        Ok(vec![ItemClass {
-            id: 2,
-            name: "Weapon".to_owned(),
-            subclasses: vec![(7, "Sword".to_owned())],
-        }])
-    }
-
-    async fn icon_url(&self, id: ItemId) -> Result<Option<String>, SourceError> {
-        self.icon_calls.lock().unwrap().push(id.0);
-        if self.icon_failures.contains(&id.0) {
-            return Err(SourceError::Status(429));
-        }
-        if self.icon_none.contains(&id.0) {
-            return Ok(None);
-        }
-        Ok(Some(format!("https://example.test/{}.jpg", id.0)))
-    }
-}
 
 async fn db() -> (TestDb, Db) {
     let test_db = TestDb::new().await;
@@ -138,7 +56,8 @@ async fn syncs_2500_items_in_pages_of_1000_and_stops_at_the_empty_page() {
     let (test_db, db) = db().await;
     let source = FakeCatalogue::new(2500);
 
-    let stored = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+    let stored =
+        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
 
     assert_eq!(stored, 2500, "all items stored");
     assert_eq!(item_count(&test_db).await, 2500, "rows in the table");
@@ -153,7 +72,7 @@ async fn syncs_2500_items_in_pages_of_1000_and_stops_at_the_empty_page() {
 #[tokio::test]
 async fn classes_and_subclasses_are_stored() {
     let (test_db, db) = db().await;
-    sync_catalogue(&db, &FakeCatalogue::new(1), &FixedClock::new(NOW), 1000, &never())
+    sync_catalogue(&db, &FakeCatalogue::new(1), &FixedClock::new(NOW), 1000, 30, &never())
         .await
         .unwrap();
 
@@ -171,7 +90,7 @@ async fn a_source_that_keeps_returning_the_same_page_is_an_error_not_a_loop() {
     let mut source = FakeCatalogue::new(5);
     source.stuck = true;
 
-    let result = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await;
+    let result = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await;
 
     assert!(
         matches!(result, Err(ScannerError::NoProgress { after: ItemId(5) })),
@@ -189,7 +108,7 @@ async fn icons_are_resolved_for_listed_items_only_and_none_is_remembered() {
     source.icon_none.insert(2);
     list_items(&db, &[1, 2, 3]).await;
 
-    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
 
     let icons = sqlx::query!("SELECT id, icon_url FROM items ORDER BY id")
         .fetch_all(&test_db.pool)
@@ -208,7 +127,7 @@ async fn icons_are_resolved_for_listed_items_only_and_none_is_remembered() {
     );
     assert_eq!(*source.icon_calls.lock().unwrap(), vec![1, 2, 3], "one lookup per item");
 
-    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
     assert_eq!(source.icon_calls.lock().unwrap().len(), 3, "a second sync looks nothing up again");
     test_db.teardown().await;
 }
@@ -220,7 +139,8 @@ async fn a_failing_icon_lookup_is_skipped_and_does_not_loop() {
     source.icon_failures.insert(1);
     list_items(&db, &[1, 2, 3]).await;
 
-    let stored = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+    let stored =
+        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
 
     assert_eq!(stored, 3, "the sync still succeeds");
     let first = sqlx::query_scalar!("SELECT icon_url FROM items WHERE id = 1")
@@ -245,7 +165,7 @@ async fn an_auth_failure_on_an_icon_lookup_aborts_the_sync() {
         async fn item_page(&self, a: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
             self.0.item_page(a).await
         }
-        async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+        async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
             self.0.item(id).await
         }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
@@ -263,6 +183,7 @@ async fn an_auth_failure_on_an_icon_lookup_aborts_the_sync() {
         &AuthFails(FakeCatalogue::new(1)),
         &FixedClock::new(NOW),
         1000,
+        30,
         &never(),
     )
     .await;
@@ -277,9 +198,10 @@ async fn a_requested_shutdown_stops_between_pages() {
     let (trigger, stop) = Shutdown::channel();
     trigger.trigger();
 
-    let stored = sync_catalogue(&db, &FakeCatalogue::new(2500), &FixedClock::new(NOW), 1000, &stop)
-        .await
-        .unwrap();
+    let stored =
+        sync_catalogue(&db, &FakeCatalogue::new(2500), &FixedClock::new(NOW), 1000, 30, &stop)
+            .await
+            .unwrap();
 
     assert_eq!(stored, 0, "nothing fetched after the request");
     test_db.teardown().await;
@@ -295,7 +217,8 @@ async fn listed_items_missing_from_the_search_are_looked_up_and_unresolvable_one
     source.resolvable.extend([50, 51]);
     list_items(&db, &[1, 2, 50, 51, 52]).await;
 
-    let stored = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+    let stored =
+        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
 
     assert_eq!(stored, 4, "two from the search, two resolved one by one");
     assert_eq!(*source.item_calls.lock().unwrap(), vec![50, 51, 52], "only the missing ones");
@@ -328,16 +251,16 @@ async fn a_placeholder_is_not_asked_for_again_before_seven_days_have_passed() {
     list_items(&db, &[1, 52]).await;
     let clock = FixedClock::new(NOW);
 
-    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
-    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
     assert_eq!(*source.item_calls.lock().unwrap(), vec![52], "once");
 
     clock.set(NOW + time::Duration::days(6));
-    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
     assert_eq!(source.item_calls.lock().unwrap().len(), 1, "day 6: still not due");
 
     clock.set(NOW + time::Duration::days(8));
-    sync_catalogue(&db, &source, &clock, 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
     assert_eq!(*source.item_calls.lock().unwrap(), vec![52, 52], "day 8: tried again");
     test_db.teardown().await;
 }
@@ -350,7 +273,7 @@ async fn a_transient_lookup_error_is_neither_a_placeholder_nor_a_loop() {
     source.resolvable.insert(53);
     list_items(&db, &[1, 52, 53]).await;
 
-    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
 
     assert_eq!(*source.item_calls.lock().unwrap(), vec![52, 53], "one try each, then on");
     let row = sqlx::query_scalar!("SELECT count(*) FROM items WHERE id = 52")
@@ -369,7 +292,7 @@ async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
         async fn item_page(&self, a: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
             self.0.item_page(a).await
         }
-        async fn item(&self, _id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+        async fn item(&self, _id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
             Err(SourceError::Auth)
         }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
@@ -387,6 +310,7 @@ async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
         &AuthFails(FakeCatalogue::new(1)),
         &FixedClock::new(NOW),
         1000,
+        30,
         &never(),
     )
     .await;

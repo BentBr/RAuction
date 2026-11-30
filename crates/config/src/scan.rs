@@ -19,8 +19,14 @@ pub struct ScanSettings {
     /// Check spacing inside the hot window.
     #[serde(rename = "scan_retry_seconds", default = "default_retry")]
     pub retry_seconds: u64,
+    /// Item lookups per second. Counts items, not requests: an item the catalogue
+    /// namespace does not know is asked for in the fallback namespace too.
     #[serde(rename = "item_lookups_per_second", default = "default_lookups")]
     pub item_lookups_per_second: u32,
+    /// Names that came from the fallback namespace are looked up again after this
+    /// many days.
+    #[serde(rename = "item_fallback_recheck_days", default = "default_recheck_days")]
+    pub item_fallback_recheck_days: u16,
     #[serde(rename = "retention_item_stats_days", default = "default_stats_days")]
     pub retention_item_stats_days: u16,
     #[serde(rename = "retention_ended_listings_days", default = "default_ended_days")]
@@ -29,7 +35,8 @@ pub struct ScanSettings {
     pub retention_scans_days: u16,
 }
 
-/// Lookups are paced in whole milliseconds, so a higher rate could not throttle.
+/// A rate above this pauses less than a millisecond between items, which the
+/// timer cannot tell apart from no pause.
 const MAX_LOOKUPS_PER_SECOND: u32 = 1000;
 
 const fn default_interval() -> u64 {
@@ -47,6 +54,9 @@ const fn default_retry() -> u64 {
 const fn default_lookups() -> u32 {
     10
 }
+const fn default_recheck_days() -> u16 {
+    30
+}
 const fn default_stats_days() -> u16 {
     30
 }
@@ -59,14 +69,14 @@ const fn default_scans_days() -> u16 {
 
 impl ScanSettings {
     /// # Errors
-    /// Returns an error on unparsable values a zero cadence, retention or lookup value, a lookup rate above 1000, or an
+    /// Returns an error on unparsable values a zero cadence, retention, re-check or lookup value, a lookup rate above 1000, or an
     /// inconsistent window or retention pair.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::validated(load_env()?)
     }
 
     /// # Errors
-    /// Returns an error on unparsable values a zero cadence, retention or lookup value, a lookup rate above 1000, or an
+    /// Returns an error on unparsable values a zero cadence, retention, re-check or lookup value, a lookup rate above 1000, or an
     /// inconsistent window or retention pair.
     pub fn from_map(map: &HashMap<String, String>) -> Result<Self, ConfigError> {
         Self::validated(load_map(map)?)
@@ -83,6 +93,7 @@ impl ScanSettings {
                 "ITEM_LOOKUPS_PER_SECOND must be at most {MAX_LOOKUPS_PER_SECOND}"
             )));
         }
+        require_positive("ITEM_FALLBACK_RECHECK_DAYS", u64::from(self.item_fallback_recheck_days))?;
         require_positive("RETENTION_ITEM_STATS_DAYS", u64::from(self.retention_item_stats_days))?;
         require_positive(
             "RETENTION_ENDED_LISTINGS_DAYS",
@@ -131,6 +142,22 @@ mod tests {
         let m = test_map(&[("SCAN_INTERVAL_SECONDS", "60"), ("RETENTION_SCANS_DAYS", "45")]);
         let s = ScanSettings::from_map(&m).unwrap();
         assert_eq!((s.interval_seconds, s.retention_scans_days), (60, 45));
+    }
+
+    #[test]
+    fn fallback_recheck_defaults_to_30_days_and_can_be_overridden() {
+        let s = ScanSettings::from_map(&HashMap::new()).unwrap();
+        assert_eq!(s.item_fallback_recheck_days, 30, "default");
+        let m = test_map(&[("ITEM_FALLBACK_RECHECK_DAYS", "7")]);
+        assert_eq!(ScanSettings::from_map(&m).unwrap().item_fallback_recheck_days, 7, "override");
+    }
+
+    #[test]
+    fn fallback_recheck_of_zero_days_is_rejected() {
+        let m = test_map(&[("ITEM_FALLBACK_RECHECK_DAYS", "0")]);
+        assert!(matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))), "zero");
+        let junk = test_map(&[("ITEM_FALLBACK_RECHECK_DAYS", "soon")]);
+        assert!(matches!(ScanSettings::from_map(&junk), Err(ConfigError::Env(_))), "not a number");
     }
 
     #[test]

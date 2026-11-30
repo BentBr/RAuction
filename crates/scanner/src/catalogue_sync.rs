@@ -1,5 +1,5 @@
 //! The catalogue sync: item classes, every item, the listed items the search misses,
-//! and icon URLs for listed items.
+//! a periodic re-check of fallback names, and icon URLs for listed items.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -10,18 +10,22 @@ use rauction_persistence::catalogue::{items_missing_icon, set_icon, upsert_class
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
-use crate::item_lookup::resolve_missing_items;
+use crate::item_lookup::{Pass, run_pass};
 use crate::shutdown::Shutdown;
 
 /// Icon lookups are fetched from the database in batches of this size.
 const ICON_BATCH: usize = 200;
 
-/// Sync classes, all items, the listed items the search missed, and icons.
+/// Sync classes, all items, the listed items the search missed, the fallback names
+/// that are due a re-check, and icons.
 ///
 /// Items go page by page (keyset by ID until an empty page); the listed items the
-/// search missed are then looked up one by one, and icons are resolved for listed
-/// items, at most `lookups_per_second` lookups per second. Returns the number of
-/// items stored (search plus single lookups).
+/// search missed are then looked up one by one. Items whose name came from the
+/// fallback namespace and was last checked more than `recheck_days` days ago are
+/// looked up again, oldest first (the catalogue namespace first, so an item Forever
+/// has learned about switches to Forever's name). Icons are resolved for listed
+/// items. At most `lookups_per_second` lookups per second. Returns the
+/// number of items stored (search plus single lookups of missing items).
 ///
 /// A shutdown request ends the sync early; everything is idempotent, so the next
 /// run continues the work. A failing icon lookup is skipped for this run and
@@ -36,6 +40,7 @@ pub async fn sync_catalogue(
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
     lookups_per_second: u32,
+    recheck_days: u16,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     if stop.is_requested() {
@@ -44,12 +49,15 @@ pub async fn sync_catalogue(
     upsert_classes(db, &source.classes().await?).await?;
     let pause = lookup_pause(lookups_per_second);
     let searched = sync_items(db, source, clock, stop).await?;
-    let looked_up = resolve_missing_items(db, source, clock, pause, stop).await?;
+    let looked_up = run_pass(db, source, clock, pause, stop, Pass::Missing).await?;
+    let rechecked =
+        run_pass(db, source, clock, pause, stop, Pass::Recheck { days: recheck_days }).await?;
     let icons = sync_icons(db, source, pause, stop).await?;
     info!(
         items = searched,
         looked_up = looked_up.found,
         unresolved = looked_up.unresolved,
+        rechecked = rechecked.found.saturating_add(rechecked.unresolved),
         icons,
         interrupted = stop.is_requested(),
         "catalogue sync finished"

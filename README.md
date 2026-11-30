@@ -140,6 +140,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
 | `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
 | `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (1 to 1000) |
+| `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
 | `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics and estimated sales (above 0, at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
@@ -165,7 +166,16 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 - Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
   every listed item the search misses (the main static namespace first, then
   `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder that is asked for
-  again after 7 days), and icons.
+  again after 7 days), a re-check of fallback names, and icons.
+  Each stored item records where its name came from (`items.name_source`, `catalogue` or `fallback`)
+  and when it was last checked. Items named by the fallback are looked up again after
+  `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, the main namespace first: a main hit switches the item to
+  Forever's name, a fallback hit updates the name, and a miss in both keeps the stored name and only
+  moves the check time. The search pass always stores `catalogue`, so an item Forever starts listing
+  takes Forever's name. Switching the fallback off (empty `BNET_NAMESPACE_ITEM_FALLBACK`) does not
+  remove names already stored. The source was not recorded before this existed, so items stored
+  earlier count as `catalogue` and are never re-checked; to give them a correct source, clear
+  `items` and let the next catalogue sync refill it.
 - Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
 - `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
 - Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next

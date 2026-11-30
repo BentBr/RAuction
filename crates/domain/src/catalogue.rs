@@ -20,6 +20,33 @@ pub struct CatalogueItem {
     pub media_id: i32,
 }
 
+/// Which namespace named an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameSource {
+    /// The catalogue's own namespace (the Forever data).
+    Catalogue,
+    /// The fallback namespace, asked for items the catalogue has no record of.
+    Fallback,
+}
+
+impl NameSource {
+    /// The stored spelling.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Catalogue => "catalogue",
+            Self::Fallback => "fallback",
+        }
+    }
+}
+
+/// An item found by a single lookup, with the namespace that answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedItem {
+    pub item: CatalogueItem,
+    pub source: NameSource,
+}
+
 /// An item class with its subclasses as `(id, name)`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemClass {
@@ -35,10 +62,11 @@ pub trait CatalogueSource: Send + Sync {
     /// An empty page means the catalogue is done.
     async fn item_page(&self, after_id: ItemId) -> Result<Vec<CatalogueItem>, SourceError>;
 
-    /// One item by ID. `None` when no record of it exists (404), also in any
-    /// fallback source the implementation knows. The catalogue search misses items
-    /// that auctions still list, so this is how they are resolved.
-    async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError>;
+    /// One item by ID, from the catalogue's namespace first and the fallback
+    /// second; the result says which one answered. `None` when neither has a
+    /// record (404). The catalogue search misses items that auctions still list,
+    /// so this is how they are resolved.
+    async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError>;
 
     /// The item class tree.
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError>;
@@ -74,16 +102,19 @@ mod tests {
                 media_id: 1,
             }])
         }
-        async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
-            Ok((id.0 == 1).then(|| CatalogueItem {
-                id,
-                name: "Sword".to_owned(),
-                quality: "COMMON".to_owned(),
-                class_id: 2,
-                subclass_id: 7,
-                level: 1,
-                required_level: 1,
-                media_id: 1,
+        async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
+            Ok((id.0 == 1).then(|| ResolvedItem {
+                item: CatalogueItem {
+                    id,
+                    name: "Sword".to_owned(),
+                    quality: "COMMON".to_owned(),
+                    class_id: 2,
+                    subclass_id: 7,
+                    level: 1,
+                    required_level: 1,
+                    media_id: 1,
+                },
+                source: NameSource::Fallback,
             }))
         }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
@@ -109,12 +140,18 @@ mod tests {
         assert_eq!(ready(src.item_page(ItemId(0))).unwrap().len(), 1, "first page");
         assert!(ready(src.item_page(ItemId(1))).unwrap().is_empty(), "empty page ends");
         assert_eq!(
-            ready(src.item(ItemId(1))).unwrap().map(|i| i.name),
-            Some("Sword".to_owned()),
-            "item"
+            ready(src.item(ItemId(1))).unwrap().map(|r| (r.item.name, r.source)),
+            Some(("Sword".to_owned(), NameSource::Fallback)),
+            "item with its source"
         );
         assert_eq!(ready(src.item(ItemId(2))).unwrap(), None, "unknown item");
         assert_eq!(ready(src.classes()).unwrap().len(), 1, "classes");
         assert_eq!(ready(src.icon_url(ItemId(1))).unwrap_err(), SourceError::Auth, "error passes");
+    }
+
+    #[test]
+    fn name_source_has_the_stored_spelling() {
+        assert_eq!(NameSource::Catalogue.as_str(), "catalogue", "catalogue");
+        assert_eq!(NameSource::Fallback.as_str(), "fallback", "fallback");
     }
 }

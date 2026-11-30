@@ -1,7 +1,9 @@
 //! `CatalogueSource` for the Blizzard client: item search, classes and icons.
 
 use async_trait::async_trait;
-use rauction_domain::{CatalogueItem, CatalogueSource, ItemClass, ItemId, SourceError};
+use rauction_domain::{
+    CatalogueItem, CatalogueSource, ItemClass, ItemId, ResolvedItem, SourceError,
+};
 use reqwest::StatusCode;
 
 use crate::auctions::{decode, item_id, require_ok};
@@ -33,13 +35,13 @@ impl CatalogueSource for BlizzardClient {
             .collect())
     }
 
-    async fn item(&self, id: ItemId) -> Result<Option<CatalogueItem>, SourceError> {
+    async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
         if item_id(i64::from(id.0)).is_none() {
             return Ok(None);
         }
         let route = format!("/data/wow/item/{id}");
         let query = [("locale", self.locale())];
-        for namespace in self.item_namespaces() {
+        for (source, namespace) in self.item_namespaces() {
             let response = self.get_in_namespace(namespace, &route, &query).await?;
             if response.status() == StatusCode::NOT_FOUND {
                 continue;
@@ -48,7 +50,9 @@ impl CatalogueSource for BlizzardClient {
             let mut record: SearchItem = decode(&response.bytes().await.map_err(http_error)?)?;
             // The ID asked for is the one stored, whatever the body repeats.
             record.id = Some(i64::from(id.0));
-            return Ok(catalogue_item(record, self.locale()));
+            return Ok(
+                catalogue_item(record, self.locale()).map(|item| ResolvedItem { item, source })
+            );
         }
         Ok(None)
     }

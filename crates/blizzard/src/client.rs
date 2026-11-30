@@ -9,7 +9,7 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use rauction_domain::{Clock, SourceError};
+use rauction_domain::{Clock, NameSource, SourceError};
 use reqwest::header::IF_MODIFIED_SINCE;
 use reqwest::{Client, Response, StatusCode};
 use time::macros::format_description;
@@ -108,10 +108,13 @@ impl BlizzardClient {
         self.get_in(&self.cfg.namespace_static, path, query, None).await
     }
 
-    /// The static namespaces that may know an item, main first.
-    pub(crate) fn item_namespaces(&self) -> impl Iterator<Item = &str> {
-        let fallback = Some(self.cfg.namespace_item_fallback.as_str()).filter(|ns| !ns.is_empty());
-        std::iter::once(self.cfg.namespace_static.as_str()).chain(fallback)
+    /// The static namespaces that may know an item, main first, each with the
+    /// source its answer counts as.
+    pub(crate) fn item_namespaces(&self) -> impl Iterator<Item = (NameSource, &str)> {
+        let fallback = Some(self.cfg.namespace_item_fallback.as_str())
+            .filter(|ns| !ns.is_empty())
+            .map(|ns| (NameSource::Fallback, ns));
+        std::iter::once((NameSource::Catalogue, self.cfg.namespace_static.as_str())).chain(fallback)
     }
 
     /// GET a route in an explicit static namespace, with the same token and 401

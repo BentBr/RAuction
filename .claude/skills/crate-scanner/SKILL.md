@@ -22,7 +22,11 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
 - The catalogue sync and the prune each run in their own task, so neither delays a scan. The catalogue
   sync does the search pages, then single lookups for listed items the search missed (found items are
   stored; an ID no source knows becomes a placeholder with `lookup_failed_at` and is retried after 7
-  days; a transient failure leaves no trace), then icons. The prune waits for the first scan round,
+  days; a transient failure leaves no trace), then a re-check of fallback names, then icons. Items whose name came from the fallback namespace
+  (`items.name_source = 'fallback'`) are looked up again once their last check is older than
+  `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, main namespace first: a main hit switches the source to
+  `catalogue`, a fallback hit updates name and check time, a miss in both keeps the name and only moves
+  the check time. Switching the fallback off does not remove stored names. The prune waits for the first scan round,
   runs once per UTC day in bounded batches (`PruneLimits`), pauses between batches and ends at the next
   batch boundary on a stop request; a later run continues.
 - SIGTERM and SIGINT finish the house in progress and exit 0.

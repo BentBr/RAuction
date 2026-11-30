@@ -34,6 +34,13 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
 - `catalogue::{upsert_items, upsert_classes, items_missing_icon, set_icon}`: `upsert_items` never
   overwrites a stored `icon_url` and never blanks a stored name or quality, and clears
   `lookup_failed_at`; `set_icon` with `None` stores an empty string.
+- `catalogue::upsert_resolved_item(pool, &ResolvedItem, now)` stores an item from a single lookup with
+  its source; `upsert_items` (the search pass) always stores `catalogue`, so a fallback item that
+  Forever lists switches to Forever's name. Both set `name_checked_at = now`.
+  `catalogue::items_due_for_name_check(pool, checked_before, limit)` returns `fallback` items whose
+  `name_checked_at` is strictly before `checked_before`, oldest first;
+  `catalogue::record_name_checked(pool, item, now)` moves only the check time (a miss in every
+  namespace never blanks the name). Rows stored before `name_source` existed are `catalogue`.
 - `catalogue::items_to_resolve(pool, retry_before, limit)`: listed item IDs (`listings` or
   `item_daily`) with no `items` row, or only a placeholder whose `lookup_failed_at` is before
   `retry_before`. `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row

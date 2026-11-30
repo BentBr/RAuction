@@ -58,7 +58,8 @@ worker crate, no alerts. Other WoW versions are out of scope.
   writes nothing until a second newer snapshot confirms it; a `Last-Modified` already
   stored is never stored twice. Item unit price is the stack buyout divided by quantity, floored.
 - Catalogue sync at start and daily, in its own task: search pages, single lookups for listed items the
-  search missed, icons; lookups at most `ITEM_LOOKUPS_PER_SECOND`. Prune runs once per UTC day in its
+  search missed, a re-check of names that came from the fallback namespace every
+  `ITEM_FALLBACK_RECHECK_DAYS`, icons; lookups at most `ITEM_LOOKUPS_PER_SECOND` items per second. Prune runs once per UTC day in its
   own task in bounded batches, after the first scan round, never inside the scan loop.
 
 ## Item variants

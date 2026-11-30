@@ -49,6 +49,7 @@ pub async fn run(settings: Settings) -> Result<(), ScannerError> {
         Arc::clone(&client),
         Arc::clone(&clock),
         settings.scan.item_lookups_per_second,
+        settings.scan.item_fallback_recheck_days,
         stop.clone(),
     ));
 
@@ -121,16 +122,20 @@ async fn catalogue_loop(
     client: Arc<BlizzardClient>,
     clock: Arc<dyn Clock>,
     lookups_per_second: u32,
+    recheck_days: u16,
     mut stop: Shutdown,
 ) {
     while !stop.is_requested() {
-        let wait = match sync_catalogue(&db, &*client, &*clock, lookups_per_second, &stop).await {
-            Ok(_) => CATALOGUE_PERIOD,
-            Err(e) => {
-                error!(error = %e, "catalogue sync failed, retrying later");
-                CATALOGUE_RETRY
-            }
-        };
+        let wait =
+            match sync_catalogue(&db, &*client, &*clock, lookups_per_second, recheck_days, &stop)
+                .await
+            {
+                Ok(_) => CATALOGUE_PERIOD,
+                Err(e) => {
+                    error!(error = %e, "catalogue sync failed, retrying later");
+                    CATALOGUE_RETRY
+                }
+            };
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
             () = stop.wait() => {}

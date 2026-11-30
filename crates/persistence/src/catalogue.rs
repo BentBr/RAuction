@@ -1,23 +1,53 @@
 //! The item catalogue: items, classes and icon URLs.
 
-use rauction_domain::{CatalogueItem, ItemClass, ItemId};
+use rauction_domain::{CatalogueItem, ItemClass, ItemId, NameSource, ResolvedItem};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
 use crate::error::PersistenceError;
 
-/// Insert or update catalogue items and return the rows written.
+/// Insert or update items found by the catalogue search and return the rows written.
 ///
-/// `synced_at` becomes `now`. The icon URL is never touched, so a re-sync keeps
-/// icons that were already resolved. An empty `name` or `quality` never
-/// overwrites a stored non-empty one (a locale hiccup must not blank an item).
-/// When an ID appears twice in `items`, the last one wins.
+/// They are stored as `catalogue` items, so an item that Forever starts listing
+/// switches from the fallback name to Forever's. See [`upsert_items_from`].
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn upsert_items(
     pool: &PgPool,
     items: &[CatalogueItem],
+    now: OffsetDateTime,
+) -> Result<u64, PersistenceError> {
+    upsert_items_from(pool, items, NameSource::Catalogue, now).await
+}
+
+/// Store an item found by a single lookup, with the namespace that named it.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn upsert_resolved_item(
+    pool: &PgPool,
+    resolved: &ResolvedItem,
+    now: OffsetDateTime,
+) -> Result<(), PersistenceError> {
+    upsert_items_from(pool, std::slice::from_ref(&resolved.item), resolved.source, now).await?;
+    Ok(())
+}
+
+/// Insert or update catalogue items named by `source` and return the rows written.
+///
+/// `synced_at` and `name_checked_at` become `now`, and the name source is
+/// recorded. The icon URL is never touched, so a re-sync keeps icons that were
+/// already resolved. An empty `name` or `quality` never overwrites a stored
+/// non-empty one (a locale hiccup must not blank an item). When an ID appears
+/// twice in `items`, the last one wins.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn upsert_items_from(
+    pool: &PgPool,
+    items: &[CatalogueItem],
+    source: NameSource,
     now: OffsetDateTime,
 ) -> Result<u64, PersistenceError> {
     if items.is_empty() {
@@ -40,8 +70,10 @@ pub async fn upsert_items(
     let media: Vec<i32> = unique.iter().map(|i| i.media_id).collect();
     let result = sqlx::query!(
         "INSERT INTO items \
-             (id, name, quality, class_id, subclass_id, level, required_level, media_id, synced_at) \
-         SELECT id, name, quality, class_id, subclass_id, level, required_level, media_id, $9 \
+             (id, name, quality, class_id, subclass_id, level, required_level, media_id, \
+              synced_at, name_source, name_checked_at) \
+         SELECT id, name, quality, class_id, subclass_id, level, required_level, media_id, \
+                $9, $10, $9 \
          FROM UNNEST($1::int4[], $2::text[], $3::text[], $4::int4[], $5::int4[], $6::int4[], \
                      $7::int4[], $8::int4[]) \
               AS t(id, name, quality, class_id, subclass_id, level, required_level, media_id) \
@@ -51,7 +83,8 @@ pub async fn upsert_items(
              class_id = EXCLUDED.class_id, \
              subclass_id = EXCLUDED.subclass_id, level = EXCLUDED.level, \
              required_level = EXCLUDED.required_level, media_id = EXCLUDED.media_id, \
-             synced_at = EXCLUDED.synced_at, lookup_failed_at = NULL",
+             synced_at = EXCLUDED.synced_at, lookup_failed_at = NULL, \
+             name_source = EXCLUDED.name_source, name_checked_at = EXCLUDED.name_checked_at",
         &ids,
         &names,
         &qualities,
@@ -61,10 +94,50 @@ pub async fn upsert_items(
         &required,
         &media,
         now,
+        source.as_str(),
     )
     .execute(pool)
     .await?;
     Ok(result.rows_affected())
+}
+
+/// Up to `limit` items named through the fallback namespace whose name was last
+/// checked before `checked_before`, the longest unchecked first. An item checked
+/// exactly at `checked_before` is not due yet.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn items_due_for_name_check(
+    pool: &PgPool,
+    checked_before: OffsetDateTime,
+    limit: i64,
+) -> Result<Vec<ItemId>, PersistenceError> {
+    let rows = sqlx::query!(
+        "SELECT id FROM items \
+         WHERE name_source = 'fallback' AND name_checked_at < $1 \
+         ORDER BY name_checked_at, id LIMIT $2",
+        checked_before,
+        limit,
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
+}
+
+/// Remember that a re-check found no record of `item` in any namespace: only the
+/// check time moves. The stored name and source stay, a name is never blanked.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn record_name_checked(
+    pool: &PgPool,
+    item: ItemId,
+    now: OffsetDateTime,
+) -> Result<(), PersistenceError> {
+    sqlx::query!("UPDATE items SET name_checked_at = $2 WHERE id = $1", item.0, now)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// Up to `limit` listed item IDs, ascending, that are not resolved.

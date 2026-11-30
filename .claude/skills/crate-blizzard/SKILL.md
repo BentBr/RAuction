@@ -43,7 +43,8 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
   from `name.<locale>` with `en_US` as fallback. Icons come from `/data/wow/media/item/{id}`; a 404
   gives `None`.
 - `item(id)` asks `/data/wow/item/{id}` (with `locale`, so the name is plain text) in the static
-  namespace, then in `BNET_NAMESPACE_ITEM_FALLBACK` when that is set; 404 everywhere is `None`, any
+  namespace, then in `BNET_NAMESPACE_ITEM_FALLBACK` when that is set; the result is a `ResolvedItem`
+  that says which namespace answered (`NameSource::Catalogue` or `Fallback`); 404 everywhere is `None`, any
   other failure is an error, an ID that is not a positive `i32` is `None` without a request.
 - Number reading: only item class and subclass IDs read an unsigned 32-bit value as negative
   (`4294967295` is `-1`). Item, media and level values outside the `i32` range are missing; an auction

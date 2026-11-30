@@ -13,7 +13,7 @@ pub mod sold;
 pub mod source;
 pub mod variant;
 
-pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass};
+pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass, NameSource, ResolvedItem};
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use deals::{Deal, DealInput, DealParams, rank, score};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE items SET name_checked_at = $1 WHERE id = 61",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c596fcf8b373d7e62601221ebbf12cfacd9568d282265c82519ab987ff5b5ba"
+}
