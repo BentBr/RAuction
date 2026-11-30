@@ -31,13 +31,17 @@ pub enum ScanResult {
 /// The size guard: `Some(previous)` when this snapshot must be rejected.
 ///
 /// Armed when the newest `ok` scan had at least [`GUARD_MIN_PREVIOUS`] listings
-/// and this snapshot has under half of them. A rejected snapshot that is
+/// and this snapshot has under half of them, or when this snapshot is empty and
+/// the newest `ok` scan was not (a missing `auctions` key parses as zero
+/// listings, so an empty snapshot can be a glitch for a house of any size). A rejected snapshot that is
 /// already stored, with an older source time than this one, means a second
 /// independent snapshot is also small: the shrink is real and the guard
 /// stands down. The same snapshot offered again stays rejected.
 fn shrink_rejected(history: &History, modified_at: OffsetDateTime, got: u32) -> Option<u32> {
     let ok = history.newest_ok?;
-    let small = ok.listing_count >= GUARD_MIN_PREVIOUS && got.saturating_mul(2) < ok.listing_count;
+    let emptied = got == 0 && ok.listing_count > 0;
+    let halved = ok.listing_count >= GUARD_MIN_PREVIOUS && got.saturating_mul(2) < ok.listing_count;
+    let small = emptied || halved;
     let confirmed = history
         .newest_rejected
         .is_some_and(|rejected| rejected > ok.modified_at && rejected < modified_at);

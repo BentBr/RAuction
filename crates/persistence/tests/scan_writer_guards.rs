@@ -12,7 +12,7 @@ mod common;
 mod scan;
 
 use common::TestDb;
-use rauction_domain::{House, SnapshotKind, TimeLeft};
+use rauction_domain::{House, Listing, SnapshotKind, TimeLeft};
 use rauction_persistence::{ScanResult, markets};
 use scan::{
     HOUSE, active_count, bulk, daily_sold, listing, outcome_of, sales, sales_detail, store,
@@ -48,25 +48,37 @@ async fn scan_count(db: &TestDb, status: &str) -> i64 {
         .unwrap()
 }
 
+/// A listing present in every snapshot of the phantom-sale tests, so no snapshot is empty
+/// (an empty snapshot after a non-empty one is held back until confirmed).
+fn keeper() -> Listing {
+    listing(900, 99, 1, 1, TimeLeft::VeryLong)
+}
+
+async fn store_k(db: &TestDb, at: OffsetDateTime, listings: &[Listing]) -> ScanResult {
+    let mut all = listings.to_vec();
+    all.push(keeper());
+    store(db, at, &all).await
+}
+
 // --- phantom sales -------------------------------------------------------
 
 #[tokio::test]
 async fn a_sale_is_retracted_when_its_listing_reappears_and_counted_once_when_it_really_goes() {
     let db = TestDb::new().await;
     let c = [listing(3, 2, 1, 9000, TimeLeft::VeryLong)];
-    store(&db, t0(), &c).await;
+    store_k(&db, t0(), &c).await;
 
-    let gone = store(&db, hours(1), &[]).await;
+    let gone = store_k(&db, hours(1), &[]).await;
     assert!(matches!(gone, ScanResult::Stored { sold_est: 1, .. }), "{gone:?}");
     assert_eq!(sales_detail(&db).await, vec![vanished(2, 1, 9000, 3)], "sale recorded");
     assert_eq!(daily_sold(&db, 2, DAY).await, Some((1, 1, Some(9000))), "daily counts it");
 
-    store(&db, hours(2), &c).await;
+    store_k(&db, hours(2), &c).await;
     assert!(sales_detail(&db).await.is_empty(), "the phantom sale is retracted");
     assert_eq!(daily_sold(&db, 2, DAY).await, Some((0, 0, None)), "and the daily row follows");
     assert_eq!(outcome_of(&db, 3).await, (None, None), "listing is active again");
 
-    store(&db, hours(3), &[]).await;
+    store_k(&db, hours(3), &[]).await;
     assert_eq!(sales_detail(&db).await, vec![vanished(2, 1, 9000, 3)], "exactly one sale");
     assert_eq!(daily_sold(&db, 2, DAY).await, Some((1, 1, Some(9000))), "sold_qty is 1, not 2");
     db.teardown().await;
@@ -76,16 +88,16 @@ async fn a_sale_is_retracted_when_its_listing_reappears_and_counted_once_when_it
 async fn a_retraction_fixes_the_daily_row_of_the_earlier_day() {
     let db = TestDb::new().await;
     let c = [listing(3, 2, 1, 9000, TimeLeft::VeryLong)];
-    store(&db, datetime!(2026-11-30 23:00 UTC), &c).await;
-    store(&db, datetime!(2026-12-01 00:30 UTC), &[]).await;
+    store_k(&db, datetime!(2026-11-30 23:00 UTC), &c).await;
+    store_k(&db, datetime!(2026-12-01 00:30 UTC), &[]).await;
     assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((1, 1, Some(9000))), "sale on day 2");
 
-    store(&db, datetime!(2026-12-02 01:00 UTC), &c).await;
+    store_k(&db, datetime!(2026-12-02 01:00 UTC), &c).await;
     assert!(sales_detail(&db).await.is_empty(), "retracted");
     assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((0, 0, None)), "day 2 shows no sale");
     assert_eq!(daily_sold(&db, 2, "2026-12-02").await, Some((0, 0, None)), "day 3 has none yet");
 
-    store(&db, datetime!(2026-12-02 02:00 UTC), &[]).await;
+    store_k(&db, datetime!(2026-12-02 02:00 UTC), &[]).await;
     assert_eq!(sales_detail(&db).await, vec![vanished(2, 1, 9000, 3)], "one sale");
     assert_eq!(daily_sold(&db, 2, "2026-12-02").await, Some((1, 1, Some(9000))), "on day 3");
     assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((0, 0, None)), "day 2 stays at 0");
@@ -96,12 +108,12 @@ async fn a_retraction_fixes_the_daily_row_of_the_earlier_day() {
 #[tokio::test]
 async fn a_retraction_keeps_the_decrease_sales_of_that_auction() {
     let db = TestDb::new().await;
-    store(&db, t0(), &[listing(1, 1, 10, 500, TimeLeft::Long)]).await;
-    store(&db, t1(), &[listing(1, 1, 4, 500, TimeLeft::Long)]).await;
-    store(&db, hours(2), &[]).await;
+    store_k(&db, t0(), &[listing(1, 1, 10, 500, TimeLeft::Long)]).await;
+    store_k(&db, t1(), &[listing(1, 1, 4, 500, TimeLeft::Long)]).await;
+    store_k(&db, hours(2), &[]).await;
     assert_eq!(sales(&db).await, vec![(1, 6, 500), (1, 4, 500)], "decrease 6, then vanished 4");
 
-    store(&db, hours(3), &[listing(1, 1, 4, 500, TimeLeft::Long)]).await;
+    store_k(&db, hours(3), &[listing(1, 1, 4, 500, TimeLeft::Long)]).await;
     assert_eq!(
         sales_detail(&db).await,
         vec![(1, 6, 500, Some(1), "decrease".to_owned())],
@@ -190,9 +202,9 @@ async fn the_rejection_boundary_is_exactly_half_and_small_houses_are_never_rejec
 
     let small = TestDb::new().await;
     store(&small, t0(), &bulk(999)).await;
-    let empty = store(&small, t1(), &[]).await;
-    assert!(matches!(empty, ScanResult::Stored { .. }), "previous 999 is below the guard");
-    assert_eq!(active_count(&small).await, 0, "everything missing was closed");
+    let shrunk = store(&small, t1(), &bulk(1)).await;
+    assert!(matches!(shrunk, ScanResult::Stored { .. }), "previous 999 is below the guard");
+    assert_eq!(active_count(&small).await, 1, "everything missing was closed");
     small.teardown().await;
     db.teardown().await;
 }
@@ -240,5 +252,72 @@ async fn a_newer_normal_snapshot_after_a_rejection_closes_only_what_is_missing()
     assert!(matches!(back, ScanResult::Stored { sold_est: 10, unknown: 0, .. }), "{back:?}");
     assert_eq!(active_count(&db).await, 1190, "only the 10 really missing ones closed");
     assert_eq!(sales(&db).await.len(), 10, "and only they produced sales");
+    db.teardown().await;
+}
+
+// --- empty snapshots -----------------------------------------------------
+
+#[tokio::test]
+async fn an_empty_snapshot_replacing_a_small_non_empty_one_is_rejected_and_closes_nothing() {
+    let db = TestDb::new().await;
+    store(&db, t0(), &bulk(600)).await;
+
+    let result = store(&db, hours(1), &[]).await;
+
+    assert!(matches!(result, ScanResult::Rejected { previous: 600, got: 0 }), "{result:?}");
+    assert_eq!(active_count(&db).await, 600, "nothing is closed");
+    assert_eq!(sales(&db).await, vec![], "no sale is estimated");
+    assert_eq!(scan_count(&db, "rejected").await, 1, "one rejected scan row");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_second_newer_empty_snapshot_confirms_the_house_is_empty() {
+    let db = TestDb::new().await;
+    store(&db, t0(), &bulk(600)).await;
+    store(&db, hours(1), &[]).await;
+
+    let confirmed = store(&db, hours(2), &[]).await;
+
+    assert!(matches!(confirmed, ScanResult::Stored { .. }), "{confirmed:?}");
+    assert_eq!(active_count(&db).await, 0, "everything is closed by the normal rule");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_same_empty_snapshot_offered_again_stays_rejected_without_a_second_row() {
+    let db = TestDb::new().await;
+    store(&db, t0(), &bulk(600)).await;
+    store(&db, hours(1), &[]).await;
+
+    let again = store(&db, hours(1), &[]).await;
+
+    assert!(matches!(again, ScanResult::Rejected { .. }), "{again:?}");
+    assert_eq!(scan_count(&db, "rejected").await, 1, "no second rejected row");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_house_that_was_already_empty_stores_empty_snapshots() {
+    let db = TestDb::new().await;
+    let first = store(&db, t0(), &[]).await;
+    let second = store(&db, hours(1), &[]).await;
+
+    assert!(matches!(first, ScanResult::Stored { .. }), "{first:?}");
+    assert!(matches!(second, ScanResult::Stored { .. }), "{second:?}");
+    assert_eq!(scan_count(&db, "ok").await, 2, "both stored");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_non_empty_snapshot_after_a_rejected_empty_one_is_stored_normally() {
+    let db = TestDb::new().await;
+    store(&db, t0(), &bulk(600)).await;
+    store(&db, hours(1), &[]).await;
+
+    let back = store(&db, hours(2), &bulk(600)).await;
+
+    assert!(matches!(back, ScanResult::Stored { sold_est: 0, unknown: 0, .. }), "{back:?}");
+    assert_eq!(active_count(&db).await, 600, "still 600 active");
     db.teardown().await;
 }

@@ -165,7 +165,8 @@ async fn a_scan_only_closes_listings_of_its_own_house_and_kind() {
     store_in(&db, other_house, SnapshotKind::Items, t0(), &[listing(3, 1, 1, 100, TimeLeft::Long)])
         .await;
 
-    let result = store_in(&db, HOUSE, SnapshotKind::Items, t1(), &[]).await;
+    let unrelated = [listing(10, 9, 1, 100, TimeLeft::Long)];
+    let result = store_in(&db, HOUSE, SnapshotKind::Items, t1(), &unrelated).await;
     assert!(matches!(result, ScanResult::Stored { sold_est: 1, .. }), "{result:?}");
     assert!(outcome_of(&db, 1).await.1.is_some(), "own item listing ended");
     assert_eq!(outcome_of(&db, 2).await, (None, None), "commodity listing untouched");
@@ -317,12 +318,17 @@ async fn sql_outcome_agrees_with_the_domain_rule() {
             let h = HouseId(house);
             let seen = [listing(1, 1, 1, 100, bucket)];
             store_in(&db, h, SnapshotKind::Items, t0(), &seen).await;
-            store_in(&db, h, SnapshotKind::Items, t0() + Duration::seconds(secs), &[]).await;
+            // Not empty: an empty snapshot after a non-empty one is held back until confirmed.
+            let later = [listing(2, 2, 1, 100, bucket)];
+            store_in(&db, h, SnapshotKind::Items, t0() + Duration::seconds(secs), &later).await;
 
-            let row = sqlx::query!("SELECT outcome FROM listings WHERE house_id = $1", h.0)
-                .fetch_one(&db.pool)
-                .await
-                .unwrap();
+            let row = sqlx::query!(
+                "SELECT outcome FROM listings WHERE house_id = $1 AND auction_id = 1",
+                h.0
+            )
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
             let expected = outcome_for_missing(secs, bucket).as_str();
             assert_eq!(row.outcome.as_deref(), Some(expected), "{bucket} after {secs}s");
         }
