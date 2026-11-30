@@ -203,16 +203,22 @@ hour, at a fixed minute that differs slightly per house (house 125: 19:21:43 the
 110, item auctions and commodities: 19:23:05 then 20:23:35). `Last-Modified` is the generation
 time; the new file became visible about one to two minutes after it.
 
-Schedule (Bent decided on 2026-11-30: query right after the update, and re-check every few minutes
-while the data is unchanged). Per house and kind, with `last` = the stored `Last-Modified`:
+Schedule (Bent decided on 2026-11-30: check often in a window around the expected publication, so
+an early or late update is caught quickly). Per house and kind, with `last` = the stored
+`Last-Modified`:
 
-- Expected next publication: `last + SCAN_EXPECTED_PERIOD_SECONDS` (default 3600).
-- Before that time, the next check is at the expected time plus `SCAN_PUBLISH_DELAY_SECONDS`
-  (default 60), but never later than `SCAN_INTERVAL_SECONDS` (default 600) from now. The 10-minute
-  fallback keeps the scanner correct if Blizzard changes its rhythm.
-- From the expected time on, while the answer is still "not modified", it re-checks every
-  `SCAN_RETRY_SECONDS` (default 120).
+- Expected next publication: `expected = last + SCAN_EXPECTED_PERIOD_SECONDS` (default 3600).
+- Hot window: from `expected - SCAN_WINDOW_SECONDS` to `expected + SCAN_WINDOW_SECONDS` (default
+  600, so ten minutes before to ten minutes after). Inside it the scanner checks every
+  `SCAN_RETRY_SECONDS` (default 60) until new data arrives.
+- Outside the window it checks every `SCAN_INTERVAL_SECONDS` (default 600), but never sleeps past
+  the start of the next hot window. This fallback keeps the scanner correct if Blizzard changes
+  its rhythm, and it applies again when a publication is more than the window late.
+- A stored new snapshot moves `last`, and with it the next window.
 - With no stored snapshot yet, it checks immediately.
+
+Cost: about 30 endpoints times 20 in-window checks per hour is roughly 600 small "not modified"
+requests per hour, far below Blizzard's limit.
 
 "Unchanged" is decided by `If-Modified-Since` (the server answers 304 with no body), not by
 downloading and hashing the file: that gives the same answer without transferring 150 MB. The
@@ -343,10 +349,10 @@ BNET_NAMESPACE_STATIC=static-forever-eu
 BNET_LOCALE=en_GB
 BNET_RULESET_ID=1                        # 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP
 
-SCAN_INTERVAL_SECONDS=600                # fallback: longest gap between checks
+SCAN_INTERVAL_SECONDS=600                # check pace outside the hot window
 SCAN_EXPECTED_PERIOD_SECONDS=3600        # how often Blizzard publishes
-SCAN_PUBLISH_DELAY_SECONDS=60            # wait after the expected publication time
-SCAN_RETRY_SECONDS=120                   # re-check pace once a publication is due
+SCAN_WINDOW_SECONDS=600                  # hot window: this long before and after the expected time
+SCAN_RETRY_SECONDS=60                    # check pace inside the hot window
 ITEM_LOOKUPS_PER_SECOND=10
 RETENTION_ITEM_STATS_DAYS=30
 RETENTION_ENDED_LISTINGS_DAYS=30
