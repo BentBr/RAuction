@@ -22,7 +22,7 @@ binding.
 ## Hard rules (do not violate)
 
 - **Container-only tooling.** Never run `pnpm`, `node`, `npx` or `vite` on the host. Use
-  `scripts/fe-in-container.sh <script>` or the `rdt` wrappers.
+  `scripts/fe-in-container.sh <script>` (planned, built with the frontend task).
 - **Secrets.** Never read, open, print, copy, create or modify any file whose name starts with `.env`.
 - **Generated files are never hand-edited:** `fe/openapi.json` and `fe/src/api/schema.d.ts`. After a
   backend route change run `rdt openapi`.

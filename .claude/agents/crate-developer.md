@@ -34,7 +34,7 @@ and its Interfaces block are binding.
 - **Money is copper (`i64`), ratios are basis points, no floats.** Time only through the injected
   `Clock`; environment only through `rauction-config`.
 - **SQLx:** `query!` / `query_as!` only. After changing a query run `rdt sqlx-prepare` and commit the
-  `.sqlx/` diff in the same commit. Migrations are additive.
+  `.sqlx/` diff (planned, arrives with the persistence crate) in the same commit. Migrations are additive.
 - Changing a `Cargo.toml` dependency section: commit the `Cargo.lock` diff with it.
 - Domain stays pure: traits and logic in `domain`, I/O behind a trait injected as `Arc<dyn Trait>`.
 - **Never copy code, abstract it.** Reuse existing domain types; do not invent parallel structs.

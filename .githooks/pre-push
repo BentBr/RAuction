@@ -1,27 +1,17 @@
 #!/usr/bin/env bash
 set -e
 
-# Skip wholesale via env, or per-check via the SKIP_* variables below.
-if [ "${GIT_HOOK_SKIP:-0}" = "1" ]; then
-    echo "[pre-push] GIT_HOOK_SKIP=1, skipping all checks"
-    exit 0
-fi
-
+# All gates always run. There is no bypass.
 run() {
     local name="$1"; shift
-    local skip_var="$1"; shift
-    if [ "${!skip_var:-0}" = "1" ]; then
-        echo "[pre-push] $name skipped via $skip_var"
-        return 0
-    fi
     echo "[pre-push] $name"
     "$@"
 }
 
-run "rust fmt"    SKIP_FMT     cargo fmt --all -- --check
-run "clippy"      SKIP_CLIPPY  cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
-run "arch tests"  SKIP_ARCH    cargo test -p rauction-arch-tests
-run "rust tests"  SKIP_RTEST   ./scripts/cargo-in-network.sh test --workspace
-run "machete"     SKIP_MACHETE cargo machete
-run "file-size"   SKIP_SIZE    ./scripts/check-file-size.sh
+run "rust fmt"    cargo fmt --all -- --check
+run "clippy"      cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
+run "arch tests"  cargo test -p rauction-arch-tests
+run "rust tests"  ./scripts/cargo-in-network.sh test --workspace
+run "machete"     cargo machete
+run "file-size"   ./scripts/check-file-size.sh
 # The frontend checks (fe/) are added together with the frontend.

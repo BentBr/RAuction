@@ -13,7 +13,7 @@ paths:
 ## Container-only tooling (non-negotiable)
 
 There is no host Node or pnpm (org policy). Every command runs in a container through
-`scripts/fe-in-container.sh <pnpm-script>` (planned) or the `rdt` wrappers; never `pnpm`, `node`,
+`scripts/fe-in-container.sh <pnpm-script>` (planned, built with the frontend); never `pnpm`, `node`,
 `npx` or `vite` on the host. Scripts: `install`, `test`, `lint`, `format:check`, `typecheck`, `knip`,
 `build`. The compose `fe` service is nginx serving `dist/` and proxying `/api/` to `api:8080`,
 published on `127.0.0.1:${HTTP_PORT}`; the `node` service is the tooling container.
