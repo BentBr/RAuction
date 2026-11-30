@@ -18,7 +18,7 @@ use time::{OffsetDateTime, PrimitiveDateTime, UtcOffset};
 use crate::token::TokenCache;
 
 /// Snapshots are tens of MB; generous, but bounded.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
+const REQUEST_TIMEOUT: Duration = Duration::from_mins(2);
 
 /// HTTP-date as sent in `Last-Modified` / `If-Modified-Since`.
 const HTTP_DATE: &[time::format_description::BorrowedFormatItem<'static>] = format_description!(
