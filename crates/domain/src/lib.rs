@@ -3,6 +3,7 @@
 //! dependencies (enforced by `crates/arch-tests`).
 
 pub mod clock;
+pub mod deals;
 pub mod ids;
 pub mod listing;
 pub mod money;
@@ -11,6 +12,7 @@ pub mod source;
 pub mod variant;
 
 pub use clock::{Clock, FixedClock, SystemClock};
+pub use deals::{Deal, DealInput, DealParams, rank, score};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};
 pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};
 pub use money::{Bps, Copper};
