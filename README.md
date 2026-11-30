@@ -142,7 +142,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (1 to 1000) |
 | `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics and estimated sales (above 0, at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
-| `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`: deleting a scan cascades to its statistics) |
+| `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
 | `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (above 0) |
 | `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (above 0) |
 | `DEALS_MIN_SOLD_PER_DAY` | `20` | Minimum estimated sales per day |

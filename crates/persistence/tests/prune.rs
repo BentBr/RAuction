@@ -113,12 +113,12 @@ async fn prune_deletes_by_the_three_windows_and_keeps_the_rest() {
         .unwrap();
     assert_eq!(auctions, vec![2, 3], "old ended listing gone, recent ended and active kept");
     assert_eq!(count(&db.pool, "item_stats").await, 1, "old stats gone");
-    assert_eq!(count(&db.pool, "sales_est").await, 1, "old sale gone, scan cascade took the other");
+    assert_eq!(count(&db.pool, "sales_est").await, 1, "old sale and the expired scan's sale gone");
     assert_eq!(count(&db.pool, "item_daily").await, 1, "daily rows are kept for ever");
     assert_eq!(pruned.scans, 1, "scan count");
     assert_eq!(pruned.listings, 1, "listing count");
     assert_eq!(pruned.item_stats, 1, "stats count");
-    assert_eq!(pruned.sales_est, 1, "sales count (the cascaded one is not counted)");
+    assert_eq!(pruned.sales_est, 2, "sales count: the old one and the expired scan's");
     db.teardown().await;
 }
 
@@ -221,5 +221,132 @@ async fn old_scans_are_deleted_in_batches_too() {
     assert_eq!((first.scans, first.more), (10, true), "first batch");
     assert_eq!((second.scans, second.more), (5, false), "second batch");
     assert_eq!(count(&db.pool, "scans").await, 1, "only the recent scan stays");
+    db.teardown().await;
+}
+
+// --- a scan is deleted only after its children are gone --------------------
+
+/// `rows` statistics rows of one scan, all stamped `at`.
+async fn bulk_stats(pool: &PgPool, scan_id: i64, rows: i32, at: OffsetDateTime) {
+    sqlx::query(
+        "INSERT INTO item_stats (scan_id, house_id, item_id, min_price, median_price, quantity, \
+         listing_count, at) SELECT $1, 1, g, 1, 1, 1, 1, $3 FROM generate_series(1, $2) g",
+    )
+    .bind(scan_id)
+    .bind(rows)
+    .bind(at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// `rows` sales rows of one scan, all stamped `at`.
+async fn bulk_sales(pool: &PgPool, scan_id: i64, rows: i32, at: OffsetDateTime) {
+    sqlx::query(
+        "INSERT INTO sales_est (scan_id, house_id, item_id, quantity, unit_price, at) \
+         SELECT $1, 1, g, 1, 100, $3 FROM generate_series(1, $2) g",
+    )
+    .bind(scan_id)
+    .bind(rows)
+    .bind(at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Run batches until nothing is left, checking after each one that no more than
+/// one batch of child rows disappeared (a cascade would remove far more).
+async fn prune_in_batches(pool: &PgPool, retention: &Retention, limit: i64) -> usize {
+    let mut batches = 0;
+    loop {
+        let stats_before = count(pool, "item_stats").await;
+        let sales_before = count(pool, "sales_est").await;
+        let pruned = prune_batch(pool, NOW, retention, limit).await.unwrap();
+        batches += 1;
+        let stats_gone = stats_before - count(pool, "item_stats").await;
+        let sales_gone = sales_before - count(pool, "sales_est").await;
+        assert!(stats_gone <= limit, "batch {batches}: {stats_gone} statistics rows disappeared");
+        assert!(sales_gone <= limit, "batch {batches}: {sales_gone} sales rows disappeared");
+        assert_eq!(
+            (i64::try_from(pruned.item_stats).unwrap(), i64::try_from(pruned.sales_est).unwrap()),
+            (stats_gone, sales_gone),
+            "batch {batches}: the report counts every child row that went"
+        );
+        if !pruned.more {
+            return batches;
+        }
+        assert!(batches < 100, "the prune must converge");
+    }
+}
+
+#[tokio::test]
+async fn equal_windows_delete_children_in_bounded_batches_before_their_scan() {
+    let db = TestDb::new().await;
+    let equal = Retention { scans_days: 30, ended_listings_days: 30, item_stats_days: 30 };
+    let old_a = scan(&db.pool, days_ago(40), days_ago(40)).await;
+    let old_b = scan(&db.pool, days_ago(35), days_ago(35)).await;
+    let recent = scan(&db.pool, days_ago(5), days_ago(5)).await;
+    for (scan_id, age) in [(old_a, 40), (old_b, 35), (recent, 5)] {
+        bulk_stats(&db.pool, scan_id, 25, days_ago(age)).await;
+        bulk_sales(&db.pool, scan_id, 25, days_ago(age)).await;
+    }
+
+    let first = prune_batch(&db.pool, NOW, &equal, 10).await.unwrap();
+
+    assert_eq!(count(&db.pool, "scans").await, 3, "scans with remaining children stay");
+    assert_eq!(count(&db.pool, "item_stats").await, 65, "one batch of statistics went");
+    assert_eq!(count(&db.pool, "sales_est").await, 65, "one batch of sales went");
+    assert_eq!((first.scans, first.more), (0, true), "no scan yet, more to do");
+
+    prune_in_batches(&db.pool, &equal, 10).await;
+
+    let left = sqlx::query_scalar::<_, i64>("SELECT id FROM scans").fetch_all(&db.pool).await;
+    assert_eq!(left.unwrap(), vec![recent], "exactly the expired scans are gone");
+    assert_eq!(count(&db.pool, "item_stats").await, 25, "the recent scan keeps its statistics");
+    assert_eq!(count(&db.pool, "sales_est").await, 25, "and its sales");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_backlog_of_expired_scans_with_young_children_is_cleared_in_bounded_batches() {
+    let db = TestDb::new().await;
+    // The scans window was lowered: these scans are expired, their rows are not.
+    let old: Vec<i64> = {
+        let mut ids = Vec::new();
+        for age in [100, 95, 91] {
+            ids.push(scan(&db.pool, days_ago(age), days_ago(age)).await);
+        }
+        ids
+    };
+    let recent = scan(&db.pool, days_ago(10), days_ago(10)).await;
+    for scan_id in &old {
+        bulk_stats(&db.pool, *scan_id, 12, days_ago(10)).await;
+        bulk_sales(&db.pool, *scan_id, 7, days_ago(10)).await;
+    }
+    bulk_stats(&db.pool, recent, 12, days_ago(10)).await;
+    bulk_sales(&db.pool, recent, 7, days_ago(10)).await;
+
+    let batches = prune_in_batches(&db.pool, &RETENTION, 5).await;
+
+    assert!(batches > 1, "the backlog needed several batches");
+    let left = sqlx::query_scalar::<_, i64>("SELECT id FROM scans").fetch_all(&db.pool).await;
+    assert_eq!(left.unwrap(), vec![recent], "only the recent scan stays");
+    assert_eq!(count(&db.pool, "item_stats").await, 12, "its statistics stay");
+    assert_eq!(count(&db.pool, "sales_est").await, 7, "its sales stay");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_expired_scan_without_children_goes_in_the_same_batch() {
+    let db = TestDb::new().await;
+    scan(&db.pool, days_ago(100), days_ago(100)).await;
+    let with_children = scan(&db.pool, days_ago(99), days_ago(99)).await;
+    bulk_stats(&db.pool, with_children, 3, days_ago(99)).await;
+
+    let pruned = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+
+    assert_eq!(pruned.scans, 2, "the childless scan and the one whose children just went");
+    assert_eq!(pruned.item_stats, 3, "its children went first");
+    assert_eq!(count(&db.pool, "scans").await, 0, "both gone");
     db.teardown().await;
 }

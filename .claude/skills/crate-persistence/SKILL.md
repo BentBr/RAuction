@@ -42,7 +42,7 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
   a table delivered a full batch. A row exactly on the boundary stays; active listings and `item_daily`
-  are never pruned. Scans are deleted last, after their statistics and sales, so the cascade is small.
+  are never pruned. A scan past the scans window first loses its statistics and sales (whatever their own age) within the same per table limit and is deleted only when it has none, so its `ON DELETE CASCADE` never does bulk work.
 
 ## Scan writer rules (one transaction, `crates/persistence/src/scan_writer.rs`)
 
