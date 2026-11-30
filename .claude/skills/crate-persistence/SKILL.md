@@ -32,17 +32,25 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
 - `store_snapshot(...)` returns `ScanResult` (`Stored`, `Duplicate`, `Stale`, `Rejected`);
   `record_failure` writes a `failed` scan row.
 - `catalogue::{upsert_items, upsert_classes, items_missing_icon, set_icon}`: `upsert_items` never
-  overwrites a stored `icon_url` and never blanks a stored name or quality; `set_icon` with `None`
-  stores an empty string.
-- `prune::prune(pool, now, &Retention)` deletes by the three retention windows in one transaction and
-  returns `Pruned` counts; a row exactly on the boundary stays, active listings and `item_daily` are
-  never pruned.
+  overwrites a stored `icon_url` and never blanks a stored name or quality, and clears
+  `lookup_failed_at`; `set_icon` with `None` stores an empty string.
+- `catalogue::items_to_resolve(pool, retry_before, limit)`: listed item IDs (`listings` or
+  `item_daily`) with no `items` row, or only a placeholder whose `lookup_failed_at` is before
+  `retry_before`. `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
+  (or moves the failure time; a resolved item is never blanked). Placeholders still appear in
+  `items_missing_icon`, so their icon lookup runs.
+- `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
+  oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
+  a table delivered a full batch. A row exactly on the boundary stays; active listings and `item_daily`
+  are never pruned. Scans are deleted last, after their statistics and sales, so the cascade is small.
 
 ## Scan writer rules (one transaction, `crates/persistence/src/scan_writer.rs`)
 
 1. Under a per house and kind advisory lock: an `ok` scan with the same house, kind and `modified_at`
    exists: `Duplicate`. A `modified_at` older than the newest `ok` scan: `Stale`, nothing written.
-2. Previous `ok` scan had at least 1000 listings and the new one has under half: insert one `rejected`
+2. Previous `ok` scan had at least 1000 listings and the new one has under half, or the new one is
+   empty and the previous `ok` scan was not (a missing `auctions` key parses as zero listings, so this
+   applies to houses of any size): insert one `rejected`
    row (none if the same snapshot was already rejected), change nothing else, `Rejected`. If a
    `rejected` scan is newer than the newest `ok` one and older than this snapshot, the shrink is
    confirmed: store normally.

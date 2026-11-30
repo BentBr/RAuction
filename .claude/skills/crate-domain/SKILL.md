@@ -24,7 +24,7 @@ regime: `rust-foundations`.
 | Clock (`crates/domain/src/clock.rs`) | `Clock` trait, `SystemClock` (the one reader of the wall clock), `FixedClock::set` for tests. |
 | Schedule (`crates/domain/src/schedule.rs`) | `Schedule` and `next_check`: when an endpoint is checked next. |
 | Sources (`crates/domain/src/source.rs`) | `House`, `Snapshot` (`NotModified` or `Fresh { modified_at, listings, skipped }`), `SourceError` (`Http`, `Status`, `Decode`, `Auth`), `#[async_trait] AuctionSource` (`houses`, `snapshot`). |
-| Catalogue (`crates/domain/src/catalogue.rs`) | `CatalogueItem`, `ItemClass`, `CatalogueSource` (`item_page`, `classes`, `icon_url`). |
+| Catalogue (`crates/domain/src/catalogue.rs`) | `CatalogueItem`, `ItemClass`, `CatalogueSource` (`item_page`, `item`, `classes`, `icon_url`). |
 | Deals (`crates/domain/src/deals.rs`) | `DealParams`, `DealInput`, `Deal`, `score`, `rank`. |
 
 ## Rules

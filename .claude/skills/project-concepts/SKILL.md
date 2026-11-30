@@ -40,7 +40,11 @@ worker crate, no alerts. Other WoW versions are out of scope.
   answers 304. `HEAD` is not supported. Gzip works. Refresh is about hourly.
 - Items: `GET /data/wow/search/item` (1000 per page, keyset by ID), item classes under
   `/data/wow/item-class/`, icons from `/data/wow/media/item/{id}` (render.worldofwarcraft.com URL).
-  `/data/wow/item/{id}` 404s for some items, so search is the catalogue source.
+  `/data/wow/item/{id}` 404s for some items, so search is the catalogue source. Search misses about
+  40 % of the item IDs that auctions list (scattered through the ID range); the Forever namespace has
+  no record of them (item route 404, exact `id` search empty) but the media route has their icon, and
+  the Classic Era namespace (`static-classic1x-eu`) knows nearly all of them, so single lookups fall
+  back to it. IDs no source knows get an empty placeholder row, retried after 7 days.
 
 ## Scanner decisions
 
@@ -50,9 +54,12 @@ worker crate, no alerts. Other WoW versions are out of scope.
   `If-Modified-Since`; on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
   and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on.
 - Guards: bid-only auctions and quantity 0 are skipped and counted; a snapshot with under half the
-  previous listings (previous at least 1000) is rejected and writes nothing; a `Last-Modified` already
+  previous listings (previous at least 1000), or an empty one after a non-empty one, is rejected and
+  writes nothing until a second newer snapshot confirms it; a `Last-Modified` already
   stored is never stored twice. Item unit price is the stack buyout divided by quantity, floored.
-- Catalogue sync at start and daily; icon lookups at most `ITEM_LOOKUPS_PER_SECOND`; prune once a day.
+- Catalogue sync at start and daily, in its own task: search pages, single lookups for listed items the
+  search missed, icons; lookups at most `ITEM_LOOKUPS_PER_SECOND`. Prune runs once per UTC day in its
+  own task in bounded batches, after the first scan round, never inside the scan loop.
 
 ## Item variants
 
@@ -81,7 +88,7 @@ minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = q
 
 Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 30 days),
 `item_stats` (30 days), `item_daily` (always), `sales_est` (30 days), `items`, `item_classes`.
-Windows are configurable; the scanner prunes daily.
+Windows are configurable; the scanner prunes daily, in batches.
 
 ## API and frontend
 

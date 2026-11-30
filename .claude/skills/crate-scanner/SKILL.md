@@ -19,7 +19,12 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
   in `main` wiring and in `rauction-config`.
 - Scanning is house by house and kind by kind, never in parallel against Blizzard. One failed
   endpoint is recorded as a `failed` scan and the others go on; a 304 only moves the checked time.
-- The catalogue sync runs in its own task, so it never delays a scan. Prune runs once per UTC day.
+- The catalogue sync and the prune each run in their own task, so neither delays a scan. The catalogue
+  sync does the search pages, then single lookups for listed items the search missed (found items are
+  stored; an ID no source knows becomes a placeholder with `lookup_failed_at` and is retried after 7
+  days; a transient failure leaves no trace), then icons. The prune waits for the first scan round,
+  runs once per UTC day in bounded batches (`PruneLimits`), pauses between batches and ends at the next
+  batch boundary on a stop request; a later run continues.
 - SIGTERM and SIGINT finish the house in progress and exit 0.
 - Logs never contain the client secret, the token or the database URL.
 - Which endpoint is due when is decided by the pure schedule in `rauction-domain`; the settings come
@@ -38,7 +43,8 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
 Tests live in `crates/scanner/tests/` with a scripted fake source and `FixedClock` against a per-test
 Postgres database. Run `./scripts/cargo-in-network.sh test -p rauction-scanner`. Cover the first
 round storing everything, an unchanged round, a failing endpoint with the others still stored,
-a vanished house, prune windows and catalogue paging. A live check is
+a vanished house, prune windows and batches, the background prune not delaying a round, catalogue
+paging and the lookup of missing items. A live check is
 `docker compose up -d --build scanner` and a query on the `scans` table.
 
 ## Common mistakes

@@ -162,8 +162,11 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
-- Syncs the item catalogue and icons at start and then daily, in its own task.
-- Prunes old rows once per UTC day (`RETENTION_*`).
+- Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
+  every listed item the search misses (the main static namespace first, then
+  `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder that is asked for
+  again after 7 days), and icons.
+- Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
 - `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
 - Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
   check time. They never contain the client secret, the token or the database URL.

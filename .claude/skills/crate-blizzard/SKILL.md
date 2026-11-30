@@ -19,12 +19,12 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
 | `crates/blizzard/src/client.rs` | `BlizzardConfig`, `BlizzardClient::new(cfg, clock)`, request helpers, HTTP-date formatting and parsing. Only these two types are public. |
 | `crates/blizzard/src/token.rs` | `AccessToken` (redacted `Debug`, no `Display`) and `TokenCache`. |
 | `crates/blizzard/src/auctions.rs` | `AuctionSource`: house index and the item and commodity snapshots. |
-| `crates/blizzard/src/catalogue.rs` | `CatalogueSource`: item search pages, item classes, icon URL. |
+| `crates/blizzard/src/catalogue.rs` | `CatalogueSource`: item search pages, one item (with the fallback namespace), item classes, icon URL. |
 | `crates/blizzard/src/wire.rs` | The typed wire structs. |
 
 ## Behaviour
 
-- `reqwest` with gzip and a 120 s request timeout. The token is cached behind a
+- `reqwest` with gzip and a 2 minute request timeout. The token is cached behind a
   `tokio::sync::Mutex` shared by concurrent callers, and replaced when under 5 minutes remain or after
   one 401. The request is then retried once; a second 401 is `SourceError::Auth`.
 - Routes are built from `BlizzardConfig`: `/data/wow/ruleset/{id}/auctions` plus a suffix. The house
@@ -42,6 +42,14 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
   `_pageSize=1000` and an `id=[<after_id+1>,]` range (keyset by ID, page numbers are capped). Names come
   from `name.<locale>` with `en_US` as fallback. Icons come from `/data/wow/media/item/{id}`; a 404
   gives `None`.
+- `item(id)` asks `/data/wow/item/{id}` (with `locale`, so the name is plain text) in the static
+  namespace, then in `BNET_NAMESPACE_ITEM_FALLBACK` when that is set; 404 everywhere is `None`, any
+  other failure is an error, an ID that is not a positive `i32` is `None` without a request.
+- Number reading: only item class and subclass IDs read an unsigned 32-bit value as negative
+  (`4294967295` is `-1`). Item, media and level values outside the `i32` range are missing; an auction
+  or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`).
+- A house without an `auctions` key is an empty snapshot; house names are plain text or one text per
+  locale.
 
 ## How to test
 
