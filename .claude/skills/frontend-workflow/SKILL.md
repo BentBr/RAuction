@@ -1,24 +1,24 @@
 ---
 name: frontend-workflow
-description: Use when working in fe/ (planned) - building or debugging Vue 3 / Vuetify components, views, Pinia stores, the openapi-fetch client and vue-query hooks, i18n, Chart.js charts, URL-driven filters, money formatting, or Vitest tests; or when lint, typecheck or codegen misbehave. Covers the container-only tooling rule (never run pnpm or node on the host) and the strict-TS regime. Load before editing anything under fe/.
+description: Use when working in fe/ - building or debugging Vue 3 / Vuetify components, views, Pinia stores, the openapi-fetch client and vue-query hooks, i18n, Chart.js charts, URL-driven filters, money formatting, or Vitest tests; or when lint, typecheck or codegen misbehave. Covers the container-only tooling rule (never run pnpm or node on the host) and the strict-TS regime. Load before editing anything under fe/.
 paths:
   - "fe/**"
 ---
 
-# Frontend workflow (Vue 3 + Vuetify + strict TS, planned)
+# Frontend workflow (Vue 3 + Vuetify + strict TS)
 
-`fe/` does not exist yet; plan Tasks 12 to 15 build it, modelled on `my-family`'s `fe/`. Domain terms:
+Domain terms:
 `project-concepts`. Method: superpowers:systematic-debugging, superpowers:test-driven-development.
 
 ## Container-only tooling (non-negotiable)
 
 There is no host Node or pnpm (org policy). Every command runs in a container through
-`scripts/fe-in-container.sh <pnpm-script>` (planned, built with the frontend); never `pnpm`, `node`,
+the frontend container script (`<pnpm-script>` as argument); never `pnpm`, `node`,
 `npx` or `vite` on the host. Scripts: `install`, `test`, `lint`, `format:check`, `typecheck`, `knip`,
 `build`. The compose `fe` service is nginx serving `dist/` and proxying `/api/` to `api:8080`,
 published on `127.0.0.1:${HTTP_PORT}`; the `node` service is the tooling container.
 
-## Stack and layers (`fe/src`, planned)
+## Stack and layers (the `src` directory of the frontend)
 
 Vue 3, Vuetify 4 (dark theme default), TypeScript, Vite, pnpm, Pinia, vue-router, vue-query,
 openapi-fetch, vue-i18n (English only for now), Chart.js with vue-chartjs, vitest. Not used: Playwright,
@@ -44,7 +44,7 @@ Small files, one job each. Layers import downward only: `components` may not imp
 - Call the API through hooks in `src/api/hooks/` (`useItems`, `useCategories`, `useItem`,
   `useListings`, `useHistory`, `useDeals`), never the raw client in a component. Errors propagate to the
   central query client handler; never swallow them.
-- `schema.d.ts` and `fe/openapi.json` are generated: after any backend route change run `rdt openapi`;
+- `schema.d.ts` and the generated OpenAPI JSON in the frontend directory: after any backend route change run `rdt openapi`;
   `rdt openapi-check` fails on drift. Never hand-edit them. Do not import `@/api/schema*` outside
   `src/api/`.
 - i18n always: no hard-coded template text (lint rule); add keys under `src/i18n/en/`.
@@ -73,7 +73,7 @@ Small files, one job each. Layers import downward only: `components` may not imp
 `no-explicit-any` and `no-non-null-assertion` are errors; `import type` for types; `knip` fails on dead
 exports and dependencies. Prettier matches `.editorconfig`. Files: soft 300 / hard 500 lines.
 
-## Tests (vitest, `fe/tests/*.test.ts`)
+## Tests (vitest, `*.test.ts` files under the frontend `tests` directory)
 
 Cover: `formatMoney` and `MoneyText` cases, market store selection, `useItemQuery` parsing, the chart data
 helpers, `CategoryTree` events, and the views with a mocked client (rows, empty state, error alert).

@@ -1,0 +1,52 @@
+---
+name: crate-config
+description: Use when touching the rauction-config crate - the typed settings structs (DatabaseSettings, BlizzardSettings, ScanSettings, DealSettings, ApiSettings), their environment variable names and defaults, the validation rules, ConfigError, and adding a new variable. Symptoms - a setting is missing or invalid at startup, a new variable must reach a binary, the README Configuration table drifted.
+paths:
+  - "crates/config/**"
+---
+
+# crate-config (`rauction-config`)
+
+The only crate that reads the process environment. Everything else receives typed settings. It
+depends on no internal crate and on no HTTP, database or OpenAPI crate (`crates/arch-tests/src/rules.rs`).
+Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
+
+## Structure
+
+| File | Content |
+|---|---|
+| `crates/config/src/common.rs` | `ConfigError` (`Env`, `Validation`), `BPS_MAX` (10 000), `DatabaseSettings` (`DATABASE_URL`), the shared `envy` loaders and `require_positive` / `require_bps`. |
+| `crates/config/src/blizzard.rs` | `BlizzardSettings`: `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET` (both required), OAuth and API URLs, region, both namespaces, locale, `BNET_RULESET_ID`. |
+| `crates/config/src/scan.rs` | `ScanSettings`: interval, expected period, hot window, retry, item lookups per second, three retention windows. |
+| `crates/config/src/deals.rs` | `DealSettings`: window days, minimum days, minimum sold per day, discount, share and auction house cut in basis points. |
+| `crates/config/src/api.rs` | `ApiSettings`: `API_BIND`. |
+
+Each struct has `from_env()` (process environment) and `from_map(&HashMap)` (used by tests, so no test
+touches the real environment).
+
+## Rules
+
+- Each field names its variable with `#[serde(rename = "lowercase_name")]` (envy lowercases keys) and
+  carries its default through a `default_*` function. A field without a default is required.
+- Validation lives in `from_env` / `from_map`: positive durations, ratios at most `BPS_MAX`, and the
+  scan cadence ordering (window below the period, retry at most the interval).
+- Secrets (`BNET_CLIENT_SECRET`, the database URL) are never printed: `Debug` is hand written and masks
+  them. Keep that when adding a secret field.
+- A new variable needs: the field with its default, validation, tests for default, override and error,
+  a row in the README Configuration table, and an entry in `.env.example` (edited by Bent, not by
+  Claude).
+- `clippy.toml` disallows `std::env::var` everywhere else; read configuration only here.
+
+## How to test
+
+Unit tests inline, no Docker: `cargo test -p rauction-config`. Build the input with a map, for example
+`from_map(&test_map(&[("BNET_CLIENT_ID", "x")]))`. Cover the default, an override, a missing required
+value, an unparsable number and each validation error.
+
+## Common mistakes
+
+| Symptom | Fix |
+|---|---|
+| New variable ignored | The `rename` must be the lowercase variable name. |
+| Secret in a log line | Do not derive `Debug` on a struct holding a secret. |
+| Test reads the real environment | Use `from_map`. |

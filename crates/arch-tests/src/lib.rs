@@ -9,6 +9,7 @@ pub mod deps;
 pub mod docs;
 pub mod repo;
 pub mod rules;
+pub mod skills;
 pub mod sql;
 pub mod violation;
 pub mod workflows;

@@ -1,0 +1,50 @@
+---
+name: crate-scanner
+description: Use when working on the rauction-scanner binary crate - the scan loop over auction houses, the hot-window schedule, catalogue sync, daily prune, SIGTERM handling, the scanner Dockerfile and compose service, and its tests with a scripted source against Postgres. Triggers - scans stall or double-count, a change to what the scanner does at start or on shutdown.
+paths:
+  - "crates/scanner/**"
+---
+
+# crate-scanner (`rauction-scanner`)
+
+The backend worker binary. It pulls snapshots and catalogue data from a source (the `blizzard` client
+in production) and writes them through `persistence`. It may depend on `config`, `domain`,
+`persistence` and `blizzard`; never on `sqlx`, actix or `utoipa` (`crates/arch-tests/src/rules.rs`).
+Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
+
+## Rules
+
+- All behaviour runs through the domain traits (`AuctionSource`, `CatalogueSource`) and an injected
+  `Clock`, so tests use a scripted source and `FixedClock`. The wall clock and `std::env` are read only
+  in `main` wiring and in `rauction-config`.
+- Scanning is house by house and kind by kind, never in parallel against Blizzard. One failed
+  endpoint is recorded as a `failed` scan and the others go on; a 304 only moves the checked time.
+- The catalogue sync runs in its own task, so it never delays a scan. Prune runs once per UTC day.
+- SIGTERM and SIGINT finish the house in progress and exit 0.
+- Logs never contain the client secret, the token or the database URL.
+- Which endpoint is due when is decided by the pure schedule in `rauction-domain`; the settings come
+  from `rauction-config`.
+
+## Running
+
+- Image: `.docker/scanner.Dockerfile` (multi-stage, final image runs as a non-root user, no port).
+- Compose service `scanner` in `compose.yaml`: starts after the migrator completed, `restart:
+  unless-stopped`, reads `.env` for the `BNET_*` credentials, long `stop_grace_period` so the current
+  house can finish.
+- `docker compose up -d --build scanner`; logs with `docker compose logs scanner`.
+
+## How to test
+
+Tests live in `crates/scanner/tests/` with a scripted fake source and `FixedClock` against a per-test
+Postgres database. Run `./scripts/cargo-in-network.sh test -p rauction-scanner`. Cover the first
+round storing everything, an unchanged round, a failing endpoint with the others still stored,
+a vanished house, prune windows and catalogue paging. A live check is
+`docker compose up -d --build scanner` and a query on the `scans` table.
+
+## Common mistakes
+
+| Symptom | Fix |
+|---|---|
+| Sales counted twice after a restart | A `Last-Modified` already stored must stay `Duplicate`; never bypass `store_snapshot`. |
+| Scan stalls on the catalogue (or the reverse) | Keep the catalogue sync in its own task. |
+| Wall clock or `std::env` in the crate | Use `Clock` and `rauction-config`. |

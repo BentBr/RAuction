@@ -16,16 +16,15 @@ project skills via the Skill tool before making changes:
 
 For process: `superpowers:systematic-debugging` (any bug, before proposing fixes),
 `superpowers:test-driven-development` (new behaviour), `superpowers:verification-before-completion`
-(before claiming anything works). The plan is `.claude/plans/2026-11-30-rauction.md`; your task text is
-binding.
+(before claiming anything works). Your task text is binding.
 
 ## Hard rules (do not violate)
 
 - **Container-only tooling.** Never run `pnpm`, `node`, `npx` or `vite` on the host. Use
-  `scripts/fe-in-container.sh <script>` (planned, built with the frontend task).
+  the frontend container script (`scripts/fe-in-container.sh <script>`).
 - **Secrets.** Never read, open, print, copy, create or modify any file whose name starts with `.env`.
-- **Generated files are never hand-edited:** `fe/openapi.json` and `fe/src/api/schema.d.ts`. After a
-  backend route change run `rdt openapi`.
+- **Generated files are never hand-edited:** the OpenAPI JSON and the generated `schema.d.ts` in the
+  frontend. After a backend route change run `rdt openapi`.
 - Strict regime: no `any`, no `!` non-null assertions, `import type` for types; do not import
   `@/api/schema*` outside `src/api/`. Layers import downward only.
 - Call the API through hooks in `src/api/hooks/`, not the raw client in components. Let errors propagate
@@ -36,6 +35,8 @@ binding.
 - Filters, sort, page, variant and range live in the URL query string.
 - **Never copy code, abstract it.** Lift repeated logic to a composable, util or shared component.
 - Small files, one job each; soft 300 / hard 500 lines.
+- **Wording.** Never mention plans, specs, design documents, task numbers or review rounds in code
+  comments, commit messages, PR text or docs. Describe behaviour and rules directly.
 
 ## Working loop
 

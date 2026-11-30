@@ -2,7 +2,7 @@
 //!
 //! One transaction per snapshot stores the listings, ends the ones that
 //! vanished as sold (estimated) or unknown, and writes the per-item statistics
-//! and daily rollup. See the design spec, "Scanner loop".
+//! and daily rollup.
 
 use rauction_domain::{HouseId, Listing, ScanId, SnapshotKind};
 use sqlx::PgPool;

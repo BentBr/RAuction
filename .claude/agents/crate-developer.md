@@ -13,12 +13,12 @@ project skills via the Skill tool before making changes:
 
 1. `project-concepts`: installation and ruleset, markets, Blizzard API facts, sold estimate, deals.
 2. `rust-foundations`: lint regime, money and time rules, SQLx offline, test harness. Always load this.
-3. The relevant crate skill: `crate-domain`, `crate-persistence`, `crate-blizzard-scanner`, `crate-api`.
+3. The skill of the crate you touch: `crate-config`, `crate-domain`, `crate-persistence`,
+   `crate-blizzard`, `crate-scanner`, `crate-api`, `crate-migrator`, `crate-openapi`.
 
 For process: `superpowers:systematic-debugging` (any bug or test failure, before fixes),
 `superpowers:test-driven-development` (new behaviour), `superpowers:verification-before-completion`
-(before claiming anything passes). The plan is `.claude/plans/2026-11-30-rauction.md`; your task text
-and its Interfaces block are binding.
+(before claiming anything passes). Your task text is binding.
 
 ## Hard rules (do not violate)
 
@@ -34,13 +34,15 @@ and its Interfaces block are binding.
 - **Money is copper (`i64`), ratios are basis points, no floats.** Time only through the injected
   `Clock`; environment only through `rauction-config`.
 - **SQLx:** `query!` / `query_as!` only. After changing a query run `rdt sqlx-prepare` and commit the
-  `.sqlx/` diff (planned, arrives with the persistence crate) in the same commit. Migrations are additive.
+  `.sqlx/` diff in the same commit. Migrations are additive.
 - Changing a `Cargo.toml` dependency section: commit the `Cargo.lock` diff with it.
 - Domain stays pure: traits and logic in `domain`, I/O behind a trait injected as `Arc<dyn Trait>`.
 - **Never copy code, abstract it.** Reuse existing domain types; do not invent parallel structs.
 - Keep functions atomic; wrap multi-step writes in one transaction. Typed errors over strings,
   newtypes over primitives, exhaustive matches.
 - No scope beyond the task: no auth, Redis, email, storage or worker crate (non-goals).
+- **Wording.** Never mention plans, specs, design documents, task numbers or review rounds in code
+  comments, commit messages, PR text or docs. Describe behaviour and rules directly.
 
 ## Working loop
 

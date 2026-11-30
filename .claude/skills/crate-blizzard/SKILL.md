@@ -1,0 +1,61 @@
+---
+name: crate-blizzard
+description: Use when working on the rauction-blizzard crate - the Blizzard Game Data HTTP client behind the domain AuctionSource and CatalogueSource traits - OAuth token caching and the 401 retry, the Forever routes and namespaces, snapshot download with If-Modified-Since, wire parsing into Listing values, skipped auctions, the item search catalogue and icons, and the wiremock fixtures.
+paths:
+  - "crates/blizzard/**"
+---
+
+# crate-blizzard (`rauction-blizzard`)
+
+The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. It may depend only on
+`rauction-domain` among internal crates, and never on `sqlx`, actix or `utoipa`
+(`crates/arch-tests/src/rules.rs`). Routes and payloads: `project-concepts`; lints and tests:
+`rust-foundations`.
+
+## Structure
+
+| File | Content |
+|---|---|
+| `crates/blizzard/src/client.rs` | `BlizzardConfig`, `BlizzardClient::new(cfg, clock)`, request helpers, HTTP-date formatting and parsing. Only these two types are public. |
+| `crates/blizzard/src/token.rs` | `AccessToken` (redacted `Debug`, no `Display`) and `TokenCache`. |
+| `crates/blizzard/src/auctions.rs` | `AuctionSource`: house index and the item and commodity snapshots. |
+| `crates/blizzard/src/catalogue.rs` | `CatalogueSource`: item search pages, item classes, icon URL. |
+| `crates/blizzard/src/wire.rs` | The typed wire structs. |
+
+## Behaviour
+
+- `reqwest` with gzip and a 120 s request timeout. The token is cached behind a
+  `tokio::sync::Mutex` shared by concurrent callers, and replaced when under 5 minutes remain or after
+  one 401. The request is then retried once; a second 401 is `SourceError::Auth`.
+- Routes are built from `BlizzardConfig`: `/data/wow/ruleset/{id}/auctions` plus a suffix. The house
+  index needs the trailing slash (`/data/wow/ruleset/{id}/auctions/`). Item auctions at
+  `.../auctions/{house}`, commodities at `.../auctions/{house}/commodities`.
+- `since` goes out as `If-Modified-Since` in HTTP-date format; 304 is `Snapshot::NotModified`.
+  `modified_at` comes from `Last-Modified`; a 200 without it is `SourceError::Decode`.
+- Item unit price is `buyout / quantity` rounded down; commodities read `unit_price`. Auctions
+  without buyout or unit price, or with quantity 0, are skipped and counted in `skipped`. An unknown
+  `time_left` is `Decode`. 429 and 5xx are `Status(code)`; truncated JSON is `Decode`.
+- Deserialize straight into typed structs (snapshots are tens of MB) on a blocking thread
+  (`spawn_blocking`); never build a generic JSON tree.
+- The secret and the token never appear in errors, logs or `Debug` output.
+- Catalogue: item search is `GET /data/wow/search/item` with the static namespace, `orderby=id`,
+  `_pageSize=1000` and an `id=[<after_id+1>,]` range (keyset by ID, page numbers are capped). Names come
+  from `name.<locale>` with `en_US` as fallback. Icons come from `/data/wow/media/item/{id}`; a 404
+  gives `None`.
+
+## How to test
+
+wiremock with trimmed fixtures in `crates/blizzard/tests/fixtures/`, a shared helper in
+`crates/blizzard/tests/common/mod.rs` that points both URLs at the mock server, and a `FixedClock`.
+No database. Run `cargo test -p rauction-blizzard`. Cover: token reuse and refresh, 401 then 200, 401
+twice, 304, 429, 503, truncated body, no `Last-Modified`, skipped auctions, and that no secret appears
+in `format!("{err:?}")`.
+
+## Common mistakes
+
+| Symptom | Fix |
+|---|---|
+| 404 on the house index | The trailing slash is required there. |
+| Token fetched on every call | Go through `TokenCache::current`, never fetch directly. |
+| Wall clock or `std::env` in the crate | Use the injected `Clock`; the config comes in as `BlizzardConfig`. |
+| Memory spike on a snapshot | Typed structs only, no `serde_json::Value`. |
