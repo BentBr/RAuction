@@ -33,15 +33,10 @@ no_docker_compose = true
         "alias" = "test"
         "execution"  = "./scripts/cargo-in-network.sh test --workspace"
 
-    [commands.openapi]
-        "description" = "Dump the OpenAPI spec to fe/openapi.json (planned: the api and openapi crates do not exist yet)"
-        "alias" = "openapi"
-        "execution"  = "./scripts/openapi.sh write"
-
-    [commands.openapi-check]
-        "description" = "Fail if the OpenAPI spec drifted from the committed one (planned: see openapi)"
-        "alias" = "openapi-check"
-        "execution"  = "./scripts/openapi.sh check"
+    [commands.coverage]
+        "description" = "Backend coverage report and 90 percent threshold (cargo-llvm-cov inside the compose network)"
+        "alias" = "coverage"
+        "execution"  = "./scripts/coverage.sh all"
 
 # Mandatory node
 [environments]

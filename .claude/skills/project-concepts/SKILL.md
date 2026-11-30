@@ -5,9 +5,7 @@ description: Use when working anywhere in the rauction repo and you need the lay
 
 # rauction: project concepts
 
-Source of truth: `.claude/specs/2026-11-30-rauction-design.md` and the plan
-`.claude/plans/2026-11-30-rauction.md`. Most code is planned, not built; this skill states the
-decisions. For build and test mechanics load `rust-foundations` or `frontend-workflow`, then the
+This skill states the domain decisions. For build and test mechanics load `rust-foundations` or `frontend-workflow`, then the
 `crate-*` skill of the crate you touch.
 
 ## What it is
@@ -28,7 +26,7 @@ worker crate, no alerts. Other WoW versions are out of scope.
   houses share a name ("Alliance", "Horde", "Blackwater"); what tells them apart is still unknown.
   Empty houses are kept but hidden in the UI.
 
-## Blizzard Forever API (undocumented, found by the community, confirmed 2026-11-30)
+## Blizzard Forever API (undocumented, found by the community)
 
 - Token: `POST https://oauth.battle.net/token`, client credentials, valid 24 h.
 - Namespaces: `dynamic-forever-eu` (auctions) and `static-forever-eu` (items). Rulesets replace realms.
@@ -39,15 +37,17 @@ worker crate, no alerts. Other WoW versions are out of scope.
   unit_price, time_left}`. `time_left` is SHORT, MEDIUM, LONG or VERY_LONG.
 - A big house is about 200 000 item auctions (21 MB) plus 140 000 commodity auctions (12 MB); the PvP
   ruleset is roughly 1.5 million listings per snapshot. `Last-Modified` is sent and `If-Modified-Since`
-  answers 304. `HEAD` is not supported. Gzip works. Refresh is about hourly (measurement pending).
+  answers 304. `HEAD` is not supported. Gzip works. Refresh is about hourly.
 - Items: `GET /data/wow/search/item` (1000 per page, keyset by ID), item classes under
   `/data/wow/item-class/`, icons from `/data/wow/media/item/{id}` (render.worldofwarcraft.com URL).
   `/data/wow/item/{id}` 404s for some items, so search is the catalogue source.
 
 ## Scanner decisions
 
-- Every `SCAN_INTERVAL_SECONDS` (600) per market and kind: get token, request with `If-Modified-Since`;
-  on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
+- Per market and kind, every `SCAN_INTERVAL_SECONDS` (600) outside the hot window and every
+  `SCAN_RETRY_SECONDS` (60) inside the `SCAN_WINDOW_SECONDS` (600) around the expected publication
+  (`SCAN_EXPECTED_PERIOD_SECONDS`, 3600 after the last `Last-Modified`): get token, request with
+  `If-Modified-Since`; on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
   and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on.
 - Guards: bid-only auctions and quantity 0 are skipped and counted; a snapshot with under half the
   previous listings (previous at least 1000) is rejected and writes nothing; a `Last-Modified` already
@@ -91,9 +91,15 @@ Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper
 
 ## Compose services
 
-Built: `postgres` (18-alpine, volume `pgdata`, published on loopback) and the `rust` tooling service
-(profile `tools`). Planned: `migrator` (runs once), `scanner`, `api`, `fe` (nginx, proxies `/api`),
-`node` tooling. Config: `.env` from `.env.example`; only `rauction-config` reads it.
+`postgres` (18-alpine, volume `pgdata`, published on loopback), the `rust` tooling service (profile
+`tools`), `migrator` (runs once) and `scanner`. Config: `.env` from `.env.example`; only
+`rauction-config` reads it.
+
+Local routing: every service joins the `rauction` network as `<service>.rauction.docker`
+(`DATABASE_URL` uses `postgres.rauction.docker`). A service with an HTTP port sets `VIRTUAL_HOST` and
+`VIRTUAL_PORT` for the dinghy-http-proxy. Reserved names: `rauction.docker` (frontend) and
+`api.rauction.docker` (API, Swagger under `/api/docs`). Setup and troubleshooting: README, "Local
+routing".
 
 ## Engineering principles
 

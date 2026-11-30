@@ -40,7 +40,8 @@ Edition 2024, nightly toolchain pinned in `rust-toolchain.toml`. Workspace lints
 `cargo test -p rauction-arch-tests` checks: the crate dependency matrix (`src/rules.rs`), SQL and
 `sqlx` only in `crates/persistence` (migrator excepted for `sqlx::migrate!`), `persistence` not
 re-exporting sqlx, `timeout-minutes` on every workflow job, README coverage of every `scripts/` file
-and rdt command. A rule may name a crate that does not exist yet; an edge the rule forbids fails.
+and rdt command, a `crate-<dir>` skill for every crate directory, and quoted paths in skills existing.
+A rule may name a crate that does not exist yet; an edge the rule forbids fails.
 Fix the code or change the rule deliberately with a reason, never to get green.
 
 ## Crate direction
@@ -69,7 +70,7 @@ Fix the code or change the rule deliberately with a reason, never to get green.
 - Exhaustive `match`, no catch-all `_` that hides a new variant. Validate at the edge, fail loud at
   startup.
 
-## SQLx offline cache (from the persistence task on)
+## SQLx offline cache
 
 - `query!` / `query_as!` only, checked at compile time against the committed `.sqlx/`.
 - After adding or changing a query run `rdt sqlx-prepare` (`cargo sqlx prepare --workspace`) against a

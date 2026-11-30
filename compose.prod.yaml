@@ -1,0 +1,64 @@
+name: rauction
+
+# Production stack from published images. Independent of compose.yaml: no build
+# contexts, no tooling services, no host ports.
+#
+# Configuration comes from a `.env` next to this file (never committed). Required:
+# POSTGRES_PASSWORD, BNET_CLIENT_ID, BNET_CLIENT_SECRET. Optional: POSTGRES_USER,
+# POSTGRES_DB, the other BNET_*, SCAN_*, RETENTION_* and DEALS_* variables (defaults in
+# the README) and RAUCTION_VERSION to pin the image version (default: latest).
+
+services:
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        # Only the database credentials reach this container, not the Blizzard secret.
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:-rauction}
+            POSTGRES_DB: ${POSTGRES_DB:-rauction}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+        # No published port: other services reach it as postgres:5432 on the compose network.
+        volumes:
+            # The 18+ image declares VOLUME /var/lib/postgresql and keeps PGDATA below it
+            # (/var/lib/postgresql/18/docker), so the named volume is mounted there.
+            - pgdata:/var/lib/postgresql
+        healthcheck:
+            test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rauction} -d $${POSTGRES_DB:-rauction}" ]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    # Applies the migrations once and exits.
+    migrator:
+        image: ghcr.io/bentbr/rauction-migrator:${RAUCTION_VERSION:-latest}
+        environment:
+            DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-rauction}
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: "no"
+
+    # The scan loop, the catalogue sync and pruning. Publishes no port.
+    scanner:
+        image: ghcr.io/bentbr/rauction-scanner:${RAUCTION_VERSION:-latest}
+        env_file:
+            - path: .env
+              required: false
+        environment:
+            DATABASE_URL: *database_url
+            BNET_CLIENT_ID: ${BNET_CLIENT_ID:?set BNET_CLIENT_ID in .env}
+            BNET_CLIENT_SECRET: ${BNET_CLIENT_SECRET:?set BNET_CLIENT_SECRET in .env}
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        restart: unless-stopped
+        # Lets the current house finish after SIGTERM before Docker kills the container.
+        stop_grace_period: 120s
+
+# Placeholder: the api service (image ghcr.io/bentbr/rauction-api) is listed here with
+# restart: unless-stopped, DATABASE_URL like the scanner and depends_on the migrator.
+# Placeholder: the frontend service (image ghcr.io/bentbr/rauction-fe) is listed here with
+# restart: unless-stopped, proxying /api to the api service.
+
+volumes:
+    pgdata:

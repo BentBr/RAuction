@@ -1,5 +1,5 @@
 //! The sold estimate rule: what a listing that vanished from a new snapshot
-//! most likely became. See the design spec, "Sold estimate".
+//! most likely became.
 
 use crate::listing::TimeLeft;
 

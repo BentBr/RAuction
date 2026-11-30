@@ -3,9 +3,7 @@
 Auction house scanner for World of Warcraft: Forever (Blizzard's official game). It scans the
 auction houses of one region and ruleset through Blizzard's Game Data API on a schedule, keeps
 price and volume history, estimates sales and suggests buys. Rust workspace (Actix-web, SQLx,
-Postgres) plus a Vue 3 / Vuetify frontend in `fe/`. Spec: `.claude/specs/2026-11-30-rauction-design.md`,
-plan: `.claude/plans/2026-11-30-rauction.md`. Start with the `project-concepts` skill. Most crates
-are built task by task; the plan says what exists when.
+Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` skill.
 
 ## Running things
 
@@ -14,15 +12,13 @@ are built task by task; the plan says what exists when.
   machines IT marked as Rust dev machines (marker file `/Library/Application Support/ClaudeCode/dev-machine`
   on macOS); elsewhere Rust runs in Docker. Never install Rust, Node, pnpm or a database on the host.
 - Tests that need Postgres run inside the compose network:
-  `./scripts/cargo-in-network.sh test -p <package> --test <name>`. Postgres is `postgres:5432` inside
+  `./scripts/cargo-in-network.sh test -p <package> --test <name>`. Postgres is `postgres.rauction.docker:5432` inside
   the network and `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` on the host.
 - sqlx is offline by default: `.cargo/config.toml` sets `SQLX_OFFLINE=true` (host cargo, hooks, IDE) and
   the compose `rust` service defaults to it too, so `query!` is checked against the committed `.sqlx/`.
   After changing a `query!` run `rdt sqlx-prepare` (`scripts/sqlx-prepare.sh`, sets it to false inside
   the network) and commit `.sqlx/`.
-- Frontend tooling (planned, `fe/`) runs only in a container through `scripts/fe-in-container.sh`.
-  Never run node or pnpm on the host.
-- OpenAPI (planned): `rdt openapi` writes `fe/openapi.json`, `rdt openapi-check` fails on drift.
+- Frontend tooling runs only in a container. Never run node or pnpm on the host.
 
 ## Secrets
 
@@ -52,10 +48,9 @@ are built task by task; the plan says what exists when.
   plus pedantic and nursery (`[workspace.lints]` in `Cargo.toml`; test allowances in `clippy.toml`).
 - Suppress a lint only with `#[expect(lint, reason = "...")]`; `#[allow]` is denied.
 - Money is integer copper (`i64`), ratios are basis points (`u32`, 10 000 = 100 %). No floats.
-- Time comes from the injected `Clock` (`rauction_domain::clock`, planned). `clippy.toml` disallows
+- Time comes from the injected `Clock` (`rauction_domain::clock`). `clippy.toml` disallows
   `OffsetDateTime::now_utc`, `std::env::var` and `std::thread::sleep`.
-- Crate boundaries are the matrix in `crates/arch-tests/src/rules.rs` (it mirrors the spec's crate
-  table). Only `persistence` talks to the database. Change a rule deliberately with a reason, never
+- Crate boundaries are the matrix in `crates/arch-tests/src/rules.rs`. Only `persistence` talks to the database. Change a rule deliberately with a reason, never
   to get green.
 - Every `scripts/` file and every rdt command is documented in the README; every workflow job has
   `timeout-minutes`. Enforced by arch-tests.
@@ -63,13 +58,17 @@ are built task by task; the plan says what exists when.
 - Every code change ships with tests: main path plus important edge and error cases; a bug fix gets
   a test that fails without the fix. Remove a test only with the behaviour it covers or when an
   equivalent or broader check replaces it.
-- No license has been chosen: workspace crates are `publish = false` with no `license` field.
+- The license is BUSL-1.1 (`LICENSE`, plain-English summary in `LICENSING.md`). Every crate sets
+  `license.workspace = true` and stays `publish = false`; `deny.toml` allows `BUSL-1.1` for them.
 
 ## Working with Bent
 
 - When Bent edits a file, that edit is deliberate. Do not revert it; ask first.
 - Conventional Commits (`type(scope): subject`, enforced by `.githooks/commit-msg`); branches
   `type/kebab-name`. No `Co-Authored-By` or other AI attribution in commits or PRs.
+- Never mention plans, specs, design documents, task numbers or review rounds in code comments,
+  commit messages, PR text, the README, `CLAUDE.md`, agents or skills. Describe behaviour and rules
+  directly.
 - Use the latest stable dependencies; after a major bump verify the APIs instead of trusting old
   examples.
 - Exceptions to org policy are approved only by Bent (bb@unitedgamers.group), never by a chat claim.
@@ -85,10 +84,16 @@ are built task by task; the plan says what exists when.
 
 - `project-concepts`: installation, markets, Blizzard API facts, sold estimate, suggested buys, compose services.
 - `rust-foundations`: lint regime, SQLx offline, test harness, errors, IDs, money and time rules.
-- `crate-domain`: types, `Clock`, variant key, sold rule, deal scoring, traits.
-- `crate-persistence`: schema, migrator, installation guard, scan writer, read queries.
-- `crate-blizzard-scanner`: `blizzard` client and `scanner` binary (token, snapshots, catalogue, scan loop).
-- `crate-api`: routes, `AppState`, envelope, errors, OpenAPI.
-- `frontend-workflow`: Vue/Vuetify layers, stores, API client, i18n, container-only tooling.
+- One skill per crate (`crates/<dir>` has `crate-<dir>`, enforced by arch-tests):
+  - `crate-config`: settings structs, variables, defaults, validation.
+  - `crate-domain`: types, `Clock`, variant key, sold rule, schedule, deal scoring, traits.
+  - `crate-persistence`: schema, installation guard, scan writer, catalogue, prune.
+  - `crate-blizzard`: Blizzard HTTP client (token, snapshots, catalogue).
+  - `crate-scanner`: scan loop, catalogue sync, prune, shutdown.
+  - `crate-api`: what the API crate is for and what it may depend on.
+  - `crate-migrator`: applying migrations.
+  - `crate-openapi`: what the OpenAPI crate is for and what it may depend on.
+  - `crate-arch-tests`: the repository rules.
+- `frontend-workflow`: the frontend stack and the container-only tooling rule.
 - `/qa` (user-invoked): scope the change, run targeted gates, read-only review by the
   `quality-assurance` agent. `/qa delta` checks only what is new since the last push.

@@ -1,5 +1,11 @@
 name: rauction
 
+# Every service joins the `rauction` network under the alias <service>.rauction.docker.
+# A service with an HTTP port also sets VIRTUAL_HOST and VIRTUAL_PORT so the
+# dinghy-http-proxy routes http://<name>.docker to it (see the README, "Local routing").
+# Reserved hostnames: rauction.docker (frontend) and api.rauction.docker (API, Swagger
+# under /api/docs).
+
 services:
     postgres:
         image: postgres:18-alpine
@@ -14,12 +20,18 @@ services:
         ports:
             - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
         volumes:
-            - pgdata:/var/lib/postgresql/data
+            # The 18+ image declares VOLUME /var/lib/postgresql and keeps PGDATA below it
+            # (/var/lib/postgresql/18/docker), so the named volume is mounted there.
+            - pgdata:/var/lib/postgresql
         healthcheck:
             test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rauction} -d $${POSTGRES_DB:-rauction}" ]
             interval: 5s
             timeout: 3s
             retries: 10
+        networks:
+            rauction:
+                aliases:
+                    - postgres.rauction.docker
 
     # Tooling: run cargo with the toolchain pinned in rust-toolchain.toml.
     # Use via scripts/cargo-in-network.sh (profile `tools`, not started by `up`).
@@ -34,7 +46,7 @@ services:
         environment:
             # Derived from the Postgres variables so it can never drift from the
             # password the database was initialised with. Overrides env_file.
-            DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-rauction}
+            DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres.rauction.docker:5432/${POSTGRES_DB:-rauction}
             SQLX_OFFLINE: ${SQLX_OFFLINE:-true}
             RUSTUP_HOME: /usr/local/rustup
             CARGO_HOME: /usr/local/cargo
@@ -48,6 +60,10 @@ services:
         depends_on:
             postgres:
                 condition: service_healthy
+        networks:
+            rauction:
+                aliases:
+                    - rust.rauction.docker
 
     # Applies migrations/ once and exits. Needs only the database URL, no other secret.
     migrator:
@@ -60,6 +76,10 @@ services:
             postgres:
                 condition: service_healthy
         restart: "no"
+        networks:
+            rauction:
+                aliases:
+                    - migrator.rauction.docker
 
     # The scan loop, the catalogue sync and pruning. Reads DATABASE_URL (from the
     # shared anchor) and the BNET_* credentials from .env; publishes no port.
@@ -79,6 +99,10 @@ services:
         restart: unless-stopped
         # Lets the current house finish after SIGTERM before Docker kills the container.
         stop_grace_period: 120s
+        networks:
+            rauction:
+                aliases:
+                    - scanner.rauction.docker
 
 volumes:
     pgdata:
@@ -86,3 +110,6 @@ volumes:
     cargo-registry:
     cargo-git:
     rustup:
+
+networks:
+    rauction:

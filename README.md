@@ -1,22 +1,117 @@
 # rauction
 
+[![CI](https://github.com/BentBr/RAuction/actions/workflows/ci.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+[![Release Please](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml)
+[![Latest release](https://img.shields.io/github/v/release/BentBr/RAuction?display_name=tag&sort=semver&label=release)](https://github.com/BentBr/RAuction/releases/latest)
+[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg)](LICENSE)
+[![Rust nightly](https://img.shields.io/badge/rust-nightly-orange.svg)](rust-toolchain.toml)
+[![BE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+[![FE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage-fe.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
 the auction houses of one region and ruleset through Blizzard's Game Data API, keeps price and
-volume history, and suggests buys. Design: `.claude/specs/2026-11-30-rauction-design.md`.
+volume history, and suggests buys.
+
+**License:** [BUSL-1.1](./LICENSE) · **Plain-English:** [LICENSING.md](./LICENSING.md)
 
 ## Quick start
 
 1. Copy `.env.example` to `.env` and fill in the placeholders (see Configuration). `.env` is
    git-ignored; never commit it.
-2. `docker compose up -d postgres` starts the database (the full stack follows with the other
-   crates).
+2. `docker compose up -d postgres` starts the database; `docker compose up -d --build scanner`
+   starts the scanner (after the migrator).
 3. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
 
 Everything runs in Docker. Do not install Rust, Node or a database to run project code.
 
-## License
+## Local routing
 
-No license has been chosen yet. The crates are private (`publish = false`).
+Every compose service joins the `rauction` network under the alias `<service>.rauction.docker`
+(`postgres.rauction.docker`, `migrator.rauction.docker`, `scanner.rauction.docker`,
+`rust.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
+uses `postgres.rauction.docker`. A service with an HTTP port also sets `VIRTUAL_HOST` and
+`VIRTUAL_PORT`, so the browser reaches it as `http://<name>.docker` without a published port.
+
+How it works: the [dinghy-http-proxy](https://github.com/codekitchen/dinghy-http-proxy) container
+watches the Docker socket, joins the networks of containers that set `VIRTUAL_HOST` and proxies port 80
+to them by hostname. It also runs a small DNS server on UDP port 19322 that answers every `*.docker`
+name with `127.0.0.1`. macOS sends `.docker` lookups there because of the `/etc/resolver/docker` file.
+
+One-time setup on the host (macOS), once per machine:
+
+```bash
+# The proxy and DNS container (restarts with Docker)
+docker run -d --restart=always \
+   -v /var/run/docker.sock:/tmp/docker.sock:ro \
+   -v ~/.dinghy/certs:/etc/nginx/certs \
+   -p 80:80 -p 443:443 -p 19322:19322/udp \
+   -e CONTAINER_NAME=http-proxy \
+   --name http-proxy \
+   codekitchen/dinghy-http-proxy
+
+# Send *.docker lookups to it
+sudo mkdir -pv /etc/resolver
+sudo bash -c 'echo "nameserver 127.0.0.1" > /etc/resolver/docker'
+sudo bash -c 'echo "port 19322" >> /etc/resolver/docker'
+```
+
+Reserved hostnames:
+
+| Hostname | Service |
+| --- | --- |
+| `rauction.docker` | Frontend |
+| `api.rauction.docker` | API, Swagger under `/api/docs` |
+| `postgres.rauction.docker` | Postgres (network alias only, no HTTP) |
+| `migrator.rauction.docker`, `scanner.rauction.docker`, `rust.rauction.docker` | Network aliases only, no HTTP |
+
+The frontend and the API names are reserved for those services. Services without an HTTP port are
+reachable by their network alias only, inside the compose network.
+
+When a name does not resolve, check in this order:
+
+1. `docker ps --filter name=http-proxy`: the proxy container is running (`docker start http-proxy`).
+2. `cat /etc/resolver/docker` shows `nameserver 127.0.0.1` and `port 19322`.
+3. `dscacheutil -q host -a name rauction.docker` answers `127.0.0.1` (macOS caches DNS; `sudo killall -HUP mDNSResponder` clears it).
+4. The service is up (`docker compose ps`) and sets `VIRTUAL_HOST` and `VIRTUAL_PORT`.
+5. Port 80 on the host is free: another web server on it hides the proxy.
+
+Inside the compose network the aliases need none of this. CI uses a Postgres service container and does
+not depend on the proxy.
+
+## Production
+
+`compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
+`ghcr.io/bentbr/rauction-scanner`) next to Postgres. It is independent of `compose.yaml`: no builds,
+no tooling services, no published ports. Put a `.env` next to it (see Configuration; at least
+`POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
+
+GHCR packages are private by default, so the first pull on a server needs `docker login ghcr.io` with
+a token the operator provides (a personal access token with `read:packages`; never store it in the
+repository). The `latest` tag exists only after the first release has published the images; before
+that, pin a version that exists.
+
+```bash
+# Pull the images and start the stack (the migrator runs first, then the scanner)
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+
+# Pin a version (default: latest)
+RAUCTION_VERSION=0.1.0 docker compose -f compose.prod.yaml up -d
+# or set RAUCTION_VERSION=0.1.0 in .env
+
+# Logs and status
+docker compose -f compose.prod.yaml ps
+docker compose -f compose.prod.yaml logs -f scanner
+
+# Update: pull the new images and recreate the changed services
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
+stop scanner` lets the current house finish before it exits. Check the file with
+`POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
+(dummy values; CI runs the same check).
 
 ## Configuration
 
@@ -64,7 +159,7 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 - Scans every auction house, item and commodity auctions separately. Blizzard publishes each about
   once an hour, so the scanner checks every `SCAN_INTERVAL_SECONDS` until shortly before the
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
-  around it (see the design spec, "Scan frequency"). A check that finds nothing new is a cheap
+  around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
 - Syncs the item catalogue and icons at start and then daily, in its own task.
 - Prunes old rows once per UTC day (`RETENTION_*`).
@@ -76,7 +171,7 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 
 Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example
 `./scripts/cargo-in-network.sh test -p rauction-config`. The wrapper runs cargo in the compose
-`rust` service, which sits in the same network as Postgres (`postgres:5432` inside the network;
+`rust` service, which sits in the same network as Postgres (`postgres.rauction.docker:5432` inside the network;
 published on `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` for the host). The repository rules in
 `crates/arch-tests` (crate boundaries, SQL only in persistence, workflow timeouts, this README)
 run with `cargo test -p rauction-arch-tests`.
@@ -93,14 +188,14 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt sqlx-prepare` | Regenerate `.sqlx/` offline query metadata |
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
-| `rdt openapi` | Write `fe/openapi.json` (planned: needs the api and openapi crates) |
-| `rdt openapi-check` | Fail when the OpenAPI spec drifted (planned, see `rdt openapi`) |
+| `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
 
 ## Scripts
 
 | Script | What it does |
 | --- | --- |
 | `./scripts/cargo-in-network.sh` | Run a cargo command in the compose `rust` service next to Postgres |
+| `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |

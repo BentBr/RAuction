@@ -6,3 +6,10 @@ node_modules/
 fe/dist/
 .claude/settings.local.json
 .claude/worktrees/
+
+# planning files stay local
+.claude/plans/
+.claude/specs/
+
+# coverage reports
+coverage/
