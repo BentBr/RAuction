@@ -23,8 +23,8 @@ pub(crate) fn parse(document: &Value, source: TooltipSource) -> Option<Tooltip> 
     let mut tip = Tooltip::empty(source);
     tip.binding = text(preview, &["binding", "name"]);
     tip.unique = text(preview, &["unique_equipped"]);
-    tip.slot = text(preview, &["inventory_type", "name"]);
-    tip.item_type = text(preview, &["item_subclass", "name"]);
+    tip.slot = slot(preview);
+    tip.item_type = item_type(preview);
     tip.armor = text(preview, &["armor", "display", "display_string"]);
     tip.block = text(preview, &["shield_block", "display", "display_string"]);
     tip.damage = text(preview, &["weapon", "damage", "display_string"]);
@@ -42,8 +42,23 @@ pub(crate) fn parse(document: &Value, source: TooltipSource) -> Option<Tooltip> 
     tip.starts_quest = text(preview, &["item_starts_quest", "display_string"]);
     tip.name_note = text(preview, &["name_description", "display_string"]);
     tip.reagents = reagents(preview);
-    tip.max_stack = max_stack(document);
     Some(tip)
+}
+
+/// The inventory slot; the game shows none for an item that is not equipped.
+fn slot(preview: &Value) -> Option<String> {
+    if at(preview, &["inventory_type", "type"]).and_then(Value::as_str) == Some("NON_EQUIP") {
+        return None;
+    }
+    text(preview, &["inventory_type", "name"])
+}
+
+/// The item subclass; the game hides it for a subclass flagged as hidden.
+fn item_type(preview: &Value) -> Option<String> {
+    if preview.get("is_subclass_hidden").and_then(Value::as_bool) == Some(true) {
+        return None;
+    }
+    text(preview, &["item_subclass", "name"])
 }
 
 fn at<'a>(value: &'a Value, path: &[&str]) -> Option<&'a Value> {
@@ -55,14 +70,28 @@ fn text(value: &Value, path: &[&str]) -> Option<String> {
     at(value, path)?.as_str().and_then(clean)
 }
 
-/// Tabs and line breaks become spaces, other control characters go, the rest is
+/// Invisible format characters that can reorder or hide text: soft hyphen, Arabic letter
+/// mark, zero-width and direction marks, bidi embeddings, overrides and isolates, word
+/// joiners and invisible operators, and the byte order mark.
+const FORMAT_CHARS: [std::ops::RangeInclusive<char>; 8] = [
+    '\u{00AD}'..='\u{00AD}',
+    '\u{061C}'..='\u{061C}',
+    '\u{200B}'..='\u{200F}',
+    '\u{202A}'..='\u{202E}',
+    '\u{2060}'..='\u{2064}',
+    '\u{2066}'..='\u{2069}',
+    '\u{FEFF}'..='\u{FEFF}',
+    '\u{FFF9}'..='\u{FFFB}',
+];
+
+/// Tabs and line breaks become spaces, other control and format characters go, the rest is
 /// trimmed and capped. A text that is blank afterwards is absent.
 fn clean(raw: &str) -> Option<String> {
     let kept: String = raw
         .chars()
         .filter_map(|c| match c {
             '\n' | '\r' | '\t' => Some(' '),
-            c if c.is_control() => None,
+            c if c.is_control() || FORMAT_CHARS.iter().any(|r| r.contains(&c)) => None,
             c => Some(c),
         })
         .collect();
@@ -124,17 +153,4 @@ fn reagents(preview: &Value) -> Vec<String> {
     } else {
         listed
     }
-}
-
-/// The stack size of a stackable item: the carry limit when the document gives
-/// one, else the lot size a vendor sells.
-fn max_stack(document: &Value) -> Option<u32> {
-    if document.get("is_stackable").and_then(Value::as_bool) != Some(true) {
-        return None;
-    }
-    ["max_count", "purchase_quantity"]
-        .iter()
-        .filter_map(|key| document.get(key)?.as_u64())
-        .filter(|n| *n > 1)
-        .find_map(|n| u32::try_from(n).ok())
 }

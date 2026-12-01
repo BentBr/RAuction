@@ -56,8 +56,10 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
   never the tooltip or the name. Text is as Blizzard gives it, tabs and line breaks become spaces, other
   control characters go, strings are trimmed and capped at 500 characters, lists at 50 entries, a blank
   text is absent. Requirements are level, classes, skill in that order; a reagent with a quantity above one
-  reads `Name (2)`; `max_stack` is the carry limit or else the vendor lot size of a stackable item, only
-  above one; a sell price of 0 is absent.
+  reads `Name (2)`; a sell price of 0 is absent. There is no stack size: Blizzard's `max_count` is a carry
+  limit (0 for stackable items) and `purchase_quantity` is a vendor lot size, so neither is read. The type
+  line is dropped for a subclass flagged `is_subclass_hidden`, the slot line for `NON_EQUIP`; format characters
+  (bidi marks and overrides, zero-width characters, byte order mark) go with the control characters.
 - Number reading: only item class and subclass IDs read an unsigned 32-bit value as negative
   (`4294967295` is `-1`). Item, media and level values outside the `i32` range are missing; an auction
   or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`). An auction whose modifier type or value or bonus list ID does not fit `i32` is skipped and counted too (the snapshot still decodes).

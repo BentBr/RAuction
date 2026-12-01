@@ -3103,7 +3103,6 @@
           "starts_quest",
           "name_note",
           "reagents",
-          "max_stack",
           "source"
         ],
         "properties": {
@@ -3182,15 +3181,6 @@
               "null"
             ],
             "description": "The item subclass, for example `Plate` or `Sword`."
-          },
-          "max_stack": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The stack size of a stackable item, when the source gives one.",
-            "minimum": 0
           },
           "name_note": {
             "type": [

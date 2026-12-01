@@ -5,6 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::money::Copper;
 
+/// The shape version of a stored tooltip.
+///
+/// Raise it whenever [`Tooltip`] changes in a way
+/// that makes an older stored body wrong or incomplete: rows stored with a lower version
+/// are read as "no tooltip" and fetched again by the next pass.
+pub const TOOLTIP_SHAPE: i16 = 1;
+
 /// Which data set a tooltip was read from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -78,7 +85,6 @@ pub struct Tooltip {
     pub name_note: Option<String>,
     #[serde(default)]
     pub reagents: Vec<String>,
-    pub max_stack: Option<u32>,
     pub source: TooltipSource,
 }
 
@@ -108,15 +114,101 @@ impl Tooltip {
             starts_quest: None,
             name_note: None,
             reagents: Vec::new(),
-            max_stack: None,
             source,
         }
     }
 }
 
+/// What one lookup found, ordered from worst to best.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Found {
+    /// No document, or a document without tooltip data.
+    Nothing,
+    Classic,
+    Forever,
+}
+
+impl Found {
+    /// The stored spelling of a result that can be held back (see [`judge`]).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Nothing => "nothing",
+            Self::Classic => "classic",
+            Self::Forever => "forever",
+        }
+    }
+
+    /// Reads the stored spelling; `None` for any other text.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        match text {
+            "nothing" => Some(Self::Nothing),
+            "classic" => Some(Self::Classic),
+            "forever" => Some(Self::Forever),
+            _ => None,
+        }
+    }
+
+    /// What a lookup result is.
+    #[must_use]
+    pub const fn of(result: Option<&Tooltip>) -> Self {
+        match result {
+            None => Self::Nothing,
+            Some(tip) => match tip.source {
+                TooltipSource::Forever => Self::Forever,
+                TooltipSource::Classic => Self::Classic,
+            },
+        }
+    }
+}
+
+/// What to do with a lookup result next to what is stored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Store the result.
+    Replace,
+    /// Keep the stored tooltip and remember that this worse result was seen once.
+    Hold,
+}
+
+/// Whether a lookup result replaces the stored tooltip.
+///
+/// A re-check must not downgrade a stored tooltip on a brief outage of the better
+/// source: a result at least as good as the stored one replaces it, a worse one only
+/// when the same worse result was already seen at the previous check (`pending`).
+#[must_use]
+pub fn judge(stored: Found, pending: Option<Found>, result: Found) -> Verdict {
+    if result >= stored || pending == Some(result) { Verdict::Replace } else { Verdict::Hold }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_better_or_equal_result_replaces_and_a_worse_one_must_repeat() {
+        use Found::{Classic, Forever, Nothing};
+        assert_eq!(judge(Nothing, None, Nothing), Verdict::Replace, "nothing over nothing");
+        assert_eq!(judge(Classic, None, Forever), Verdict::Replace, "an upgrade");
+        assert_eq!(judge(Forever, None, Forever), Verdict::Replace, "the same");
+        assert_eq!(judge(Forever, None, Classic), Verdict::Hold, "a first downgrade");
+        assert_eq!(judge(Forever, None, Nothing), Verdict::Hold, "a first miss");
+        assert_eq!(judge(Forever, Some(Classic), Classic), Verdict::Replace, "repeated");
+        assert_eq!(judge(Forever, Some(Classic), Nothing), Verdict::Hold, "a different worse one");
+        assert_eq!(judge(Classic, Some(Nothing), Nothing), Verdict::Replace, "repeated miss");
+    }
+
+    #[test]
+    fn found_names_round_trip_and_follow_the_result() {
+        for found in [Found::Nothing, Found::Classic, Found::Forever] {
+            assert_eq!(Found::parse(found.as_str()), Some(found), "round trip");
+        }
+        assert_eq!(Found::parse("other"), None, "unknown text");
+        assert_eq!(Found::of(None), Found::Nothing, "no tooltip");
+        let classic = Tooltip::empty(TooltipSource::Classic);
+        assert_eq!(Found::of(Some(&classic)), Found::Classic, "classic");
+    }
 
     #[test]
     fn the_source_has_the_stored_spelling() {

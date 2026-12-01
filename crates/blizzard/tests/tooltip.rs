@@ -73,7 +73,6 @@ async fn an_armor_piece_reads_its_display_text_from_forever() {
     assert_eq!(tip.requirements, ["Requires Level 43"], "requirements");
     assert_eq!(tip.durability.as_deref(), Some("Durability 70 / 70"), "durability");
     assert_eq!(tip.sell_price, Some(Copper(10_255)), "sell price");
-    assert_eq!(tip.max_stack, None, "not stackable");
 }
 
 #[tokio::test]
@@ -127,6 +126,8 @@ async fn a_recipe_lists_its_skill_requirement_and_reagents() {
     let tip = tooltip_of(&server, 728).await.unwrap();
 
     assert_eq!(tip.requirements, ["Requires Cooking (75)"], "skill requirement");
+    assert_eq!(tip.slot, None, "a non-equippable item shows no slot line");
+    assert_eq!(tip.item_type, None, "a hidden subclass shows no type line");
     assert_eq!(
         tip.reagents,
         ["Stringy Vulture Meat", "Murloc Eye", "Goretusk Snout"],
@@ -276,14 +277,32 @@ async fn text_loses_control_characters_and_is_capped() {
 }
 
 #[tokio::test]
-async fn a_stackable_item_reports_its_lot_size_as_max_stack() {
+async fn the_type_line_is_kept_unless_the_subclass_is_hidden_and_the_slot_unless_non_equip() {
     let server = server().await;
-    let doc = json!({
-        "id": 7, "name": "Shot", "is_stackable": true, "max_count": 0, "purchase_quantity": 200,
-        "preview_item": {},
-    })
-    .to_string();
-    only_in(&server, CLASSIC, 7, &doc).await;
+    let shown = json!({
+        "inventory_type": { "type": "NON_EQUIP", "name": "Non-equippable" },
+        "item_subclass": { "name": "Cooking" },
+        "is_subclass_hidden": false,
+    });
+    only_in(&server, FOREVER, 7, &doc_with(&shown)).await;
 
-    assert_eq!(tooltip_of(&server, 7).await.unwrap().max_stack, Some(200), "stack of 200");
+    let tip = tooltip_of(&server, 7).await.unwrap();
+
+    assert_eq!(tip.item_type.as_deref(), Some("Cooking"), "the subclass is not hidden");
+    assert_eq!(tip.slot, None, "NON_EQUIP hides the slot");
+}
+
+#[tokio::test]
+async fn format_characters_are_removed_with_the_control_characters() {
+    let server = server().await;
+    let preview = json!({
+        "description": "a\u{202E}b\u{200B}c\u{FEFF}d\u{2066}e\u{200F}f\u{2069}g",
+        "binding": { "name": "\u{200B}\u{202A}" },
+    });
+    only_in(&server, FOREVER, 7, &doc_with(&preview)).await;
+
+    let tip = tooltip_of(&server, 7).await.unwrap();
+
+    assert_eq!(tip.description.as_deref(), Some("abcdefg"), "bidi and zero-width characters");
+    assert_eq!(tip.binding, None, "nothing left after cleaning");
 }

@@ -50,7 +50,6 @@ fn helm() -> Tooltip {
         items: vec!["Belt".to_owned(), "Bracers".to_owned()],
         effects: vec!["(2) Set: +200 Armor.".to_owned()],
     });
-    tip.max_stack = Some(20);
     tip
 }
 
@@ -101,7 +100,6 @@ async fn a_stored_tooltip_is_served_with_the_item_and_a_cache_header() {
     assert_eq!(tip["requirements"][0], "Requires Level 43");
     assert_eq!(tip["set"]["name"], "Devout");
     assert_eq!(tip["set"]["items"].as_array().unwrap().len(), 2);
-    assert_eq!(tip["max_stack"], 20);
     assert_eq!(tip["source"], "classic");
     db.teardown().await;
 }

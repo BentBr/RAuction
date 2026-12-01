@@ -189,7 +189,6 @@ mod tests {
                     "starts_quest",
                     "name_note",
                     "reagents",
-                    "max_stack",
                     "source",
                 ],
             ),

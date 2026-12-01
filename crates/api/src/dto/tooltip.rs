@@ -125,9 +125,6 @@ pub struct TooltipDto {
     pub name_note: Option<String>,
     /// The reagents of a recipe, one line each, with the quantity when above one.
     pub reagents: Vec<String>,
-    /// The stack size of a stackable item, when the source gives one.
-    #[schema(required = true)]
-    pub max_stack: Option<u32>,
     pub source: TooltipSourceDto,
 }
 
@@ -155,7 +152,6 @@ impl From<&Tooltip> for TooltipDto {
             starts_quest: tip.starts_quest.clone(),
             name_note: tip.name_note.clone(),
             reagents: tip.reagents.clone(),
-            max_stack: tip.max_stack,
             source: tip.source.into(),
         }
     }
