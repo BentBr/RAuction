@@ -10,6 +10,7 @@ interface Props {
     pending?: boolean
     fetching?: boolean
     empty?: boolean
+    hasData?: boolean
 }
 
 async function render(props: Props) {
@@ -62,6 +63,24 @@ describe('QueryState', () => {
         expect(wrapper.find('.content').exists()).toBe(false)
         await wrapper.get('button').trigger('click')
         expect(wrapper.emitted('retry')).toHaveLength(1)
+    })
+
+    it('keeps the data and warns compactly when a refetch fails over data', async () => {
+        const error = new ApiError(503, { code: 'unavailable', message: 'down' })
+        const wrapper = await renderWithSlot({ error, hasData: true })
+        expect(wrapper.find('.content').exists()).toBe(true)
+        const alert = wrapper.get('[role="alert"]')
+        expect(alert.text()).toContain('Could not refresh. Showing the last loaded data.')
+        expect(alert.text()).not.toContain('The service is unavailable')
+        await alert.get('button').trigger('click')
+        expect(wrapper.emitted('retry')).toHaveLength(1)
+    })
+
+    it('shows the full error without data even when hasData is false', async () => {
+        const error = new ApiError(503, { code: 'unavailable', message: 'down' })
+        const wrapper = await renderWithSlot({ error, hasData: false })
+        expect(wrapper.find('.content').exists()).toBe(false)
+        expect(wrapper.get('[role="alert"]').text()).toContain('The service is unavailable')
     })
 
     it('renders without a slot', async () => {

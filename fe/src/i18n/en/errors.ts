@@ -5,6 +5,7 @@ export default {
         unavailable: 'The service is unavailable. Try again in a moment.',
         internal: 'The service failed to answer the request.',
         unknown: 'The request could not be completed. Check the connection.',
+        stale: 'Could not refresh. Showing the last loaded data.',
         retry: 'Retry',
     },
 }
