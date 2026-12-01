@@ -1,5 +1,8 @@
 //! The user's search text as a bound `ILIKE` pattern and an optional item ID.
 
+/// Longest search term, in characters; more is cut.
+const MAX_TERM_CHARS: usize = 100;
+
 /// What a search term matches: names containing it, and maybe one item ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Search {
@@ -9,9 +12,12 @@ pub(super) struct Search {
     pub item_id: Option<i32>,
 }
 
-/// `None` for an empty (or blank) term, which narrows nothing.
-pub(super) fn parse(term: &str) -> Option<Search> {
-    let term = term.trim();
+/// `None` for an empty (or blank) term, which narrows nothing. NUL bytes are
+/// dropped (Postgres text cannot hold them) and the term is cut to
+/// [`MAX_TERM_CHARS`] characters.
+pub(super) fn parse(text: &str) -> Option<Search> {
+    let cleaned: String = text.chars().filter(|c| *c != '\0').take(MAX_TERM_CHARS).collect();
+    let term = cleaned.trim();
     if term.is_empty() {
         return None;
     }
@@ -65,5 +71,32 @@ mod tests {
         for term in ["item", "12a", "Linen Cloth", "99999999999", "item #"] {
             assert_eq!(parse(term).and_then(|s| s.item_id), None, "{term}");
         }
+    }
+
+    #[test]
+    fn nul_bytes_are_dropped() {
+        let search = parse("Ir\0on\0").unwrap();
+        assert_eq!(search.pattern, "%Iron%", "no NUL reaches the database");
+        assert_eq!(parse("\0\0"), None, "only NULs is blank");
+        assert_eq!(
+            parse("1\x002\x003").and_then(|s| s.item_id),
+            Some(123),
+            "ID detection sees the clean text"
+        );
+    }
+
+    #[test]
+    fn long_terms_are_cut_not_rejected() {
+        let search = parse(&"é".repeat(500)).unwrap();
+        assert_eq!(
+            search.pattern.chars().count(),
+            MAX_TERM_CHARS + 2,
+            "100 characters between the percent signs"
+        );
+        assert_eq!(
+            parse(&format!("{}{}", "a".repeat(99), "%b")).unwrap().pattern.chars().count(),
+            99 + 2 + 2,
+            "cut after counting, escaping comes after"
+        );
     }
 }

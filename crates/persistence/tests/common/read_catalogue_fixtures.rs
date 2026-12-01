@@ -7,9 +7,14 @@
 
 use rauction_domain::{CatalogueItem, ItemClass, ItemId};
 use rauction_persistence::catalogue::{upsert_classes, upsert_items};
+use time::OffsetDateTime;
+use time::macros::datetime;
 
 use crate::common::TestDb;
-use crate::fixtures::t0;
+
+const fn synced_at() -> OffsetDateTime {
+    datetime!(2026-11-30 10:00 UTC)
+}
 
 /// A catalogue item with the fields the list filters on.
 pub fn catalogue_item(
@@ -33,7 +38,7 @@ pub fn catalogue_item(
 }
 
 pub async fn seed_catalogue(db: &TestDb, items: &[CatalogueItem]) {
-    upsert_items(&db.pool, items, t0()).await.unwrap();
+    upsert_items(&db.pool, items, synced_at()).await.unwrap();
 }
 
 /// Classes 0 Consumable (subclass 1 Potion), 2 Weapon (subclass 7 Sword, 8 Axe).
