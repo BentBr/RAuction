@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/BentBr/RAuction/compare/rauction-v0.1.4...rauction-v0.1.5) (2026-12-01)
+
+
+### Performance Improvements
+
+* store snapshots in seconds on a small server ([891e4a8](https://github.com/BentBr/RAuction/commit/891e4a889ce40b46704f0f49be5383ed91944b89cc8a99b2583418bf1aa3e69d))
+
 ## [0.1.4](https://github.com/BentBr/RAuction/compare/rauction-v0.1.3...rauction-v0.1.4) (2026-12-01)
 
 
