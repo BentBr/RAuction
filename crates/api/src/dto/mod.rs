@@ -8,6 +8,7 @@ mod items;
 mod markets;
 mod rulesets;
 mod scans;
+mod tooltip;
 mod variant_label;
 
 pub use categories::{CategoryDto, SubclassDto};
@@ -20,4 +21,5 @@ pub use rulesets::{
     RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto,
 };
 pub use scans::{ScanDto, ScanErrorKind};
+pub use tooltip::{ItemTooltipDto, TooltipDto, TooltipSetDto, TooltipSourceDto, TooltipStatDto};
 pub use variant_label::{StatDto, VariantLabelDto};

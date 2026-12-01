@@ -129,6 +129,88 @@
         }
       }
     },
+    "/api/v1/items/{item_id}/tooltip": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "The in-game style tooltip of an item.",
+        "description": "The item (name, quality, levels, icon, category) is always described; `tooltip`, `source`\nand `fetched_at` are `null` for an item whose tooltip has not been fetched yet. An item\nthe sources have no tooltip for has `tooltip` and `source` `null` and the time of the\nlookup in `fetched_at`. Numbers come from the live game's data (`forever`) where it has\nthe item and otherwise from the Classic fallback (`classic`), where they may differ.\nRandom enchantment and suffix amounts are not available. The text is as the source gives\nit. A 200 may be cached for an hour.",
+        "operationId": "item_tooltip_route",
+        "parameters": [
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Blizzard item ID.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item with its tooltip, or without one",
+            "headers": {
+              "cache-control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`public, max-age=3600`"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemTooltipBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The item ID is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/markets": {
       "get": {
         "tags": [
@@ -2218,6 +2300,112 @@
           }
         }
       },
+      "ItemTooltipBody": {
+        "type": "object",
+        "description": "Envelope of one item with its tooltip.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ItemTooltipDto"
+          }
+        }
+      },
+      "ItemTooltipDto": {
+        "type": "object",
+        "description": "An item with its tooltip.",
+        "required": [
+          "item_id",
+          "name",
+          "quality",
+          "level",
+          "required_level",
+          "icon_url",
+          "class_id",
+          "subclass_id",
+          "tooltip",
+          "source",
+          "fetched_at"
+        ],
+        "properties": {
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the stored result was fetched; `null` when the item was never looked up."
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The item level; 0 when the catalogue has no data for the item."
+          },
+          "name": {
+            "type": "string",
+            "description": "The catalogue name, or `Item #<id>` when the catalogue does not know the item."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`COMMON`, `UNCOMMON`, `RARE`, `EPIC`, ... as the catalogue spells it."
+          },
+          "required_level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The level needed to use the item; 0 when none or unknown."
+          },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TooltipSourceDto",
+                "description": "The source of the tooltip, repeated here; `null` without a tooltip."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subclass_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "tooltip": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TooltipDto",
+                "description": "`null` when the item has no stored tooltip: not fetched yet, or the sources have none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "KindStatusDto": {
         "type": "object",
         "description": "Scan state of one kind of auctions (items or commodities) of a market.",
@@ -2887,6 +3075,260 @@
           },
           "name": {
             "type": "string"
+          }
+        }
+      },
+      "TooltipDto": {
+        "type": "object",
+        "description": "The in-game style tooltip of an item: display-ready text as the source gives it. Every\ntext may be `null` and every list empty when the source has nothing for it.",
+        "required": [
+          "binding",
+          "unique",
+          "slot",
+          "item_type",
+          "armor",
+          "block",
+          "damage",
+          "speed",
+          "dps",
+          "stats",
+          "effects",
+          "durability",
+          "requirements",
+          "sell_price",
+          "description",
+          "set",
+          "container",
+          "crafting_reagent",
+          "starts_quest",
+          "name_note",
+          "reagents",
+          "max_stack",
+          "source"
+        ],
+        "properties": {
+          "armor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `376 Armor`."
+          },
+          "binding": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `Binds when equipped`."
+          },
+          "block": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `17 Block`."
+          },
+          "container": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `6 Slot Bag`."
+          },
+          "crafting_reagent": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Crafting Reagent` for a crafting reagent."
+          },
+          "damage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `52 - 79 Damage`."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dps": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `(20.5 damage per second)`."
+          },
+          "durability": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `Durability 70 / 70`."
+          },
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The spell descriptions: use, equip and chance-on-hit lines."
+          },
+          "item_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The item subclass, for example `Plate` or `Sword`."
+          },
+          "max_stack": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The stack size of a stackable item, when the source gives one.",
+            "minimum": 0
+          },
+          "name_note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A note shown next to the name, for example `Artisan`."
+          },
+          "reagents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The reagents of a recipe, one line each, with the quantity when above one."
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Required level, classes and skill, in that order, those the item has."
+          },
+          "sell_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The vendor sell price in copper."
+          },
+          "set": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TooltipSetDto"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slot": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The inventory slot, for example `Head` or `Two-Hand`."
+          },
+          "source": {
+            "$ref": "#/components/schemas/TooltipSourceDto"
+          },
+          "speed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `Speed 3.20`."
+          },
+          "starts_quest": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `This Item Begins a Quest`."
+          },
+          "stats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TooltipStatDto"
+            }
+          },
+          "unique": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For example `Unique-Equipped`."
+          }
+        }
+      },
+      "TooltipSetDto": {
+        "type": "object",
+        "description": "The set an item belongs to.",
+        "required": [
+          "name",
+          "title",
+          "items",
+          "effects"
+        ],
+        "properties": {
+          "effects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The set bonuses, one line each."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The names of the set's items."
+          },
+          "name": {
+            "type": "string"
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The header line, for example `Vestments of the Devout (0/8)`."
+          }
+        }
+      },
+      "TooltipSourceDto": {
+        "type": "string",
+        "description": "Where a tooltip's text and numbers come from.",
+        "enum": [
+          "forever",
+          "classic"
+        ]
+      },
+      "TooltipStatDto": {
+        "type": "object",
+        "description": "One stat line of a tooltip.",
+        "required": [
+          "text",
+          "equip_bonus"
+        ],
+        "properties": {
+          "equip_bonus": {
+            "type": "boolean",
+            "description": "An effect that applies when the item is equipped (green in game)."
+          },
+          "text": {
+            "type": "string",
+            "description": "The line as shown in game, for example `+14 Strength`."
           }
         }
       },

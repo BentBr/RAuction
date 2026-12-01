@@ -19,6 +19,7 @@ pub mod markets;
 pub mod ruleset_deals;
 pub mod rulesets;
 pub mod scans;
+pub mod tooltip;
 
 use actix_web::{Scope, web};
 
@@ -39,4 +40,5 @@ pub fn api_scope() -> Scope {
         .configure(deals::configure)
         .configure(ruleset_deals::configure)
         .configure(scans::configure)
+        .configure(tooltip::configure)
 }
