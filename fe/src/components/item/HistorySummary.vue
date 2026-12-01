@@ -25,28 +25,31 @@ const rows = computed(() =>
 </script>
 
 <template>
-    <table class="visually-hidden">
-        <caption>
-            {{
-                t('item.history.summary', { metric: t(`item.history.metricName.${metric}`) })
-            }}
-        </caption>
-        <thead>
-            <tr>
-                <th scope="col">{{ t('item.history.faction') }}</th>
-                <th scope="col">{{ t('item.history.lowest') }}</th>
-                <th scope="col">{{ t('item.history.latest') }}</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr v-for="row in rows" :key="row.faction">
-                <th scope="row">{{ factionLabel.name(row.faction) }}</th>
-                <template v-if="row.prices">
-                    <td>{{ row.prices.lowest }}</td>
-                    <td>{{ row.prices.latest }}</td>
-                </template>
-                <td v-else colspan="2">{{ t('item.history.noPrices') }}</td>
-            </tr>
-        </tbody>
-    </table>
+    <!-- A table ignores the clipping of `visually-hidden`, so the wrapper is clipped, not the table. -->
+    <div class="visually-hidden">
+        <table>
+            <caption>
+                {{
+                    t('item.history.summary', { metric: t(`item.history.metricName.${metric}`) })
+                }}
+            </caption>
+            <thead>
+                <tr>
+                    <th scope="col">{{ t('item.history.faction') }}</th>
+                    <th scope="col">{{ t('item.history.lowest') }}</th>
+                    <th scope="col">{{ t('item.history.latest') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="row in rows" :key="row.faction">
+                    <th scope="row">{{ factionLabel.name(row.faction) }}</th>
+                    <template v-if="row.prices">
+                        <td>{{ row.prices.lowest }}</td>
+                        <td>{{ row.prices.latest }}</td>
+                    </template>
+                    <td v-else colspan="2">{{ t('item.history.noPrices') }}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </template>

@@ -327,11 +327,13 @@ describe('ItemView price history', () => {
             history: { [ALLIANCE]: [...days(1000, null), historyPoint('2026-12-01T00:00:00Z', 500)] },
         })
         const { wrapper } = await mountItem()
-        const table = wrapper.get('table.visually-hidden')
+        const table = wrapper.get('div.visually-hidden table')
         expect(table.text()).toContain('Lowest and latest value of the lowest price in the range, per faction')
         expect(table.findAll('tbody tr')[0]?.text()).toBe('Alliance5s 0c5s 0c')
         expect(table.findAll('tbody tr')[1]?.text()).toContain('No prices')
         expect(wrapper.get('.history-chart').attributes('aria-hidden')).toBe('true')
+        // Only a wrapper can be clipped away; a clipped table would still widen the page.
+        expect(table.classes()).not.toContain('visually-hidden')
     })
 
     it('leaves factions without a point out of the tooltip', async () => {
@@ -364,7 +366,7 @@ describe('ItemView price history', () => {
             .find((button) => button.text() === 'Median price')
             ?.trigger('click')
         await flushPromises()
-        const table = wrapper.get('table.visually-hidden')
+        const table = wrapper.get('div.visually-hidden table')
         expect(table.text()).toContain('median price')
         expect(table.findAll('tbody tr')[0]?.text()).toBe('Alliance10s 50c11s 50c')
     })
