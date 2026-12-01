@@ -15,6 +15,7 @@ use rauction_persistence::catalogue::{
     items_due_for_name_check, items_to_resolve, record_lookup_failed, record_name_checked,
     upsert_resolved_item,
 };
+use rauction_persistence::tooltips::upsert_tooltip;
 use time::OffsetDateTime;
 use tracing::warn;
 
@@ -22,7 +23,7 @@ use crate::error::ScannerError;
 use crate::shutdown::Shutdown;
 
 /// Item IDs are fetched from the database in batches of this size.
-const BATCH: usize = 200;
+pub(crate) const BATCH: usize = 200;
 /// An item no source knows is asked for again after this long.
 const RETRY_AFTER: time::Duration = time::Duration::days(7);
 
@@ -30,6 +31,11 @@ const RETRY_AFTER: time::Duration = time::Duration::days(7);
 /// discovery window of the name and icon passes (this period plus a day).
 pub(crate) fn retry_before(now: OffsetDateTime) -> OffsetDateTime {
     now.checked_sub(RETRY_AFTER).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
+/// The time `days` days before `now`; the start of time when that is out of range.
+pub(crate) fn days_before(now: OffsetDateTime, days: u16) -> OffsetDateTime {
+    now.checked_sub(time::Duration::days(i64::from(days))).unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
 /// Which items a pass looks up.
@@ -62,7 +68,9 @@ pub(crate) struct Resolved {
 /// failure time, so the icon lookup still runs for it and it is asked for again
 /// only after seven days; for [`Pass::Recheck`] it keeps its name and only the
 /// check time moves. A transient failure is skipped for this run and leaves no
-/// trace, so the next sync tries again. A stop request ends the pass early.
+/// trace, so the next sync tries again. A stop request ends the pass early. The
+/// tooltip of the fetched document is stored with the item (a document without
+/// tooltip data records a miss), so the tooltip pass does not ask for it again.
 pub(crate) async fn run_pass(
     db: &Db,
     source: &dyn CatalogueSource,
@@ -91,6 +99,7 @@ pub(crate) async fn run_pass(
             match source.item(id).await {
                 Ok(Some(item)) => {
                     upsert_resolved_item(db, &item, clock.now()).await?;
+                    upsert_tooltip(db, id, item.tooltip.as_ref(), clock.now()).await?;
                     resolved.found = resolved.found.saturating_add(1);
                 }
                 Ok(None) => {
@@ -116,10 +125,7 @@ async fn due(
     let ids = match pass {
         Pass::Missing => items_to_resolve(db, retry_before(now), limit).await?,
         Pass::Recheck { days } => {
-            let checked_before = now
-                .checked_sub(time::Duration::days(i64::from(days)))
-                .unwrap_or(OffsetDateTime::UNIX_EPOCH);
-            items_due_for_name_check(db, checked_before, limit).await?
+            items_due_for_name_check(db, days_before(now, days), limit).await?
         }
     };
     Ok(ids)

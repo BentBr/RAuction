@@ -13,12 +13,13 @@ use tracing::{info, warn};
 use crate::error::ScannerError;
 use crate::item_lookup::{Pass, retry_before, run_pass};
 use crate::shutdown::Shutdown;
+use crate::tooltip_sync::{TooltipPeriods, run_tooltip_pass};
 
 /// Icon lookups are fetched from the database in batches of this size.
 const ICON_BATCH: usize = 200;
 
 /// Sync classes, all items, the listed items the search missed, the fallback names
-/// that are due a re-check, and icons.
+/// that are due a re-check, item tooltips, and icons.
 ///
 /// Items go page by page (keyset by ID until an empty page); the listed items the
 /// search missed are then looked up one by one. Items whose name came from the
@@ -44,6 +45,7 @@ pub async fn sync_catalogue(
     clock: &dyn Clock,
     lookups_per_second: u32,
     recheck_days: u16,
+    tooltip_recheck_days: u16,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     if stop.is_requested() {
@@ -55,6 +57,8 @@ pub async fn sync_catalogue(
     let looked_up = run_pass(db, source, clock, pause, stop, Pass::Missing).await?;
     let rechecked =
         run_pass(db, source, clock, pause, stop, Pass::Recheck { days: recheck_days }).await?;
+    let periods = TooltipPeriods { classic_days: recheck_days, forever_days: tooltip_recheck_days };
+    run_tooltip_pass(db, source, clock, pause, stop, periods).await?;
     let icons = sync_icons(db, source, clock, pause, stop).await?;
     info!(
         items = searched,

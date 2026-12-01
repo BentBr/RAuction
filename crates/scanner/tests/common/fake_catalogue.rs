@@ -6,7 +6,7 @@
     reason = "test helper: unwrap is the assertion, pub items sit in a private test module"
 )]
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use async_trait::async_trait;
@@ -14,6 +14,7 @@ use rauction_domain::{
     CatalogueItem, CatalogueSource, ItemClass, ItemId, NameSource, ResolvedItem, SourceError,
     Tooltip,
 };
+use rauction_scanner::ShutdownTrigger;
 
 pub fn item(id: i32) -> CatalogueItem {
     CatalogueItem {
@@ -49,6 +50,16 @@ pub struct FakeCatalogue {
     /// Single lookups that fail with a transient error.
     pub item_failures: HashSet<i32>,
     pub item_calls: Mutex<Vec<i32>>,
+    /// The tooltip of an item, served by `tooltip` and returned with a single lookup; an
+    /// item without an entry has none (a miss).
+    pub tooltips: HashMap<i32, Tooltip>,
+    /// Tooltip lookups that fail with a transient error.
+    pub tooltip_failures: HashSet<i32>,
+    /// Every tooltip lookup fails with an authentication error.
+    pub tooltip_auth_fails: bool,
+    /// Requested at the first tooltip lookup, so a pass is interrupted after it.
+    pub stop_at_first_tooltip: Option<ShutdownTrigger>,
+    pub tooltip_calls: Mutex<Vec<i32>>,
 }
 
 impl FakeCatalogue {
@@ -66,6 +77,11 @@ impl FakeCatalogue {
             item_auth_fails: false,
             item_failures: HashSet::new(),
             item_calls: Mutex::new(Vec::new()),
+            tooltips: HashMap::new(),
+            tooltip_failures: HashSet::new(),
+            tooltip_auth_fails: false,
+            stop_at_first_tooltip: None,
+            tooltip_calls: Mutex::new(Vec::new()),
         }
     }
 }
@@ -90,18 +106,28 @@ impl CatalogueSource for FakeCatalogue {
             return Ok(Some(ResolvedItem {
                 item: item(id.0),
                 source: NameSource::Catalogue,
-                tooltip: None,
+                tooltip: self.tooltips.get(&id.0).cloned(),
             }));
         }
         Ok(self.fallback_named.contains(&id.0).then(|| ResolvedItem {
             item: CatalogueItem { name: format!("Classic {}", id.0), ..item(id.0) },
             source: NameSource::Fallback,
-            tooltip: None,
+            tooltip: self.tooltips.get(&id.0).cloned(),
         }))
     }
 
-    async fn tooltip(&self, _id: ItemId) -> Result<Option<Tooltip>, SourceError> {
-        Ok(None)
+    async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+        self.tooltip_calls.lock().unwrap().push(id.0);
+        if let Some(trigger) = &self.stop_at_first_tooltip {
+            trigger.trigger();
+        }
+        if self.tooltip_auth_fails {
+            return Err(SourceError::Auth);
+        }
+        if self.tooltip_failures.contains(&id.0) {
+            return Err(SourceError::Status(429));
+        }
+        Ok(self.tooltips.get(&id.0).cloned())
     }
 
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {

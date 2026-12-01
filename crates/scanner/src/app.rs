@@ -81,6 +81,7 @@ pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), Scanner
         Arc::clone(&clock),
         settings.scan.item_lookups_per_second,
         settings.scan.item_fallback_recheck_days,
+        settings.scan.item_tooltip_recheck_days,
         stop.clone(),
     ));
 
@@ -156,19 +157,26 @@ async fn catalogue_loop(
     clock: Arc<dyn Clock>,
     lookups_per_second: u32,
     recheck_days: u16,
+    tooltip_recheck_days: u16,
     mut stop: Shutdown,
 ) {
     while !stop.is_requested() {
-        let wait =
-            match sync_catalogue(&db, &*client, &*clock, lookups_per_second, recheck_days, &stop)
-                .await
-            {
-                Ok(_) => CATALOGUE_PERIOD,
-                Err(e) => {
-                    error!(error = %e, "catalogue sync failed, retrying later");
-                    CATALOGUE_RETRY
-                }
-            };
+        let sync = sync_catalogue(
+            &db,
+            &*client,
+            &*clock,
+            lookups_per_second,
+            recheck_days,
+            tooltip_recheck_days,
+            &stop,
+        );
+        let wait = match sync.await {
+            Ok(_) => CATALOGUE_PERIOD,
+            Err(e) => {
+                error!(error = %e, "catalogue sync failed, retrying later");
+                CATALOGUE_RETRY
+            }
+        };
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
             () = stop.wait() => {}

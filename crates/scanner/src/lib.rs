@@ -12,6 +12,7 @@ mod runner;
 mod scan;
 mod settings;
 mod shutdown;
+mod tooltip_sync;
 
 pub use app::{run, serve};
 pub use catalogue_sync::sync_catalogue;
