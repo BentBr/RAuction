@@ -20,6 +20,13 @@ describe('ItemName', () => {
         expect(wrapper.get('.item-name__variant').text()).toBe('b:5,12742')
     })
 
+    it('opens the item on the given house, after the variant', async () => {
+        const { wrapper } = await mountApp(ItemName, { props: { ...BASE, faction: 'horde' } })
+        expect(wrapper.get('a').attributes('href')).toBe('/items/7?faction=horde')
+        const both = await mountApp(ItemName, { props: { ...BASE, variant: 'b:5', faction: 'neutral' } })
+        expect(both.wrapper.get('a').attributes('href')).toBe('/items/7?variant=b:5&faction=neutral')
+    })
+
     it('treats an empty variant as the plain item', async () => {
         const { wrapper } = await mountApp(ItemName, { props: { ...BASE, variant: '' } })
         expect(wrapper.get('a').attributes('href')).toBe('/items/7')

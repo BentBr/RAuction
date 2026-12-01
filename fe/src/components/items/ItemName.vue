@@ -1,17 +1,33 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+
+import type { Faction } from '@/api/types'
 import ItemIcon from '@/components/common/ItemIcon.vue'
 import { qualityVar } from '@/utils/quality'
 
 /**
  * An item's icon and name in its quality colour, linking to the item page. A `variant` other than
- * the plain item (empty) opens that variant and shows as a small caption.
+ * the plain item (empty) opens that variant and shows as a small caption. A `faction` opens the
+ * item page on that house.
  */
-defineProps<{ itemId: number; name: string; quality: string | null; iconUrl: string | null; variant?: string }>()
+const props = defineProps<{
+    itemId: number
+    name: string
+    quality: string | null
+    iconUrl: string | null
+    variant?: string
+    faction?: Faction
+}>()
+
+const query = computed(() => ({
+    ...(props.variant ? { variant: props.variant } : {}),
+    ...(props.faction ? { faction: props.faction } : {}),
+}))
 </script>
 
 <template>
     <router-link
-        :to="{ name: 'item', params: { itemId }, query: variant ? { variant } : {} }"
+        :to="{ name: 'item', params: { itemId }, query }"
         class="item-name"
         :style="{ '--quality': qualityVar(quality) }"
     >

@@ -74,11 +74,11 @@ describe('DealsView', () => {
         )
     })
 
-    it('links an item to its page, with the variant when it is not the plain item', async () => {
-        respond([rulesetDeal(7), rulesetDeal(8, { variant: 'b:5,12742' })])
+    it('links an item to its page, with the deal house and the variant when it is not the plain item', async () => {
+        respond([rulesetDeal(7, { faction: 'horde' }), rulesetDeal(8, { variant: 'b:5,12742', faction: 'neutral' })])
         const { wrapper } = await mountDeals()
         const links = wrapper.findAll('tbody a').map((link) => link.attributes('href'))
-        expect(links).toEqual(['/items/7', '/items/8?variant=b:5,12742'])
+        expect(links).toEqual(['/items/7?faction=horde', '/items/8?variant=b:5,12742&faction=neutral'])
         expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('b:5,12742')
     })
 
