@@ -23,6 +23,7 @@ describe('DealsIntro', () => {
         await wrapper.get('button[aria-label="Dismiss"]').trigger('click')
         expect(wrapper.find('.deals-intro').exists()).toBe(false)
         expect(localStorage.getItem(KEY)).toBe('true')
+        expect(wrapper.emitted('dismissed')).toHaveLength(1)
     })
 
     it('stays hidden once it was dismissed', async () => {

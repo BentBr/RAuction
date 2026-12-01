@@ -7,6 +7,7 @@ import { readStorage, writeStorage } from '@/utils/safeStorage'
 
 /** A short introduction above the suggested buys; closing it is remembered in this browser. */
 const DISMISSED_KEY = 'rauction.dealsIntroDismissed'
+const emit = defineEmits<{ dismissed: [] }>()
 const { t } = useI18n()
 const headingId = useId()
 const dismissed = ref(readStorage(DISMISSED_KEY) === 'true')
@@ -14,6 +15,7 @@ const dismissed = ref(readStorage(DISMISSED_KEY) === 'true')
 function dismiss(): void {
     dismissed.value = true
     writeStorage(DISMISSED_KEY, 'true')
+    emit('dismissed')
 }
 
 const POINTS = ['scans', 'prices', 'history', 'buys'] as const

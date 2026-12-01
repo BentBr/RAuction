@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useDealDefaults, useRulesetDeals } from '@/api/hooks/rulesetDeals'
@@ -18,6 +18,13 @@ import { useActiveRuleset } from '@/composables/useActiveRuleset'
 const { t } = useI18n()
 const activeRuleset = useActiveRuleset()
 const { page, size } = usePagination()
+
+// The introduction's close button goes away with it, so focus moves to the page heading instead of being lost.
+const heading = ref<HTMLElement | null>(null)
+async function focusHeading(): Promise<void> {
+    await nextTick()
+    heading.value?.focus()
+}
 
 // The defaults are loaded on their own, so they are known whatever the filtered request does.
 const defaultsQuery = useDealDefaults(activeRuleset)
@@ -39,9 +46,9 @@ const invalidSettings = computed(() => query.value === null && !holding.value)
 
 <template>
     <section>
-        <DealsIntro />
-        <h1 class="text-h6">{{ t('deals.title') }}</h1>
+        <h1 ref="heading" class="text-h6" tabindex="-1">{{ t('deals.title') }}</h1>
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
+        <DealsIntro @dismissed="focusHeading" />
         <RulesetGate>
             <DealFilters :rejection="rejection" :defaults="defaults" />
             <v-progress-linear v-if="holding" class="deals-holding" indeterminate height="2" color="primary" />
