@@ -63,7 +63,10 @@ describe('DealsView', () => {
         respond([rulesetDeal(7, { faction: 'horde' }), rulesetDeal(8, { variant: 'b:5,12742', faction: 'neutral' })])
         const { wrapper } = await mountDeals()
         const links = wrapper.findAll('tbody a').map((link) => link.attributes('href'))
-        expect(links).toEqual(['/items/7?faction=horde', '/items/8?variant=b:5,12742&faction=neutral'])
+        expect(links).toEqual([
+            '/items/7?faction=horde&ruleset=pvp',
+            '/items/8?variant=b:5,12742&faction=neutral&ruleset=pvp',
+        ])
         expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('b:5,12742')
     })
 

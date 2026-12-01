@@ -10,7 +10,7 @@ import { RULESET_SCOPED_QUERY } from './useRulesetQueryReset'
  * Choose a game ruleset the way a user does. On a ruleset page the address changes first: it takes
  * the new `ruleset` and drops the keys of the old ruleset's lists (page, faction, factions, variant), so no
  * request ever pairs the new ruleset with the old page; the store (and the browser storage) follow
- * in the same step. The first selection (nothing chosen before) keeps the other keys. A page
+ * in the same step; any choice also removes the notice about an unavailable linked ruleset. The first selection (nothing chosen before) keeps the other keys. A page
  * without a ruleset in its address (health) only changes the store.
  */
 export function useRulesetChoice() {
@@ -19,6 +19,7 @@ export function useRulesetChoice() {
     const { replaceQuery } = useQueryPatch()
 
     return async function chooseRuleset(key: string): Promise<void> {
+        store.replacedBy = null
         if (route.meta.rulesetScoped !== true) {
             store.setRuleset(key)
             return

@@ -59,7 +59,7 @@ describe('ItemsView', () => {
     it('links the item name to the item page', async () => {
         respond([rulesetItem(7, { alliance: 100 })])
         const { wrapper } = await mountItems()
-        expect(wrapper.get('tbody a').attributes('href')).toBe('/items/7')
+        expect(wrapper.get('tbody a').attributes('href')).toBe('/items/7?ruleset=pvp')
     })
 
     it('emphasises the cheapest faction only when two list the item', async () => {

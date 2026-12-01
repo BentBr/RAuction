@@ -60,7 +60,7 @@ describe('ItemView', () => {
         respond({ item: new ApiError(404, { code: 'not_found', message: 'item' }) })
         const { wrapper } = await mountItem()
         expect(wrapper.text()).toContain('This item is not known in this ruleset.')
-        expect(wrapper.get('a').attributes('href')).toBe('/items')
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp')
         expect(callsTo(HISTORY)).toHaveLength(0)
     })
 

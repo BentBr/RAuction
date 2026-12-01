@@ -135,7 +135,7 @@ describe('AppShell', () => {
         const { wrapper } = await mountApp(AppShell, { route: '/deals' })
         await flushPromises()
         const links = wrapper.findAll('nav a').map((link) => link.attributes('href'))
-        expect(links).toEqual(['/deals', '/items', '/scans', '/health'])
+        expect(links).toEqual(['/deals?ruleset=pvp', '/items?ruleset=pvp', '/scans?ruleset=pvp', '/health'])
         expect(wrapper.get('h1').text()).toBe('Suggested buys')
     })
 
@@ -239,7 +239,7 @@ describe('AppShell ruleset change', () => {
         })
     })
 
-    it('clears the old ruleset keys on a change of the stored ruleset after the user moved to another page', async () => {
+    it('moves the address to the stored ruleset and clears the old ruleset keys when the stored one changes', async () => {
         localStorage.setItem('rauction.ruleset', 'pvp')
         const { router, pinia } = await mountApp(AppShell, { route: '/deals' })
         await flushPromises()
@@ -247,7 +247,7 @@ describe('AppShell ruleset change', () => {
         await flushPromises()
         useRulesetStore(pinia).setRuleset('normal')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25', ruleset: 'pvp' })
+            expect(router.currentRoute.value.query).toEqual({ size: '25', ruleset: 'normal' })
         })
     })
 

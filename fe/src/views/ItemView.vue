@@ -13,6 +13,7 @@ import PriceHistory from '@/components/item/PriceHistory.vue'
 import VariantSelect from '@/components/item/VariantSelect.vue'
 import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
+import { useRulesetTo } from '@/composables/useRulesetTo'
 import { useActiveRuleset } from '@/composables/useActiveRuleset'
 import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
@@ -23,6 +24,7 @@ import { useRoute } from 'vue-router'
 const { t } = useI18n()
 const route = useRoute()
 const activeRuleset = useActiveRuleset()
+const rulesetTo = useRulesetTo()
 
 const itemId = computed(() => Number(route.params['itemId']))
 const query = useRulesetItem(activeRuleset, itemId)
@@ -65,7 +67,7 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
         <RulesetGate>
             <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')">
                 <template #append>
-                    <v-btn :to="{ name: 'items' }">{{ t('item.backToList') }}</v-btn>
+                    <v-btn :to="rulesetTo({ name: 'items' })">{{ t('item.backToList') }}</v-btn>
                 </template>
             </v-alert>
             <QueryState

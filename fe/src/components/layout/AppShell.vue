@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useApplyTheme } from '@/composables/useApplyTheme'
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
 import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
+import { useRulesetTo } from '@/composables/useRulesetTo'
 import { useRulesetUrl } from '@/composables/useRulesetUrl'
 
 import RulesetPicker from './RulesetPicker.vue'
@@ -14,6 +15,7 @@ useDocumentTitle()
 useApplyTheme()
 useRulesetQueryReset()
 useRulesetUrl()
+const rulesetTo = useRulesetTo()
 
 /** Move focus to the main content without putting `#main` in the address. */
 function skipToMain(): void {
@@ -39,7 +41,7 @@ const links = [
             </template>
             <template #extension>
                 <nav class="app-nav" :aria-label="t('nav.label')">
-                    <v-btn v-for="link in links" :key="link.to" :to="link.to" class="app-nav__link">
+                    <v-btn v-for="link in links" :key="link.to" :to="rulesetTo(link.to)" class="app-nav__link">
                         {{ t(link.label) }}
                     </v-btn>
                 </nav>

@@ -14,7 +14,7 @@ import { useQueryPatch } from './useQueryPatch'
  * stored, which also covers a deep link and back/forward. Without one, or with one that is unknown
  * or has no listings, the stored ruleset (else the first selectable one) is written into the
  * address without a new history entry; when the address named one, the store's `replacedBy` holds
- * the name of the ruleset shown instead. Pages without a ruleset in their address are left alone.
+ * the key of the ruleset shown instead (the notice goes away with the next ruleset choice). Pages without a ruleset in their address are left alone.
  */
 export function useRulesetUrl(): void {
     const store = useRulesetStore()
@@ -40,9 +40,24 @@ export function useRulesetUrl(): void {
             }
             const fallback = offered.find((ruleset) => ruleset.key === store.rulesetKey)
             if (fallback === undefined) return
-            if (RULESET_QUERY in route.query) store.replacedBy = fallback.name
+            if (RULESET_QUERY in route.query) store.replacedBy = fallback.key
             await replaceQuery((latest) => ({ ...latest, [RULESET_QUERY]: fallback.key }))
         },
         { immediate: true },
+    )
+
+    // The notice belongs to the address it was shown for: moving to another page, or to an address
+    // that names a ruleset other than the one shown in place of the unavailable one, ends it.
+    watch(
+        () => route.path,
+        () => {
+            store.replacedBy = null
+        },
+    )
+    watch(
+        () => rulesetParam(route.query),
+        (named) => {
+            if (named !== null && named !== store.replacedBy) store.replacedBy = null
+        },
     )
 }

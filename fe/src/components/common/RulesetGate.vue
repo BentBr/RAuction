@@ -19,12 +19,15 @@ const { t } = useI18n()
 const store = useRulesetStore()
 const activeRuleset = useActiveRuleset()
 const { data, error, isPending, refetch } = useRulesets()
+const replacedByName = computed(
+    () => data.value?.find((ruleset) => ruleset.key === store.replacedBy)?.name ?? store.replacedBy ?? '',
+)
 const selectable = computed(() => (data.value ?? []).some(hasListings))
 </script>
 
 <template>
     <v-alert v-if="store.replacedBy !== null" type="info" closable class="mb-3" @click:close="store.replacedBy = null">
-        {{ t('ruleset.linkUnavailable', { name: store.replacedBy }) }}
+        {{ t('ruleset.linkUnavailable', { name: replacedByName }) }}
     </v-alert>
     <slot v-if="activeRuleset !== null" />
     <ApiErrorAlert v-else-if="error && data === undefined" :error="error" @retry="refetch()" />

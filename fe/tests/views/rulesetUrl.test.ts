@@ -67,13 +67,17 @@ describe('the ruleset in the address', () => {
         expect(router.currentRoute.value.query).toEqual({ ruleset: 'pvp' })
     })
 
-    it('writes the stored ruleset into an address without one, without a history entry', async () => {
-        const { router, wrapper } = await open('/items', 'normal')
-        expect(router.currentRoute.value.query).toEqual({ ruleset: 'normal' })
-        expect(wrapper.text()).not.toContain('not available here')
-        router.back()
-        await flushPromises()
-        expect(router.currentRoute.value.fullPath).toBe('/items?ruleset=normal')
+    it('writes the stored ruleset into an address without one, replacing the entry instead of adding one', async () => {
+        localStorage.setItem('rauction.ruleset', 'normal')
+        const result = await mountApp(AppShell, { route: '/items' })
+        const push = vi.spyOn(result.router, 'push')
+        const replace = vi.spyOn(result.router, 'replace')
+        await vi.waitFor(() => {
+            expect(result.router.currentRoute.value.query).toEqual({ ruleset: 'normal' })
+        })
+        expect(replace).toHaveBeenCalledWith({ query: { ruleset: 'normal' } })
+        expect(push).not.toHaveBeenCalled()
+        expect(result.wrapper.text()).not.toContain('not available here')
     })
 
     it('uses the first selectable ruleset when none is stored', async () => {
@@ -150,5 +154,66 @@ describe('the ruleset in the address', () => {
         })
         expect(router.currentRoute.value.fullPath).toBe('/items?ruleset=normal&page=2')
         expect(itemKeys().at(-1)).toBe('normal')
+    })
+
+    it('removes the notice when the user picks a ruleset', async () => {
+        const { wrapper, store } = await open('/items?ruleset=nowhere')
+        expect(wrapper.text()).toContain('not available here')
+        wrapper.findComponent(RulesetPicker).findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 'normal')
+        await vi.waitFor(() => {
+            expect(store.rulesetKey).toBe('normal')
+        })
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('not available here')
+    })
+
+    it('removes the notice when the user picks the ruleset it names again', async () => {
+        const { wrapper } = await open('/items?ruleset=nowhere')
+        expect(wrapper.text()).toContain('Showing PvP')
+        wrapper.findComponent(RulesetPicker).findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 'pvp')
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('not available here')
+    })
+
+    it('removes the notice when the user moves to an address with a valid ruleset', async () => {
+        const { wrapper, router } = await open('/items?ruleset=nowhere')
+        expect(wrapper.text()).toContain('not available here')
+        await router.push('/scans?ruleset=pvp')
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('not available here')
+    })
+
+    it('removes the notice when the chosen ruleset is no longer the one it names', async () => {
+        const { wrapper, store } = await open('/items?ruleset=nowhere')
+        store.setRuleset('normal')
+        await flushPromises()
+        expect(wrapper.text()).not.toContain('not available here')
+    })
+
+    it('carries the ruleset of the address being left, not the stored one, while the list loads', async () => {
+        get.mockImplementation(() => new Promise(() => undefined))
+        const { router } = await open('/items?ruleset=normal', 'pvp')
+        await router.push('/scans')
+        await flushPromises()
+        expect(router.currentRoute.value.fullPath).toBe('/scans?ruleset=normal')
+    })
+
+    it('moves the address along when the stored ruleset changes by another path', async () => {
+        const { router, store } = await open('/items?ruleset=pvp&quality=RARE')
+        store.setRuleset('normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query['ruleset']).toBe('normal')
+        })
+        await flushPromises()
+        expect(store.rulesetKey).toBe('normal')
+        expect(itemKeys().at(-1)).toBe('normal')
+    })
+
+    it('shows the page, not a loading bar for good, after the store changed behind the address', async () => {
+        const { wrapper, store } = await open('/items?ruleset=pvp')
+        store.setRuleset('normal')
+        await vi.waitFor(() => {
+            expect(wrapper.find('.item-filters').exists()).toBe(true)
+        })
     })
 })
