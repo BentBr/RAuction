@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { errorMessageKey } from '@/api/errors'
@@ -24,7 +24,23 @@ watch(
     { immediate: true },
 )
 
+// The selection stays as it was when the change cannot be made (the URL could not be cleared first).
+const changeFailed = ref(false)
+async function choose(key: string): Promise<void> {
+    changeFailed.value = false
+    try {
+        await chooseRuleset(key)
+    } catch {
+        changeFailed.value = true
+    }
+}
+
 // A ruleset without listings in any of its houses is kept in the database but not offered.
+const errorMessages = computed(() => [
+    ...(error.value ? [t(errorMessageKey(error.value))] : []),
+    ...(changeFailed.value ? [t('ruleset.changeFailed')] : []),
+])
+
 const items = computed(() =>
     (rulesets.value ?? []).filter(hasListings).map((ruleset) => ({
         value: ruleset.key,
@@ -43,9 +59,9 @@ const items = computed(() =>
         :model-value="store.rulesetKey"
         :loading="isPending"
         :no-data-text="t('ruleset.none')"
-        :error-messages="error ? [t(errorMessageKey(error))] : []"
+        :error-messages="errorMessages"
         hide-details="auto"
-        @update:model-value="chooseRuleset"
+        @update:model-value="choose"
     />
 </template>
 

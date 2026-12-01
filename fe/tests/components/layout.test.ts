@@ -63,6 +63,25 @@ describe('RulesetPicker', () => {
         expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
     })
 
+    it('keeps the selection and reports it when the change cannot be made', async () => {
+        respondWithRulesets([ruleset('pvp', { name: 'PvP' }), ruleset('normal', { name: 'Normal' })])
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const unhandled = vi.fn()
+        process.on('unhandledRejection', unhandled)
+        try {
+            const { wrapper, pinia, router } = await mountApp(RulesetPicker, { route: '/items?page=2' })
+            await flushPromises()
+            vi.spyOn(router, 'replace').mockRejectedValue(new Error('navigation failed'))
+            wrapper.findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', 'normal')
+            await flushPromises()
+            expect(useRulesetStore(pinia).rulesetKey).toBe('pvp')
+            expect(wrapper.text()).toContain('Could not switch the ruleset. Try again.')
+            expect(unhandled).not.toHaveBeenCalled()
+        } finally {
+            process.off('unhandledRejection', unhandled)
+        }
+    })
+
     it('keeps the stored ruleset while the list is still loading and after it arrives', async () => {
         localStorage.setItem('rauction.ruleset', 'normal')
         let release: (value: unknown) => void = () => {}
