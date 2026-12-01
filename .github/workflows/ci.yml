@@ -440,7 +440,12 @@ jobs:
                       cd pages
                   else
                       mkdir pages && cd pages
-                      git init -b gh-pages
+                      # A new repository must use the object format of the remote, or the
+                      # first push is refused. This job has no checkout, so the format is
+                      # read from the length of the commit id (64 hex digits = SHA-256).
+                      format=sha1
+                      if [ "${#GITHUB_SHA}" -eq 64 ]; then format=sha256; fi
+                      git init -b gh-pages --object-format="$format"
                       git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
                   fi
                   git config user.name 'github-actions[bot]'
