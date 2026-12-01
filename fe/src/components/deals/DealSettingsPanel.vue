@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import type { DealRejection } from '@/api/dealRejection'
 import type { DealThresholds } from '@/api/types'
 import DigitsField from '@/components/common/DigitsField.vue'
-
 import DealSettingsSummary from './DealSettingsSummary.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
 import { readStorage, writeStorage } from '@/utils/safeStorage'
@@ -23,11 +22,10 @@ import {
  * The optional thresholds of the suggested buys. Open by default so the defaults are visible; the
  * user can collapse it (remembered in this browser), and it opens again while a setting is wrong
  * (here, or according to the server's answer in `rejection`). Collapsed, its header sums up the
- * values in effect. An empty field uses the
- * server default, which its placeholder shows once `defaults` is known. A setting the server
- * rejected shows a neutral text at that field when its value is inside the range (a value outside
- * it already shows the range, and is not sent); the server's text is for a rejection that names no
- * setting of this panel.
+ * values in effect. An empty field uses the server default, which its placeholder shows once
+ * `defaults` is known. A setting the server rejected shows a neutral text at that field when its
+ * value is inside the range (a value outside it already shows the range, and is not sent); the
+ * server's text is for a rejection that names no setting of this panel.
  */
 const props = defineProps<{ rejection: DealRejection | null; defaults: DealThresholds | null }>()
 const COLLAPSED_KEY = 'rauction.dealSettingsCollapsed'

@@ -22,7 +22,7 @@ const parts = computed(() =>
 <template>
     <span class="deal-summary text-body-2 text-medium-emphasis">
         <template v-for="(part, index) in parts" :key="part.field">
-            <template v-if="index > 0">{{ ' · ' }}</template><strong
+            <template v-if="index > 0">{{ t('common.separator') }}</template><strong
                 v-if="part.set"
                 class="deal-summary__set text-high-emphasis"
                 >{{ part.text }}</strong

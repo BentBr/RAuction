@@ -12,6 +12,6 @@ export function useDocumentTitle(): void {
     watchEffect(() => {
         const key = route.meta.titleKey
         const title = page.title ?? (key === undefined ? null : t(key))
-        document.title = title === null ? t('app.name') : `${title} · ${t('app.name')}`
+        document.title = title === null ? t('app.name') : `${title}${t('common.separator')}${t('app.name')}`
     })
 }
