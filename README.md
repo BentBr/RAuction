@@ -332,6 +332,6 @@ run with `cargo test -p rauction-arch-tests`.
   tests in Docker, cargo-machete, file size, and the frontend checks (format, lint, knip, typecheck,
   tests) in the node container. Never skip it with `--no-verify`.
 - CI (`.github/workflows/ci.yml`): the same gates plus cargo-deny, commit and branch name checks
-  the OpenAPI drift check, the frontend jobs (format, lint, knip, typecheck, tests, build, coverage with a
+  the OpenAPI drift check, `backend-images` (builds the migrator, scanner and api Dockerfiles without pushing, so a broken `--locked` build fails on the pull request; `fe-image` does the same for the frontend), the frontend jobs (format, lint, knip, typecheck, tests, build, coverage with a
   90 % gate; the types are generated from `fe/openapi.json` first) and infrastructure validation (yamllint, actionlint, hadolint,
   `docker compose config`).

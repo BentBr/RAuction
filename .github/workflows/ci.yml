@@ -183,6 +183,29 @@ jobs:
             - name: Check the nginx configuration
               run: docker run --rm --entrypoint nginx rauction-fe:ci -t
 
+    # The migrator, scanner and api images build with `--locked` from the committed lockfile and
+    # `.sqlx`. Nothing is pushed; the publish workflow builds the same Dockerfiles at release time.
+    backend-images:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                image: [migrator, scanner, api]
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - name: Build the ${{ matrix.image }} image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  file: .docker/${{ matrix.image }}.Dockerfile
+                  push: false
+                  cache-from: type=gha,scope=${{ matrix.image }}
+                  cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
     # Frontend coverage: vitest enforces 90 percent for lines, statements, functions and
     # branches (fe/vitest.config.ts). Read-only token: nothing here publishes.
     fe-coverage:
