@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min_price, median_price FROM item_daily WHERE item_id = $1 AND day = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "min_price"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "median_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "median_price"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "445f2335b9de3c73a2ae389e0a932d0447a9223ce88482477ca37dc5e64ccc43"
+}

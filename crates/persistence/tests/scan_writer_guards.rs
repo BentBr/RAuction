@@ -40,6 +40,21 @@ async fn seed_market(db: &TestDb) {
     markets::upsert(&db.pool, &[House { id: HOUSE, name: "Alliance".to_owned() }]).await.unwrap();
 }
 
+/// `(min_price, median_price)` of the daily row, if there is one.
+async fn daily_prices(db: &TestDb, item: i32, day: &str) -> Option<(i64, i64)> {
+    let day =
+        time::Date::parse(day, time::macros::format_description!("[year]-[month]-[day]")).unwrap();
+    sqlx::query!(
+        "SELECT min_price, median_price FROM item_daily WHERE item_id = $1 AND day = $2",
+        item,
+        day
+    )
+    .fetch_optional(&db.pool)
+    .await
+    .unwrap()
+    .map(|r| (r.min_price, r.median_price))
+}
+
 async fn scan_count(db: &TestDb, status: &str) -> i64 {
     sqlx::query_scalar!("SELECT count(*) FROM scans WHERE status = $1", status)
         .fetch_one(&db.pool)
@@ -94,14 +109,55 @@ async fn a_retraction_fixes_the_daily_row_of_the_earlier_day() {
 
     store_k(&db, datetime!(2026-12-02 01:00 UTC), &c).await;
     assert!(sales_detail(&db).await.is_empty(), "retracted");
-    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((0, 0, None)), "day 2 shows no sale");
+    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, None, "day 2 had only the phantom: no row");
     assert_eq!(daily_sold(&db, 2, "2026-12-02").await, Some((0, 0, None)), "day 3 has none yet");
 
     store_k(&db, datetime!(2026-12-02 02:00 UTC), &[]).await;
     assert_eq!(sales_detail(&db).await, vec![vanished(2, 1, 9000, 3)], "one sale");
     assert_eq!(daily_sold(&db, 2, "2026-12-02").await, Some((1, 1, Some(9000))), "on day 3");
-    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((0, 0, None)), "day 2 stays at 0");
+    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, None, "day 2 stays without a row");
     assert_eq!(daily_sold(&db, 2, DAY).await, Some((0, 0, None)), "day 1 untouched");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_day_that_only_the_phantom_sale_priced_loses_its_row_when_it_is_retracted() {
+    let db = TestDb::new().await;
+    let c = [listing(3, 2, 1, 9000, TimeLeft::VeryLong)];
+    store_k(&db, datetime!(2026-11-30 23:00 UTC), &c).await;
+    store_k(&db, datetime!(2026-12-01 00:30 UTC), &[]).await;
+    assert_eq!(
+        daily_prices(&db, 2, "2026-12-01").await,
+        Some((9000, 9000)),
+        "no snapshot of day 2 lists the item: the sold price stands in"
+    );
+
+    store_k(&db, datetime!(2026-12-02 01:00 UTC), &c).await;
+
+    assert_eq!(daily_prices(&db, 2, "2026-12-01").await, None, "no statistics, no sales: no row");
+    assert_eq!(
+        daily_prices(&db, 2, "2026-11-30").await,
+        Some((9000, 9000)),
+        "the day with statistics keeps its row"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_retraction_recomputes_the_day_from_the_sales_that_remain() {
+    let db = TestDb::new().await;
+    let both =
+        [listing(3, 2, 1, 5000, TimeLeft::VeryLong), listing(4, 2, 1, 9000, TimeLeft::VeryLong)];
+    store_k(&db, datetime!(2026-11-30 23:00 UTC), &both).await;
+    store_k(&db, datetime!(2026-12-01 00:30 UTC), &[]).await;
+    assert_eq!(daily_prices(&db, 2, "2026-12-01").await, Some((5000, 5000)), "both sales");
+    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((2, 2, Some(5000))), "two sold");
+
+    // The cheap listing is back (its sale was a phantom); the dear one really sold.
+    store_k(&db, datetime!(2026-12-02 01:00 UTC), &both[..1]).await;
+
+    assert_eq!(daily_prices(&db, 2, "2026-12-01").await, Some((9000, 9000)), "the remaining sale");
+    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((1, 1, Some(9000))), "one sold");
     db.teardown().await;
 }
 

@@ -124,7 +124,8 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
    versa.
 7. `item_stats` per item and variant: min, `percentile_disc(0.5)` median, quantity sum, count.
 8. Recompute `item_daily` for the UTC day of `modified_at` for the affected keys, plus the days of
-   retracted sales.
+   retracted sales; a key left with neither statistics nor sales that day loses its row (a phantom price
+   never stays as the day's minimum and median).
 9. Set the market's modified and checked (scan start) times.
 
 ## SQLx
