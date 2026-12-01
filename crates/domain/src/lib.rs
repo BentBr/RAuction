@@ -5,6 +5,7 @@
 pub mod catalogue;
 pub mod clock;
 pub mod deals;
+pub mod failure;
 pub mod ids;
 pub mod listing;
 pub mod money;
@@ -17,6 +18,7 @@ pub mod views;
 pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass, NameSource, ResolvedItem};
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use deals::{Deal, DealInput, DealParams, rank, score};
+pub use failure::{FailureKind, STORAGE_FAILURE_PREFIX};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};
 pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};
 pub use money::{Bps, Copper};

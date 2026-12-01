@@ -1,7 +1,6 @@
 //! Suggested buys: scoring, parameters, paging and the cache.
 #![expect(
     clippy::arithmetic_side_effects,
-    clippy::unwrap_used,
     reason = "helper fns outside #[test]: unwrap is the assertion; date arithmetic in fixtures cannot overflow"
 )]
 
@@ -13,6 +12,8 @@ mod common;
 mod daily_fixtures;
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
+#[path = "../../persistence/tests/common/read_reset_fixtures.rs"]
+mod reset_fixtures;
 mod support;
 
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
@@ -21,6 +22,7 @@ use daily_fixtures::{daily, today};
 use fixtures::{HOUSE, items_snapshot, t0};
 use rauction_api::AppState;
 use rauction_domain::FixedClock;
+use reset_fixtures::clear_daily;
 use support::{add_markets, app_state, fails, fixed_clock, ok};
 use time::Duration;
 
@@ -46,10 +48,6 @@ async fn seeded(clock: &FixedClock) -> (TestDb, AppState) {
     .await;
     let state = app_state(&db, clock);
     (db, state)
-}
-
-async fn forget_history(db: &TestDb) {
-    sqlx::query!("DELETE FROM item_daily").execute(&db.pool).await.unwrap();
 }
 
 #[actix_web::test]
@@ -160,7 +158,7 @@ async fn an_identical_request_is_served_from_the_cache_until_a_new_scan_arrives(
     assert_eq!(first["meta"]["total"], 2, "scored on the first request");
 
     // Without history a fresh query would find nothing, so a result here came from memory.
-    forget_history(&db).await;
+    clear_daily(&db).await;
     let second = ok(&state, DEALS).await;
     assert_eq!(second, first, "the second identical request does not query again");
     assert_eq!(state.deal_cache.len(), 1, "one entry");
@@ -179,7 +177,7 @@ async fn a_cached_entry_expires_after_five_minutes() {
     let clock = fixed_clock();
     let (db, state) = seeded(&clock).await;
     assert_eq!(ok(&state, DEALS).await["meta"]["total"], 2, "scored");
-    forget_history(&db).await;
+    clear_daily(&db).await;
 
     clock.set(t0() + Duration::seconds(299));
     assert_eq!(ok(&state, DEALS).await["meta"]["total"], 2, "still cached after 299 seconds");

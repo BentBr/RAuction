@@ -13,4 +13,4 @@ pub use deals::DealDto;
 pub use health::HealthDto;
 pub use items::{HistoryPointDto, ItemDetailDto, ItemDto, ListingDto, VariantDto, display_name};
 pub use markets::{KindStatusDto, MarketDto};
-pub use scans::ScanDto;
+pub use scans::{ScanDto, ScanErrorKind};

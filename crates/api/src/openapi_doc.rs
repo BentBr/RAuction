@@ -5,7 +5,7 @@ use utoipa::OpenApi;
 
 use crate::dto::{
     CategoryDto, DealDto, HealthDto, HistoryPointDto, ItemDetailDto, ItemDto, KindStatusDto,
-    ListingDto, MarketDto, ScanDto, SubclassDto, VariantDto,
+    ListingDto, MarketDto, ScanDto, ScanErrorKind, SubclassDto, VariantDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
 use crate::query::{RangeParam, SortColumn};
@@ -39,6 +39,7 @@ use crate::routes::{categories, deals, health, history, items, listings, markets
         ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, RangeParam, SortColumn,
         HealthDto, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
         VariantDto, ListingDto, HistoryPointDto, DealDto, ScanDto,
+        ScanErrorKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,
         history::HistoryBody, deals::DealListBody, scans::ScanListBody,

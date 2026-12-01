@@ -1413,17 +1413,23 @@
           "id",
           "kind",
           "started_at",
+          "source_modified_at",
           "listing_count",
           "skipped_count",
-          "status"
+          "status",
+          "error"
         ],
         "properties": {
           "error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "What went wrong, for a `failed` scan."
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanErrorKind",
+                "description": "The category of the failure of a `failed` scan; `null` for scans that did not fail.\nThe stored error text is never returned."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "integer",
@@ -1459,6 +1465,18 @@
             "description": "`ok`, `failed` or `rejected` (a snapshot far smaller than the previous one)."
           }
         }
+      },
+      "ScanErrorKind": {
+        "type": "string",
+        "description": "Why a scan failed. The full text stays in the database and the scanner log.",
+        "enum": [
+          "source_unavailable",
+          "source_status",
+          "source_decode",
+          "source_auth",
+          "storage",
+          "unknown"
+        ]
       },
       "ScanListBody": {
         "type": "object",

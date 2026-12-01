@@ -15,7 +15,7 @@ mod support;
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
 use fixtures::{HOUSE, items_snapshot, snapshot, t0};
-use rauction_domain::SnapshotKind;
+use rauction_domain::{STORAGE_FAILURE_PREFIX, SnapshotKind};
 use rauction_persistence::record_failure;
 use support::{add_markets, app_state, fails, fixed_clock, ok};
 use time::Duration;
@@ -104,7 +104,7 @@ async fn the_scan_log_is_newest_first_with_failures_and_paged() {
         HOUSE,
         SnapshotKind::Items,
         t0() + Duration::hours(1),
-        "source timed out",
+        "http error: timed out",
     )
     .await
     .unwrap();
@@ -122,7 +122,7 @@ async fn the_scan_log_is_newest_first_with_failures_and_paged() {
     assert_eq!(newest["started_at"], "2026-11-30T12:00:00Z", "RFC 3339 UTC");
     assert_eq!(newest["source_modified_at"], "2026-11-30T12:00:00Z", "source time");
     let failed = &body["data"][1];
-    assert_eq!(failed["error"], "source timed out", "the failure text: {failed}");
+    assert_eq!(failed["error"], "source_unavailable", "the failure category: {failed}");
     assert!(failed["source_modified_at"].is_null(), "a failure has no source time");
     assert_eq!(body["meta"], serde_json::json!({"page": 1, "size": 50, "total": 3}), "meta");
 
@@ -130,5 +130,54 @@ async fn the_scan_log_is_newest_first_with_failures_and_paged() {
     assert_eq!(paged["data"].as_array().unwrap().len(), 1, "the last scan: {paged}");
     fails(&state, "/api/v1/markets/1/scans?size=101", 400, "invalid_parameter").await;
     fails(&state, "/api/v1/markets/7/scans", 404, "not_found").await;
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn stored_error_text_is_never_returned_only_its_category() {
+    let db = TestDb::new().await;
+    add_markets(&db, &[(1, "Alliance")]).await;
+    let storage = format!(
+        "{STORAGE_FAILURE_PREFIX} duplicate key value violates unique constraint \"scans_ok_unique\" (house_id)=(1)"
+    );
+    let stored = [
+        ("authentication failed", "source_auth"),
+        ("unexpected status 502", "source_status"),
+        ("decode error: expected value at line 1, header x-secret: abc", "source_decode"),
+        (storage.as_str(), "storage"),
+        ("nothing we know", "unknown"),
+    ];
+    for (minutes, (text, _)) in (1_i64..).zip(stored) {
+        record_failure(
+            &db.pool,
+            HOUSE,
+            SnapshotKind::Items,
+            t0() + Duration::minutes(minutes),
+            text,
+        )
+        .await
+        .unwrap();
+    }
+    items_snapshot(&db, t0() + Duration::hours(1), &[(1, 1, "", 1, 10)]).await;
+    let clock = fixed_clock();
+    let state = app_state(&db, &clock);
+
+    let body = ok(&state, "/api/v1/markets/1/scans").await;
+
+    let kinds: Vec<&str> = body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["error"].as_str().unwrap_or("null"))
+        .collect();
+    assert_eq!(
+        kinds,
+        vec!["null", "unknown", "storage", "source_decode", "source_status", "source_auth"],
+        "newest first, null for the scan that did not fail: {body}"
+    );
+    let text = body.to_string();
+    for leaked in ["scans_ok_unique", "house_id", "x-secret", "expected value", "duplicate key"] {
+        assert!(!text.contains(leaked), "{leaked} leaked: {text}");
+    }
     db.teardown().await;
 }

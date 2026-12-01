@@ -87,11 +87,15 @@ impl QueryParams for PageQuery {
     }
 }
 
-/// A text value of at most [`MAX_TEXT_CHARS`] characters.
+/// A text value of at most [`MAX_TEXT_CHARS`] characters without control characters
+/// (the database cannot store a NUL byte, and the others have no place in a name or key).
 fn text(name: &str, value: Option<String>) -> Result<Option<String>, ApiError> {
     match value {
         Some(v) if v.chars().count() > MAX_TEXT_CHARS => {
             Err(ApiError::invalid(name, format!("must be at most {MAX_TEXT_CHARS} characters")))
+        }
+        Some(v) if v.chars().any(char::is_control) => {
+            Err(ApiError::invalid(name, "must not contain control characters"))
         }
         other => Ok(other),
     }
@@ -122,5 +126,9 @@ mod tests {
         assert_eq!(text("search", Some(ok.clone())).unwrap(), Some(ok), "200 characters");
         assert!(text("search", Some("x".repeat(MAX_TEXT_CHARS + 1))).is_err(), "201 characters");
         assert_eq!(text("search", None).unwrap(), None, "absent");
+        for bad in ["a\0b", "tab\there", "line\nbreak", "\u{7f}"] {
+            assert!(text("variant", Some(bad.to_owned())).is_err(), "{bad:?}");
+        }
+        assert_eq!(text("search", Some("Item #3".to_owned())).unwrap().as_deref(), Some("Item #3"));
     }
 }

@@ -319,3 +319,21 @@ async fn history_gives_points_per_scan_or_per_day_and_rejects_a_bad_range() {
     assert_eq!(body["error"]["param"], "query", "{body}");
     db.teardown().await;
 }
+
+#[actix_web::test]
+async fn control_characters_in_a_text_parameter_are_400_naming_it() {
+    let (db, state) = seeded(&fixed_clock()).await;
+
+    for (route, param) in [
+        (format!("{ITEMS}?search=%00"), "search"),
+        (format!("{ITEMS}?search=iron%0Asword"), "search"),
+        (format!("{ITEMS}?quality=%00"), "quality"),
+        (format!("{ITEMS}?quality=EP%09IC"), "quality"),
+        (format!("{ITEMS}/1/listings?variant=%00"), "variant"),
+        (format!("{ITEMS}/1/history?variant=b%3A5%00"), "variant"),
+    ] {
+        let body = fails(&state, &route, 400, "invalid_parameter").await;
+        assert_eq!(body["error"]["param"], param, "{route}: {body}");
+    }
+    db.teardown().await;
+}

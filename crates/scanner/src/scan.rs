@@ -5,7 +5,9 @@
     reason = "the unreachable_pub lint forbids a bare pub here, so pub(crate) is the only fit"
 )]
 
-use rauction_domain::{AuctionSource, Clock, HouseId, Snapshot, SnapshotKind, SourceError};
+use rauction_domain::{
+    AuctionSource, Clock, HouseId, STORAGE_FAILURE_PREFIX, Snapshot, SnapshotKind, SourceError,
+};
 use rauction_persistence::{Db, MarketRow, ScanResult, markets, record_failure, store_snapshot};
 use time::OffsetDateTime;
 use tracing::{error, info, warn};
@@ -114,7 +116,7 @@ pub async fn check_endpoint(
                     Checked { outcome: Outcome::Rejected, seen: touched.seen }
                 }
                 Err(e) => {
-                    let message = format!("storing the snapshot failed: {e}");
+                    let message = format!("{STORAGE_FAILURE_PREFIX} {e}");
                     record(db, endpoint, started_at, &message, since).await
                 }
             }
