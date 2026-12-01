@@ -13,7 +13,7 @@ mod listed;
 use common::TestDb;
 use fixtures::{item, t0};
 use listed::{daily_row, list_items_at};
-use rauction_domain::{Copper, ItemId, Tooltip, TooltipSource, TooltipStat};
+use rauction_domain::{Copper, ItemId, TOOLTIP_SHAPE, Tooltip, TooltipSource, TooltipStat};
 use rauction_persistence::catalogue::{record_lookup_failed, upsert_items};
 use rauction_persistence::tooltips::{
     TooltipBounds, items_needing_tooltip, tooltip, upsert_tooltip,
@@ -41,6 +41,12 @@ fn helm(source: TooltipSource) -> Tooltip {
     tip
 }
 
+/// Catalogue rows for the given IDs: a tooltip belongs to an item.
+async fn seed(db: &TestDb, ids: &[i32]) {
+    let items: Vec<_> = ids.iter().map(|id| item(*id, "Item")).collect();
+    upsert_items(&db.pool, &items, t0()).await.unwrap();
+}
+
 async fn needing(db: &TestDb, now: time::OffsetDateTime) -> Vec<i32> {
     items_needing_tooltip(&db.pool, &bounds_at(now), 100)
         .await
@@ -53,6 +59,7 @@ async fn needing(db: &TestDb, now: time::OffsetDateTime) -> Vec<i32> {
 #[tokio::test]
 async fn a_stored_tooltip_reads_back_with_its_source_and_time() {
     let db = TestDb::new().await;
+    seed(&db, &[1]).await;
     upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Forever)), t0()).await.unwrap();
 
     let stored = tooltip(&db.pool, ItemId(1)).await.unwrap().unwrap();
@@ -70,6 +77,7 @@ async fn a_stored_tooltip_reads_back_with_its_source_and_time() {
 #[tokio::test]
 async fn a_miss_is_a_row_without_a_body_and_an_unknown_item_has_no_row() {
     let db = TestDb::new().await;
+    seed(&db, &[2]).await;
     upsert_tooltip(&db.pool, ItemId(2), None, t0()).await.unwrap();
 
     let stored = tooltip(&db.pool, ItemId(2)).await.unwrap().unwrap();
@@ -83,6 +91,7 @@ async fn a_miss_is_a_row_without_a_body_and_an_unknown_item_has_no_row() {
 #[tokio::test]
 async fn storing_again_replaces_the_row_a_classic_body_by_a_forever_one_and_a_miss_by_a_body() {
     let db = TestDb::new().await;
+    seed(&db, &[1, 2]).await;
     let later = t0() + Duration::days(31);
     upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), t0()).await.unwrap();
     upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Forever)), later).await.unwrap();
@@ -106,6 +115,7 @@ async fn storing_again_replaces_the_row_a_classic_body_by_a_forever_one_and_a_mi
 #[tokio::test]
 async fn the_database_refuses_a_source_without_a_body_and_an_unknown_source() {
     let db = TestDb::new().await;
+    seed(&db, &[1, 2]).await;
     let no_body = sqlx::query!(
         "INSERT INTO item_tooltips (item_id, source, body, fetched_at) \
          VALUES (1, 'forever', NULL, $1)",
@@ -186,5 +196,175 @@ async fn the_limit_caps_the_batch_and_zero_returns_nothing() {
 
     assert_eq!(two, vec![ItemId(1), ItemId(2)], "the lowest IDs first");
     assert!(none.is_empty(), "limit zero");
+    db.teardown().await;
+}
+
+/// Insert a row by hand, as an older version or a bad write would have left it.
+async fn raw_row(db: &TestDb, item: i32, source: &str, body: &str, shape: i16) {
+    sqlx::query!(
+        "INSERT INTO item_tooltips (item_id, source, body, fetched_at, shape) \
+         VALUES ($1, $2, $3::text::jsonb, $4, $5)",
+        item,
+        source,
+        body,
+        t0(),
+        shape,
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_body_of_an_older_shape_reads_as_no_tooltip_and_is_selected_for_refetch() {
+    let db = TestDb::new().await;
+    seed(&db, &[1, 2]).await;
+    let body = serde_json::to_string(&helm(TooltipSource::Forever)).unwrap();
+    raw_row(&db, 1, "forever", &body, TOOLTIP_SHAPE - 1).await;
+    raw_row(&db, 2, "forever", &body, TOOLTIP_SHAPE).await;
+    list_items_at(&db, &[1, 2], t0()).await;
+
+    assert!(tooltip(&db.pool, ItemId(1)).await.unwrap().is_none(), "outdated: not served");
+    assert!(tooltip(&db.pool, ItemId(2)).await.unwrap().is_some(), "current: served");
+    assert_eq!(needing(&db, t0()).await, vec![1], "only the outdated row is fetched again");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_garbage_body_reads_as_no_tooltip_and_is_selected_for_refetch() {
+    let db = TestDb::new().await;
+    seed(&db, &[1, 2, 3]).await;
+    raw_row(&db, 1, "forever", "\"junk\"", TOOLTIP_SHAPE).await;
+    raw_row(&db, 2, "classic", r#"{"source":"forever"}"#, TOOLTIP_SHAPE).await;
+    raw_row(&db, 3, "forever", r#"{"source":"forever","stats":5}"#, TOOLTIP_SHAPE).await;
+    list_items_at(&db, &[1, 2, 3], t0()).await;
+
+    for id in [1, 3] {
+        assert!(tooltip(&db.pool, ItemId(id)).await.unwrap().is_none(), "item {id}: no tooltip");
+    }
+    assert_eq!(
+        needing(&db, t0()).await,
+        vec![1, 2],
+        "a body that is no object or names another source than its column is selected; a wrong type inside is only caught on read"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_outdated_row_is_replaced_whatever_the_new_result_is() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    let body = serde_json::to_string(&helm(TooltipSource::Forever)).unwrap();
+    raw_row(&db, 1, "forever", &body, TOOLTIP_SHAPE - 1).await;
+
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), t0()).await.unwrap();
+
+    let stored = tooltip(&db.pool, ItemId(1)).await.unwrap().unwrap();
+    assert_eq!(
+        stored.tooltip.map(|t| t.source),
+        Some(TooltipSource::Classic),
+        "no hold on old data"
+    );
+    db.teardown().await;
+}
+
+async fn source_of(db: &TestDb, item: i32) -> Option<TooltipSource> {
+    tooltip(&db.pool, ItemId(item)).await.unwrap().and_then(|s| s.tooltip).map(|t| t.source)
+}
+
+#[tokio::test]
+async fn a_first_worse_result_keeps_the_better_tooltip_and_the_same_result_again_replaces_it() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    list_items_at(&db, &[1], t0()).await;
+    let forever = helm(TooltipSource::Forever);
+    upsert_tooltip(&db.pool, ItemId(1), Some(&forever), t0()).await.unwrap();
+
+    let first = t0() + Duration::days(100);
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), first).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "kept after one Classic");
+    assert!(!needing(&db, first).await.contains(&1), "not asked again right away");
+    assert!(
+        !needing(&db, first + Duration::days(RETRY_DAYS)).await.contains(&1),
+        "nor on the boundary"
+    );
+    assert_eq!(needing(&db, first + Duration::days(RETRY_DAYS + 1)).await, vec![1], "after");
+
+    let second = first + Duration::days(RETRY_DAYS + 1);
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), second).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Classic), "the repeat replaces it");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_nothing_found_result_follows_the_same_rule_and_a_different_one_starts_over() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Forever)), t0()).await.unwrap();
+    let day = |n| t0() + Duration::days(n);
+
+    upsert_tooltip(&db.pool, ItemId(1), None, day(100)).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "a miss is held");
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), day(108))
+        .await
+        .unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "a different worse result");
+    upsert_tooltip(&db.pool, ItemId(1), None, day(116)).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "the miss starts over");
+    upsert_tooltip(&db.pool, ItemId(1), None, day(124)).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, None, "the miss repeated");
+    let stored = tooltip(&db.pool, ItemId(1)).await.unwrap().unwrap();
+    assert_eq!((stored.tooltip, stored.fetched_at), (None, day(124)), "now a recorded miss");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_good_result_clears_a_held_downgrade() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Forever)), t0()).await.unwrap();
+    upsert_tooltip(&db.pool, ItemId(1), None, t0() + Duration::days(10)).await.unwrap();
+    upsert_tooltip(
+        &db.pool,
+        ItemId(1),
+        Some(&helm(TooltipSource::Forever)),
+        t0() + Duration::days(20),
+    )
+    .await
+    .unwrap();
+
+    upsert_tooltip(&db.pool, ItemId(1), None, t0() + Duration::days(30)).await.unwrap();
+
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "the old hold was cleared");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_classic_body_is_kept_on_a_first_miss_too() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), t0()).await.unwrap();
+
+    upsert_tooltip(&db.pool, ItemId(1), None, t0() + Duration::days(31)).await.unwrap();
+
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Classic), "kept");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_tooltip_needs_its_item_and_goes_with_it() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    upsert_tooltip(&db.pool, ItemId(1), None, t0()).await.unwrap();
+
+    let orphan = upsert_tooltip(&db.pool, ItemId(9), None, t0()).await;
+    assert!(orphan.is_err(), "no tooltip without an items row");
+
+    sqlx::query!("DELETE FROM items").execute(&db.pool).await.unwrap();
+    let rows = sqlx::query_scalar!("SELECT count(*) FROM item_tooltips")
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(rows, Some(0), "clearing items leaves no tooltip behind");
     db.teardown().await;
 }

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT body, shape, downgrade_to FROM item_tooltips WHERE item_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "body",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "item_tooltips",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "shape",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "item_tooltips",
+            "name": "shape"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "downgrade_to",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "item_tooltips",
+            "name": "downgrade_to"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "c96139552702dfba58374b9f99c3a90cb0d491be361cd1b0aac6f525392013c4"
+}

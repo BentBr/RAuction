@@ -4,9 +4,10 @@
 //! table is bounded by the `items` table (one row per item), so the prune has
 //! nothing to delete here.
 
-use rauction_domain::{ItemId, Tooltip};
+use rauction_domain::{Found, ItemId, TOOLTIP_SHAPE, Tooltip, Verdict, judge};
 use sqlx::PgPool;
 use time::OffsetDateTime;
+use tracing::warn;
 
 use crate::catalogue::discovery_start;
 use crate::error::PersistenceError;
@@ -32,12 +33,26 @@ pub struct StoredTooltip {
     pub fetched_at: OffsetDateTime,
 }
 
-/// Store the result of one lookup, replacing what was there: a tooltip, or `None`
-/// for "looked up, nothing there".
+/// What is stored for an item, as far as a new result is compared with it. A body of an
+/// older shape or one that does not decode counts as nothing, so it is always replaced.
+fn stored_found(source_body: Option<serde_json::Value>, shape: i16) -> Found {
+    let usable = source_body
+        .filter(|_| shape >= TOOLTIP_SHAPE)
+        .and_then(|body| serde_json::from_value::<Tooltip>(body).ok());
+    Found::of(usable.as_ref())
+}
+
+/// Store the result of one lookup: a tooltip, or `None` for "looked up, nothing there".
+///
+/// A result at least as good as the stored tooltip replaces the row. A worse one (a Classic
+/// tooltip over a Forever one, nothing over either) leaves the stored tooltip in place and
+/// only remembers that it was seen; it replaces the tooltip when the same worse result comes
+/// again at the next check ([`judge`]). A stored body of an older shape or one that does not
+/// decode is replaced by whatever comes. The row is written in the current shape.
 ///
 /// # Errors
 /// [`PersistenceError::Json`] when the tooltip cannot be encoded,
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure (also an item without an `items` row).
 pub async fn upsert_tooltip(
     pool: &PgPool,
     item: ItemId,
@@ -46,17 +61,47 @@ pub async fn upsert_tooltip(
 ) -> Result<(), PersistenceError> {
     let body = tooltip.map(serde_json::to_value).transpose()?;
     let source = tooltip.map(|t| t.source.as_str());
-    sqlx::query!(
-        "INSERT INTO item_tooltips (item_id, source, body, fetched_at) VALUES ($1, $2, $3, $4) \
-         ON CONFLICT (item_id) DO UPDATE SET \
-             source = EXCLUDED.source, body = EXCLUDED.body, fetched_at = EXCLUDED.fetched_at",
-        item.0,
-        source,
-        body,
-        now,
+    let result = Found::of(tooltip);
+    let mut tx = pool.begin().await?;
+    let row = sqlx::query!(
+        "SELECT body, shape, downgrade_to FROM item_tooltips WHERE item_id = $1 FOR UPDATE",
+        item.0
     )
-    .execute(pool)
+    .fetch_optional(&mut *tx)
     .await?;
+    let pending = row.as_ref().and_then(|r| r.downgrade_to.as_deref()).and_then(Found::parse);
+    let stored = row.map_or(Found::Nothing, |r| stored_found(r.body, r.shape));
+    match judge(stored, pending, result) {
+        Verdict::Replace => {
+            sqlx::query!(
+                "INSERT INTO item_tooltips (item_id, source, body, fetched_at, shape) \
+                 VALUES ($1, $2, $3, $4, $5) \
+                 ON CONFLICT (item_id) DO UPDATE SET \
+                     source = EXCLUDED.source, body = EXCLUDED.body, \
+                     fetched_at = EXCLUDED.fetched_at, shape = EXCLUDED.shape, \
+                     downgrade_to = NULL, downgrade_seen_at = NULL",
+                item.0,
+                source,
+                body,
+                now,
+                TOOLTIP_SHAPE,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        Verdict::Hold => {
+            sqlx::query!(
+                "UPDATE item_tooltips SET downgrade_to = $2, downgrade_seen_at = $3 \
+                 WHERE item_id = $1",
+                item.0,
+                result.as_str(),
+                now,
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
     Ok(())
 }
 
@@ -66,8 +111,11 @@ pub async fn upsert_tooltip(
 /// row in the discovery window (the day before `bounds.retry_before`), and it has no
 /// row, or a row without a tooltip fetched before `retry_before`, or a Classic
 /// tooltip fetched before `classic_before`, or a Forever tooltip fetched before
-/// `forever_before`. Placeholders (empty name) and items without an `items` row are
-/// never returned.
+/// `forever_before`, or a row whose body is of an older shape or is not an object of its
+/// own source (a body that is an object of the right source but fails to decode is only
+/// caught when it is read), or a row that holds a worse result seen before
+/// `retry_before` (such a row is not selected by its age). Placeholders (empty name) and
+/// items without an `items` row are never returned.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -84,15 +132,21 @@ pub async fn items_needing_tooltip(
            AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
                             UNION SELECT item_id FROM item_daily WHERE day >= $5) \
            AND (t.item_id IS NULL \
-                OR (t.source IS NULL AND t.fetched_at < $1) \
-                OR (t.source = 'classic' AND t.fetched_at < $2) \
-                OR (t.source = 'forever' AND t.fetched_at < $3)) \
+                OR (t.body IS NOT NULL AND (t.shape < $6 \
+                    OR jsonb_typeof(t.body) <> 'object' \
+                    OR t.body ->> 'source' IS DISTINCT FROM t.source)) \
+                OR (t.body IS NULL AND t.fetched_at < $1) \
+                OR t.downgrade_seen_at < $1 \
+                OR (t.downgrade_seen_at IS NULL \
+                    AND ((t.source = 'classic' AND t.fetched_at < $2) \
+                      OR (t.source = 'forever' AND t.fetched_at < $3)))) \
          ORDER BY items.id LIMIT $4",
         bounds.retry_before,
         bounds.classic_before,
         bounds.forever_before,
         limit,
         since,
+        TOOLTIP_SHAPE,
     )
     .fetch_all(pool)
     .await?;
@@ -101,21 +155,38 @@ pub async fn items_needing_tooltip(
 
 /// The stored result for `item`; `None` when it was never looked up.
 ///
+/// Also `None` when the stored body is of an older shape or does not decode (a warning is
+/// logged; the next tooltip pass fetches it again), so a stored tooltip never makes a read fail.
+///
 /// # Errors
-/// [`PersistenceError::Json`] when the stored body does not match [`Tooltip`],
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn tooltip(
     pool: &PgPool,
     item: ItemId,
 ) -> Result<Option<StoredTooltip>, PersistenceError> {
-    let row = sqlx::query!("SELECT body, fetched_at FROM item_tooltips WHERE item_id = $1", item.0)
-        .fetch_optional(pool)
-        .await?;
-    row.map(|r| {
-        Ok(StoredTooltip {
-            tooltip: r.body.map(serde_json::from_value).transpose()?,
-            fetched_at: r.fetched_at,
-        })
-    })
-    .transpose()
+    let row = sqlx::query!(
+        "SELECT body, shape, fetched_at FROM item_tooltips WHERE item_id = $1",
+        item.0
+    )
+    .fetch_optional(pool)
+    .await?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let Some(body) = row.body else {
+        return Ok(Some(StoredTooltip { tooltip: None, fetched_at: row.fetched_at }));
+    };
+    if row.shape < TOOLTIP_SHAPE {
+        warn!(%item, shape = row.shape, current = TOOLTIP_SHAPE, "stored tooltip is of an older shape, ignored");
+        return Ok(None);
+    }
+    match serde_json::from_value::<Tooltip>(body) {
+        Ok(tooltip) => {
+            Ok(Some(StoredTooltip { tooltip: Some(tooltip), fetched_at: row.fetched_at }))
+        }
+        Err(error) => {
+            warn!(%item, %error, "stored tooltip does not decode, ignored");
+            Ok(None)
+        }
+    }
 }

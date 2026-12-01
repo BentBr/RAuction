@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT body, fetched_at FROM item_tooltips WHERE item_id = $1",
+  "query": "SELECT body, shape, fetched_at FROM item_tooltips WHERE item_id = $1",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "shape",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "item_tooltips",
+            "name": "shape"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "fetched_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -33,8 +44,9 @@
     },
     "nullable": [
       true,
+      false,
       false
     ]
   },
-  "hash": "5713c011da34ecde1716ff99110b0bdf64bbcd7ee5ff728485dc537061c73ce4"
+  "hash": "e336dc7f0bac7f3f38ad98484bf294080278a0f2f3372feeace4282490445bba"
 }

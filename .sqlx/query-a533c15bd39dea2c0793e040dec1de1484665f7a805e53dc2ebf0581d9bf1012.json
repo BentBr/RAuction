@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT items.id FROM items LEFT JOIN item_tooltips t ON t.item_id = items.id WHERE items.name <> '' AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $5) AND (t.item_id IS NULL OR (t.body IS NOT NULL AND (t.shape < $6 OR jsonb_typeof(t.body) <> 'object' OR t.body ->> 'source' IS DISTINCT FROM t.source)) OR (t.body IS NULL AND t.fetched_at < $1) OR t.downgrade_seen_at < $1 OR (t.downgrade_seen_at IS NULL AND ((t.source = 'classic' AND t.fetched_at < $2) OR (t.source = 'forever' AND t.fetched_at < $3)))) ORDER BY items.id LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Date",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a533c15bd39dea2c0793e040dec1de1484665f7a805e53dc2ebf0581d9bf1012"
+}
