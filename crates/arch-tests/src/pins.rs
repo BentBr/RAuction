@@ -76,15 +76,12 @@ pub fn check_action_pins(path: &str, yaml: &str) -> Vec<Violation> {
 fn commands(script: &str) -> Vec<String> {
     let mut joined = String::new();
     for line in script.lines() {
-        match line.trim_end().strip_suffix('\\') {
-            Some(head) => {
-                joined.push_str(head);
-                joined.push(' ');
-            }
-            None => {
-                joined.push_str(line);
-                joined.push('\n');
-            }
+        if let Some(head) = line.trim_end().strip_suffix('\\') {
+            joined.push_str(head);
+            joined.push(' ');
+        } else {
+            joined.push_str(line);
+            joined.push('\n');
         }
     }
     let plain: String = joined
@@ -106,15 +103,17 @@ fn commands(script: &str) -> Vec<String> {
 /// `cargo binstall`) `crate@X`.
 fn names_version(command: &str) -> bool {
     let tokens: Vec<&str> = command.split_whitespace().collect();
-    tokens.iter().enumerate().any(|(index, token)| {
-        (*token == "--version" && tokens.get(index + 1).is_some())
-            || token.strip_prefix("--version=").is_some_and(|value| !value.is_empty())
-            || (command.contains("cargo binstall ")
-                && !token.starts_with('-')
-                && token
-                    .split_once('@')
-                    .is_some_and(|(name, version)| !name.is_empty() && !version.is_empty()))
-    })
+    let followed = tokens.iter().zip(tokens.iter().skip(1));
+    let spaced = followed.into_iter().any(|(flag, _)| *flag == "--version");
+    spaced
+        || tokens.iter().any(|token| {
+            token.strip_prefix("--version=").is_some_and(|value| !value.is_empty())
+                || (command.contains("cargo binstall ")
+                    && !token.starts_with('-')
+                    && token
+                        .split_once('@')
+                        .is_some_and(|(name, version)| !name.is_empty() && !version.is_empty()))
+        })
 }
 
 /// Violations for a `cargo install` or `cargo binstall` in a `run` script that does not name the

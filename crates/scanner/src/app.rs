@@ -97,7 +97,8 @@ pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), Scanner
 
     let source: Arc<dyn AuctionSource> = client;
     let mut scanner =
-        Scanner::new(source, Arc::clone(&clock), cadence, house_sets(&settings.installation));
+        Scanner::new(source, Arc::clone(&clock), cadence, house_sets(&settings.installation))
+            .with_stats_retention_days(settings.scan.retention_item_stats_days);
     scan_loop(&db, &mut scanner, &*clock, &round_done, stop).await;
 
     if let Err(e) = catalogue.await {

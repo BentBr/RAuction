@@ -13,7 +13,7 @@ mod scan;
 
 use common::TestDb;
 use rauction_domain::{House, Listing, SnapshotKind, TimeLeft};
-use rauction_persistence::{ScanResult, markets};
+use rauction_persistence::{ScanResult, StoreOptions, markets, store_snapshot_with};
 use scan::{
     HOUSE, active_count, bulk, daily_sold, listing, outcome_of, sales, sales_detail, store,
     store_in, t0, t1,
@@ -140,6 +140,57 @@ async fn a_day_that_only_the_phantom_sale_priced_loses_its_row_when_it_is_retrac
         Some((9000, 9000)),
         "the day with statistics keeps its row"
     );
+    db.teardown().await;
+}
+
+/// A retraction at `retract_at` with the statistics bound `since`, after a sale on 2026-12-01
+/// whose day has no statistics (the sold price stands in for them).
+async fn retraction_with_bound(db: &TestDb, since: Option<OffsetDateTime>) {
+    let c = [listing(3, 2, 1, 9000, TimeLeft::VeryLong)];
+    store_k(db, datetime!(2026-11-30 23:00 UTC), &c).await;
+    store_k(db, datetime!(2026-12-01 00:30 UTC), &[]).await;
+    let retract_at = datetime!(2026-12-10 01:00 UTC);
+    let mut all = c.to_vec();
+    all.push(keeper());
+    let options = StoreOptions { skipped: 0, stats_since: since };
+    store_snapshot_with(
+        &db.pool,
+        HOUSE,
+        SnapshotKind::Items,
+        retract_at,
+        retract_at,
+        &all,
+        &options,
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_retracted_day_inside_the_statistics_retention_is_still_rebuilt() {
+    let db = TestDb::new().await;
+
+    retraction_with_bound(&db, Some(datetime!(2026-11-30 01:00 UTC))).await;
+
+    assert!(sales_detail(&db).await.is_empty(), "the phantom sale is gone");
+    assert_eq!(daily_prices(&db, 2, "2026-12-01").await, None, "day 12-01 is after 11-30: removed");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_retracted_day_at_or_past_the_statistics_retention_keeps_its_row() {
+    let db = TestDb::new().await;
+
+    // The statistics are kept from 2026-12-01 10:00 on: the day 12-01 may already have lost some.
+    retraction_with_bound(&db, Some(datetime!(2026-12-01 10:00 UTC))).await;
+
+    assert!(sales_detail(&db).await.is_empty(), "the phantom sale itself is still removed");
+    assert_eq!(
+        daily_prices(&db, 2, "2026-12-01").await,
+        Some((9000, 9000)),
+        "the daily row of a day that may have lost its statistics is left as it was"
+    );
+    assert_eq!(daily_sold(&db, 2, "2026-12-01").await, Some((1, 1, Some(9000))), "untouched");
     db.teardown().await;
 }
 

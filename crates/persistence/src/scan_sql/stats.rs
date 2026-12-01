@@ -41,6 +41,10 @@ pub(crate) async fn write_item_stats(
 /// `retracted`. Each row is rebuilt from all `item_stats` and `sales_est` rows
 /// of its day in this house.
 ///
+/// A retracted day is only touched while its statistics can still exist: when the scope has a
+/// `stats_since`, days up to and including its UTC day keep their row as it is (their
+/// statistics may be pruned, so recomputing or removing would lose history).
+///
 /// A key with statistics or sales that day takes them. An item that sold out
 /// without being listed in any snapshot of the day has no statistics; its row
 /// then takes the sold prices as min and median and 0 as average quantity, so
@@ -68,6 +72,8 @@ pub(crate) async fn recompute_daily(
              UNION \
              SELECT (r.at AT TIME ZONE 'UTC')::date, r.item_id, r.variant \
              FROM UNNEST($4::timestamptz[], $5::int4[], $6::text[]) AS r(at, item_id, variant) \
+             WHERE $7::timestamptz IS NULL \
+                OR (r.at AT TIME ZONE 'UTC')::date > ($7::timestamptz AT TIME ZONE 'UTC')::date \
          ), spans AS ( \
              SELECT d, item_id, variant, (d::timestamp AT TIME ZONE 'UTC') AS start, \
                     ((d + 1)::timestamp AT TIME ZONE 'UTC') AS stop \
@@ -120,6 +126,7 @@ pub(crate) async fn recompute_daily(
         &ats,
         &items,
         &variants,
+        scope.stats_since,
     )
     .execute(conn)
     .await?;

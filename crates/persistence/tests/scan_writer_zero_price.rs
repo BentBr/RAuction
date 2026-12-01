@@ -3,12 +3,12 @@
 
 #![expect(
     clippy::unwrap_used,
-    clippy::arithmetic_side_effects,
-    reason = "test helpers outside #[test] fns: unwrap is the assertion, fixture arithmetic cannot overflow"
+    reason = "test helpers outside #[test] fns: unwrap is the assertion"
 )]
 
 mod common;
 #[path = "common/scan.rs"]
+#[expect(dead_code, reason = "this file uses part of the shared helpers")]
 mod scan;
 
 use common::TestDb;

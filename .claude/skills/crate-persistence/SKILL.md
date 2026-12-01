@@ -125,7 +125,7 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
 7. `item_stats` per item and variant: min, `percentile_disc(0.5)` median, quantity sum, count.
 8. Recompute `item_daily` for the UTC day of `modified_at` for the affected keys, plus the days of
    retracted sales; a key left with neither statistics nor sales that day loses its row (a phantom price
-   never stays as the day's minimum and median).
+   never stays as the day's minimum and median). Retracted days are only touched when they are after the UTC day of `StoreOptions::stats_since` (`store_snapshot_with`; the scanner passes now minus the statistics retention); older days keep their row. `store_snapshot` is the same without a bound. A listing priced at 0 or below (stored before such auctions were skipped at parse time) is ended as unknown and never produces a sale, vanished or decrease.
 9. Set the market's modified and checked (scan start) times.
 
 ## SQLx
