@@ -16,7 +16,6 @@ use common::TestDb;
 use rauction_api::{AppState, build_app};
 use rauction_config::DealSettings;
 use rauction_domain::FixedClock;
-use rauction_persistence::Db;
 use time::macros::datetime;
 
 const ORIGIN: &str = "http://rauction.docker";
@@ -31,7 +30,7 @@ async fn call(
 ) -> (u16, Option<String>) {
     let clock = FixedClock::new(datetime!(2026-11-30 10:00 UTC));
     let deals = DealSettings::from_map(&std::collections::HashMap::new()).unwrap();
-    let state = AppState::new(Db::from(db.pool.clone()), Arc::new(clock), deals);
+    let state = AppState::new(db.read_only.clone(), Arc::new(clock), deals);
     let app = test::init_service(build_app(state, allowed)).await;
     let mut request = TestRequest::default()
         .method(method.clone())
@@ -80,7 +79,7 @@ async fn the_request_id_header_may_be_sent_and_read_cross_origin() {
     let db = TestDb::new().await;
     let clock = FixedClock::new(datetime!(2026-11-30 10:00 UTC));
     let deals = DealSettings::from_map(&std::collections::HashMap::new()).unwrap();
-    let state = AppState::new(Db::from(db.pool.clone()), Arc::new(clock), deals);
+    let state = AppState::new(db.read_only.clone(), Arc::new(clock), deals);
     let app = test::init_service(build_app(state, &[ORIGIN.to_owned()])).await;
 
     let preflight = test::call_service(

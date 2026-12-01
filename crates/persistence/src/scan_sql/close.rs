@@ -13,7 +13,8 @@ const BUCKETS: [TimeLeft; 4] =
     [TimeLeft::Short, TimeLeft::Medium, TimeLeft::Long, TimeLeft::VeryLong];
 
 /// Active listings of this house and kind that are staged with a lower quantity
-/// sold the difference at the price they had. Must run before [`upsert`].
+/// sold the difference at the price they had; a listing priced at 0 or below (stored before
+/// such auctions were skipped) is no sale. Must run before [`upsert`].
 const DECREASES: &str = "\
 INSERT INTO sales_est (scan_id, house_id, item_id, variant, quantity, unit_price, at, auction_id, cause)
 SELECT $1::int8, $2::int4, l.item_id, l.variant, l.quantity - s.quantity, l.unit_price,
@@ -21,7 +22,7 @@ SELECT $1::int8, $2::int4, l.item_id, l.variant, l.quantity - s.quantity, l.unit
 FROM listings l
 JOIN scan_listing s ON s.auction_id = l.auction_id
 WHERE l.house_id = $2::int4 AND l.kind = $3::text AND l.ended_at IS NULL
-  AND s.quantity < l.quantity";
+  AND s.quantity < l.quantity AND l.unit_price > 0";
 
 /// Staged listings whose stored row is already ended come back: the sale that
 /// was recorded when they vanished was phantom. Its `vanished` rows go (the
@@ -48,13 +49,15 @@ ON CONFLICT (house_id, auction_id) DO UPDATE SET
 
 /// Sold when the time since the listing was last seen is non-negative and
 /// strictly below its bucket's guaranteed remaining time; this is
-/// `rauction_domain::outcome_for_missing`, with the thresholds bound ($4, $5).
+/// `rauction_domain::outcome_for_missing`, with the thresholds bound ($4, $5). A listing priced
+/// at 0 or below (stored before such auctions were skipped) is never a sale: it ends as unknown.
 const CLOSE: &str = "\
 WITH closed AS (
     UPDATE listings l SET
         ended_at = $3::timestamptz,
         outcome = CASE
-            WHEN $3::timestamptz >= l.last_seen_at
+            WHEN l.unit_price > 0
+             AND $3::timestamptz >= l.last_seen_at
              AND $3::timestamptz < l.last_seen_at + th.secs * interval '1 second'
             THEN 'sold_est' ELSE 'unknown' END
     FROM UNNEST($4::text[], $5::int8[]) AS th(time_left, secs)

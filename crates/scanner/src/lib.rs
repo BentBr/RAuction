@@ -13,7 +13,7 @@ mod scan;
 mod settings;
 mod shutdown;
 
-pub use app::run;
+pub use app::{run, serve};
 pub use catalogue_sync::sync_catalogue;
 pub use error::ScannerError;
 pub use prune::{PruneLimits, PruneRun, prune, prune_due, prune_loop};

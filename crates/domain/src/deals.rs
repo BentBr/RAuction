@@ -57,12 +57,17 @@ pub struct Deal {
 /// or volume, nothing cheap enough, cap of zero, non-positive profit or any
 /// arithmetic overflow).
 ///
+/// A reference price or a listed unit price of zero or below is bad data, never a deal.
+///
 /// Walks `cheapest` (unit price ascending) while the price is at or below
 /// `reference - min_discount`, taking units until the cap
 /// `floor(sold_per_day * max_share)` is reached.
 #[must_use]
 pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
     if input.days < params.min_days || input.sold_per_day < params.min_sold_per_day {
+        return None;
+    }
+    if input.reference_price.0 <= 0 || input.cheapest.iter().any(|&(price, _)| price.0 <= 0) {
         return None;
     }
     let threshold = input
@@ -128,7 +133,8 @@ pub fn deal_order(a: &Deal, b: &Deal) -> Ordering {
         .then_with(|| a.variant.cmp(&b.variant))
 }
 
-/// Order by [`deal_order`].
+/// Order by [`deal_order`]: expected profit descending, ties broken by item id ascending and
+/// then by variant key ascending, so equal profits always come out in the same order.
 #[must_use]
 pub fn rank(mut deals: Vec<Deal>) -> Vec<Deal> {
     deals.sort_by(deal_order);
@@ -206,6 +212,21 @@ mod tests {
     }
 
     #[test]
+    fn a_zero_or_negative_price_is_no_deal_and_does_not_panic() {
+        for reference in [0, -1, i64::MIN] {
+            let input = DealInput { reference_price: Copper(reference), ..base() };
+            assert!(score(&input, &params()).is_none(), "reference {reference}");
+        }
+        for price in [0, -5, i64::MIN] {
+            let input = with_cheapest(vec![(Copper(price), 10), (Copper(600), 10)]);
+            assert!(score(&input, &params()).is_none(), "listed at {price}");
+        }
+        let free = DealInput { reference_price: Copper(0), ..with_cheapest(vec![(Copper(0), 5)]) };
+        assert!(score(&free, &params()).is_none(), "everything free is not a deal either");
+        assert!(score(&base(), &params()).is_some(), "the same input with real prices scores");
+    }
+
+    #[test]
     fn takes_cheap_listing_within_cap() {
         let d = score(&base(), &params()).unwrap();
         assert_eq!(
@@ -274,6 +295,22 @@ mod tests {
         };
         let p = DealParams { max_share: Bps::new(10_000).unwrap(), ..params() };
         assert!(score(&input, &p).is_none(), "cost overflows i64");
+    }
+
+    #[test]
+    fn equal_profits_rank_by_item_then_variant_whatever_the_input_order() {
+        let of = |item: i32, variant: &str| Deal {
+            variant: Variant::from_stored(variant),
+            ..deal_with(item, 500)
+        };
+        let expected = vec![of(1, ""), of(1, "b:5"), of(1, "m:1=1"), of(2, ""), of(2, "b:1")];
+        let mut shuffled = vec![of(2, "b:1"), of(1, "m:1=1"), of(1, ""), of(2, ""), of(1, "b:5")];
+
+        assert_eq!(rank(shuffled.clone()), expected, "one input order");
+        shuffled.reverse();
+        assert_eq!(rank(shuffled), expected, "the reverse order gives the same ranking");
+        let richer = vec![of(9, "z"), Deal { expected_profit: Copper(501), ..of(9, "a") }];
+        assert_eq!(rank(richer)[0].variant.as_str(), "a", "profit still comes first");
     }
 
     #[test]

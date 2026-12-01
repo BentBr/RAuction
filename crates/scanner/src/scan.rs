@@ -9,7 +9,9 @@ use rauction_domain::{
     AuctionSource, Clock, House, HouseAssignment, HouseId, HouseSet, NOT_MODIFIED_WITHOUT_SNAPSHOT,
     STORAGE_FAILURE_PREFIX, Snapshot, SnapshotKind, SourceError, assignments,
 };
-use rauction_persistence::{Db, MarketRow, ScanResult, markets, record_failure, store_snapshot};
+use rauction_persistence::{
+    Db, MarketRow, ScanResult, StoreOptions, markets, record_failure, store_snapshot_with,
+};
 use time::OffsetDateTime;
 use tracing::{error, info, warn};
 
@@ -76,7 +78,9 @@ pub(crate) const fn modified_at(row: &MarketRow, kind: SnapshotKind) -> Option<O
 
 /// Ask the source for `endpoint` and write the answer.
 ///
-/// `since` goes out as `If-Modified-Since`. Every failure is recorded and
+/// `since` goes out as `If-Modified-Since`. `stats_days` is the retention of the per-scan
+/// statistics in days (`None`: unbounded); a snapshot that retracts an earlier sale rebuilds only
+/// the daily rows of days those statistics still cover. Every failure is recorded and
 /// returned as [`Outcome::Failed`]; nothing here stops the caller from going on
 /// with the next endpoint.
 pub async fn check_endpoint(
@@ -85,6 +89,7 @@ pub async fn check_endpoint(
     clock: &dyn Clock,
     endpoint: Endpoint,
     since: Option<OffsetDateTime>,
+    stats_days: Option<u16>,
 ) -> Checked {
     let started_at = clock.now();
     let Endpoint { house, kind } = endpoint;
@@ -98,8 +103,12 @@ pub async fn check_endpoint(
         }
         Ok(Snapshot::Fresh { modified_at, listings, skipped }) => {
             let seen = Some(since.map_or(modified_at, |s| s.max(modified_at)));
+            let stats_since = stats_days
+                .and_then(|days| started_at.checked_sub(time::Duration::days(i64::from(days))));
+            let options = StoreOptions { skipped, stats_since };
             let stored =
-                store_snapshot(db, house, kind, started_at, modified_at, &listings, skipped).await;
+                store_snapshot_with(db, house, kind, started_at, modified_at, &listings, &options)
+                    .await;
             match stored {
                 Ok(ScanResult::Stored { sold_est, unknown, .. }) => {
                     info!(
@@ -278,7 +287,8 @@ pub async fn scan_once(
         for kind in KINDS {
             let since =
                 rows.iter().find(|r| r.house_id == house).and_then(|r| modified_at(r, kind));
-            let checked = check_endpoint(db, source, clock, Endpoint { house, kind }, since).await;
+            let checked =
+                check_endpoint(db, source, clock, Endpoint { house, kind }, since, None).await;
             report.count(checked.outcome);
         }
     }

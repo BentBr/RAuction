@@ -1,4 +1,5 @@
-use rauction_domain::Deal;
+use rauction_config::DealSettings;
+use rauction_domain::{Deal, DealParams};
 use serde::Serialize;
 use utoipa::ToSchema;
 
@@ -52,5 +53,63 @@ impl DealDto {
             estimated_sold_per_day: deal.sold_per_day,
             days: deal.days,
         }
+    }
+}
+
+/// The five thresholds of the suggested buys. The auction house cut is not one of them: it is
+/// not a request setting.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct DealThresholdsDto {
+    /// Cheap listings are at or below the reference price minus this share, in basis points.
+    pub min_discount_bps: u32,
+    /// Minimum estimated units sold per day.
+    pub min_sold_per_day: u32,
+    /// The quantity to buy is capped at this share of the estimated sold per day, in basis
+    /// points.
+    pub max_share_bps: u32,
+    /// Complete UTC days the reference price and the sold estimate look back.
+    pub window_days: u32,
+    /// Days of history an item needs.
+    pub min_days: u32,
+}
+
+impl From<&DealParams> for DealThresholdsDto {
+    fn from(params: &DealParams) -> Self {
+        Self {
+            min_discount_bps: params.min_discount.get(),
+            min_sold_per_day: params.min_sold_per_day,
+            max_share_bps: params.max_share.get(),
+            window_days: params.window_days.into(),
+            min_days: params.min_days.into(),
+        }
+    }
+}
+
+impl From<&DealSettings> for DealThresholdsDto {
+    fn from(settings: &DealSettings) -> Self {
+        Self {
+            min_discount_bps: settings.min_discount_bps,
+            min_sold_per_day: settings.min_sold_per_day,
+            max_share_bps: settings.max_share_bps,
+            window_days: settings.window_days.into(),
+            min_days: settings.min_days.into(),
+        }
+    }
+}
+
+/// The thresholds a suggested-buys request was scored with next to the server defaults, so a
+/// client can show which value applies when a setting is left empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+pub struct DealSettingsDto {
+    /// The values used for this request: what it gave, the defaults for the rest.
+    pub applied: DealThresholdsDto,
+    /// The server's `DEALS_*` settings.
+    pub defaults: DealThresholdsDto,
+}
+
+impl DealSettingsDto {
+    #[must_use]
+    pub fn new(applied: &DealParams, defaults: &DealSettings) -> Self {
+        Self { applied: applied.into(), defaults: defaults.into() }
     }
 }

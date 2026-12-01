@@ -48,6 +48,19 @@ jobs:
                     - image: fe
                       file: .docker/fe/Dockerfile
         steps:
+            # A manual run publishes images tagged `latest`, so it may only start from main or
+            # a release tag. This is the first step: nothing is built or pushed from any other
+            # ref. In a run called by the release workflow, github.event_name is the event of
+            # the caller (push), not workflow_dispatch, so the guard is skipped there.
+            - name: Require main or a release tag for a manual run
+              if: ${{ github.event_name == 'workflow_dispatch' }}
+              env:
+                  REF: ${{ github.ref }}
+              run: |
+                  if [[ "$REF" != "refs/heads/main" && ! "$REF" =~ ^refs/tags/rauction-v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                      echo "::error::'$REF' is not main or a release tag (rauction-vX.Y.Z); refusing to publish images from it. Run the workflow from main or from a release tag."
+                      exit 1
+                  fi
             # An empty or malformed version must stop the run: without it only `latest`
             # would be pushed and the release would have no versioned images.
             - name: Require a semver version
@@ -58,7 +71,7 @@ jobs:
                       echo "::error::version '$VERSION' is not a semver such as 0.1.2 (build metadata with + is not valid in an image tag); refusing to publish"
                       exit 1
                   fi
-            - uses: actions/checkout@v7
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
             - name: Lowercase repo owner

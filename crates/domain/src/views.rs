@@ -4,8 +4,8 @@
 use time::OffsetDateTime;
 
 pub use crate::ruleset_views::{
-    FactionFigures, PerFaction, RulesetHouses, RulesetItemDetail, RulesetItemRow, RulesetItemSort,
-    RulesetRow,
+    FactionFigures, FactionSelection, PerFaction, RulesetHouses, RulesetItemDetail,
+    RulesetItemQuery, RulesetItemRow, RulesetItemSort, RulesetRow,
 };
 use crate::{Faction, HouseId, ItemId, ScanId, Variant};
 

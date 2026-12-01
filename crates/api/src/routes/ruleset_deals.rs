@@ -8,15 +8,15 @@ use rauction_domain::{Deal, Faction, HouseId, deal_order};
 
 use super::deals::{label_of, labels_of, ranked, total_of, window};
 use super::rulesets::RULESET_KEY;
-use crate::dto::RulesetDealDto;
+use crate::dto::{DealSettingsDto, RulesetDealDto};
 use crate::error::{ApiError, ErrorEnvelope};
 use crate::query::{Checked, RulesetDealsQuery, RulesetDealsRequest};
-use crate::response::{ApiResponse, envelope, meta};
+use crate::response::{SettingsResponse, envelope, meta};
 use crate::state::AppState;
 
 envelope!(
-    /// Envelope of the ruleset's suggested buys.
-    pub RulesetDealListBody, list RulesetDealDto
+    /// Envelope of the ruleset's suggested buys: the rows, the paging block and the thresholds used.
+    pub RulesetDealListBody, list RulesetDealDto, settings DealSettingsDto
 );
 
 /// Suggested buys of the three markets of a ruleset, merged and ranked, most profitable first.
@@ -24,7 +24,9 @@ envelope!(
 /// Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the
 /// figures mean) with the `faction` and `house_id` of the house that has the cheap listings,
 /// so the same item can appear once per faction. Thresholds work as for a market and default
-/// to the server's `DEALS_*` settings; `faction` limits the list to one house. Each house is scored
+/// to the server's `DEALS_*` settings; `faction` limits the list to one house. The `settings`
+/// object next to `data` and `meta` has the five thresholds actually used (`applied`) and the
+/// server `defaults`; the auction house cut is not part of it. Each house is scored
 /// with its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for
 /// Alliance and Horde, so neutral profits are lower for the same prices. Sold figures
 /// and profits are estimates. Each market's result comes from the per-market cache (until
@@ -48,7 +50,7 @@ pub async fn list_ruleset_deals(
     state: web::Data<AppState>,
     path: web::Path<String>,
     Checked(request): Checked<RulesetDealsQuery>,
-) -> Result<ApiResponse<Vec<RulesetDealDto>>, ApiError> {
+) -> Result<SettingsResponse<RulesetDealDto, DealSettingsDto>, ApiError> {
     let key = path.into_inner();
     let houses = state.require_ruleset(&key).await?;
     let (alliance, horde, neutral) = tokio::try_join!(
@@ -71,7 +73,14 @@ pub async fn list_ruleset_deals(
             RulesetDealDto::new(*faction, *house, deal, label_of(&labels, deal))
         })
         .collect();
-    Ok(ApiResponse::page(rows, meta(page, total_of(&merged))))
+    // The cut differs per house but is not part of the settings, so any faction's parameters
+    // give the same thresholds.
+    let applied = request.deals.params(&state.deals, None)?;
+    Ok(SettingsResponse {
+        data: rows,
+        meta: meta(page, total_of(&merged)),
+        settings: DealSettingsDto::new(&applied, &state.deals),
+    })
 }
 
 /// The ranked deals of `faction`'s house, scored with that faction's auction house cut;

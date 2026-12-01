@@ -193,7 +193,8 @@ services:
         volumes:
             - ./fe:/app
             - fe-node-modules:/app/node_modules
-            - fe-pnpm:/pnpm
+            # CI points FE_PNPM_STORE at a directory it caches; elsewhere it is the named volume.
+            - ${FE_PNPM_STORE:-fe-pnpm}:/pnpm
         networks:
             rauction:
                 aliases:

@@ -36,6 +36,8 @@ pub struct Scanner {
     /// Whether the houses no set names were logged already.
     announced: bool,
     states: HashMap<Endpoint, EndpointState>,
+    /// Retention of the per-scan statistics in days, when known.
+    stats_days: Option<u16>,
 }
 
 impl std::fmt::Debug for Scanner {
@@ -65,7 +67,15 @@ impl Scanner {
             houses_due: None,
             announced: false,
             states: HashMap::new(),
+            stats_days: None,
         }
+    }
+
+    /// The retention of the per-scan statistics in days, handed to every snapshot write.
+    #[must_use]
+    pub const fn with_stats_retention_days(mut self, days: u16) -> Self {
+        self.stats_days = Some(days);
+        self
     }
 
     /// The earliest next-check time (an endpoint's, or the next house index
@@ -109,7 +119,8 @@ impl Scanner {
 
     async fn check(&mut self, db: &Db, endpoint: Endpoint) -> Outcome {
         let seen = self.states.get(&endpoint).and_then(|s| s.seen);
-        let checked = check_endpoint(db, &*self.source, &*self.clock, endpoint, seen).await;
+        let checked =
+            check_endpoint(db, &*self.source, &*self.clock, endpoint, seen, self.stats_days).await;
         let now = self.clock.now();
         let next = self.next_after(checked.outcome, checked.seen, now);
         debug!(

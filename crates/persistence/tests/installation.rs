@@ -1,7 +1,7 @@
 mod common;
 
 use common::TestDb;
-use rauction_persistence::{PersistenceError, ensure_installation};
+use rauction_persistence::{PersistenceError, ensure_installation, verify_installation};
 
 #[tokio::test]
 async fn empty_database_stores_the_region_and_nothing_for_the_ruleset() {
@@ -68,5 +68,33 @@ async fn a_second_row_cannot_be_inserted_by_raw_sql() {
         .execute(&db.pool)
         .await;
     assert!(forged.is_err(), "the check constraint blocks only_row = false");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn verifying_an_empty_database_passes_and_writes_nothing() {
+    let db = TestDb::new().await;
+
+    verify_installation(&db.pool, "eu").await.unwrap();
+
+    let count: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM installation").fetch_one(&db.pool).await.unwrap();
+    assert_eq!(count, 0, "the scanner stores the region, not a reader");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn verifying_accepts_the_stored_region_and_refuses_another() {
+    let db = TestDb::new().await;
+    ensure_installation(&db.pool, "eu").await.unwrap();
+
+    verify_installation(&db.pool, "eu").await.unwrap();
+    let err = verify_installation(&db.pool, "us").await.unwrap_err();
+
+    assert!(
+        matches!(&err, PersistenceError::InstallationMismatch { stored, configured }
+            if stored == "eu" && configured == "us"),
+        "{err:?}"
+    );
     db.teardown().await;
 }

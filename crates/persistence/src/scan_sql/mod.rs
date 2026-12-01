@@ -28,4 +28,6 @@ pub(crate) struct Scope {
     pub(crate) scan_id: ScanId,
     /// The source's `Last-Modified`: the instant all rows of this snapshot are stamped with.
     pub(crate) at: OffsetDateTime,
+    /// See `StoreOptions::stats_since`.
+    pub(crate) stats_since: Option<OffsetDateTime>,
 }

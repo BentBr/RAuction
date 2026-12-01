@@ -58,6 +58,8 @@ fn shrink_rejected(history: &History, modified_at: OffsetDateTime, got: u32) -> 
 /// # Errors
 /// [`PersistenceError::OutOfRange`] when a value does not fit its column,
 /// [`PersistenceError::Sqlx`] on database failure. Either way nothing is written.
+///
+/// Every day counts as still inside the statistics retention (see [`store_snapshot_with`]).
 pub async fn store_snapshot(
     pool: &PgPool,
     house: HouseId,
@@ -67,6 +69,36 @@ pub async fn store_snapshot(
     listings: &[Listing],
     skipped: u32,
 ) -> Result<ScanResult, PersistenceError> {
+    let options = StoreOptions { skipped, stats_since: None };
+    store_snapshot_with(pool, house, kind, started_at, modified_at, listings, &options).await
+}
+
+/// What a snapshot write needs besides the listings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct StoreOptions {
+    /// Auctions the caller could not parse and skipped.
+    pub skipped: u32,
+    /// The oldest instant the per-scan statistics are still kept from (now minus the
+    /// statistics retention). A retraction recomputes or removes the daily row of a day only
+    /// when that day is after the UTC day of this instant; the rows of older days (whose
+    /// statistics may be pruned) stay as they are. `None`: every day counts as inside.
+    pub stats_since: Option<OffsetDateTime>,
+}
+
+/// [`store_snapshot`] with `options`.
+///
+/// # Errors
+/// As [`store_snapshot`].
+pub async fn store_snapshot_with(
+    pool: &PgPool,
+    house: HouseId,
+    kind: SnapshotKind,
+    started_at: OffsetDateTime,
+    modified_at: OffsetDateTime,
+    listings: &[Listing],
+    options: &StoreOptions,
+) -> Result<ScanResult, PersistenceError> {
+    let skipped = options.skipped;
     let unique = stage::dedupe(listings);
     let got =
         u32::try_from(unique.len()).map_err(|_| PersistenceError::OutOfRange("listing count"))?;
@@ -105,7 +137,7 @@ pub async fn store_snapshot(
     }
 
     let scan_id = rows::insert_scan(&mut *tx, new(Status::Ok, None)).await?;
-    let scope = Scope { house, kind, scan_id, at: modified_at };
+    let scope = Scope { house, kind, scan_id, at: modified_at, stats_since: options.stats_since };
     stage::load(&mut tx, &unique).await?;
     close::record_decreases(&mut tx, scope).await?;
     let retracted = close::retract_phantom_sales(&mut tx, scope).await?;
