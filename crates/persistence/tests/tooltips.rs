@@ -9,6 +9,8 @@ mod common;
 mod fixtures;
 #[path = "common/listed_fixtures.rs"]
 mod listed;
+#[path = "common/tooltip_fixtures.rs"]
+mod stored;
 
 use common::TestDb;
 use fixtures::{item, t0};
@@ -18,6 +20,7 @@ use rauction_persistence::catalogue::{record_lookup_failed, upsert_items};
 use rauction_persistence::tooltips::{
     TooltipBounds, items_needing_tooltip, tooltip, upsert_tooltip,
 };
+use stored::raw_tooltip_row;
 use time::Duration;
 
 const RETRY_DAYS: i64 = 7;
@@ -199,29 +202,13 @@ async fn the_limit_caps_the_batch_and_zero_returns_nothing() {
     db.teardown().await;
 }
 
-/// Insert a row by hand, as an older version or a bad write would have left it.
-async fn raw_row(db: &TestDb, item: i32, source: &str, body: &str, shape: i16) {
-    sqlx::query!(
-        "INSERT INTO item_tooltips (item_id, source, body, fetched_at, shape) \
-         VALUES ($1, $2, $3::text::jsonb, $4, $5)",
-        item,
-        source,
-        body,
-        t0(),
-        shape,
-    )
-    .execute(&db.pool)
-    .await
-    .unwrap();
-}
-
 #[tokio::test]
 async fn a_body_of_an_older_shape_reads_as_no_tooltip_and_is_selected_for_refetch() {
     let db = TestDb::new().await;
     seed(&db, &[1, 2]).await;
     let body = serde_json::to_string(&helm(TooltipSource::Forever)).unwrap();
-    raw_row(&db, 1, "forever", &body, TOOLTIP_SHAPE - 1).await;
-    raw_row(&db, 2, "forever", &body, TOOLTIP_SHAPE).await;
+    raw_tooltip_row(&db, 1, "forever", &body, TOOLTIP_SHAPE - 1, t0()).await;
+    raw_tooltip_row(&db, 2, "forever", &body, TOOLTIP_SHAPE, t0()).await;
     list_items_at(&db, &[1, 2], t0()).await;
 
     assert!(tooltip(&db.pool, ItemId(1)).await.unwrap().is_none(), "outdated: not served");
@@ -234,9 +221,10 @@ async fn a_body_of_an_older_shape_reads_as_no_tooltip_and_is_selected_for_refetc
 async fn a_garbage_body_reads_as_no_tooltip_and_is_selected_for_refetch() {
     let db = TestDb::new().await;
     seed(&db, &[1, 2, 3]).await;
-    raw_row(&db, 1, "forever", "\"junk\"", TOOLTIP_SHAPE).await;
-    raw_row(&db, 2, "classic", r#"{"source":"forever"}"#, TOOLTIP_SHAPE).await;
-    raw_row(&db, 3, "forever", r#"{"source":"forever","stats":5}"#, TOOLTIP_SHAPE).await;
+    raw_tooltip_row(&db, 1, "forever", "\"junk\"", TOOLTIP_SHAPE, t0()).await;
+    raw_tooltip_row(&db, 2, "classic", r#"{"source":"forever"}"#, TOOLTIP_SHAPE, t0()).await;
+    raw_tooltip_row(&db, 3, "forever", r#"{"source":"forever","stats":5}"#, TOOLTIP_SHAPE, t0())
+        .await;
     list_items_at(&db, &[1, 2, 3], t0()).await;
 
     for id in [1, 3] {
@@ -255,7 +243,7 @@ async fn an_outdated_row_is_replaced_whatever_the_new_result_is() {
     let db = TestDb::new().await;
     seed(&db, &[1]).await;
     let body = serde_json::to_string(&helm(TooltipSource::Forever)).unwrap();
-    raw_row(&db, 1, "forever", &body, TOOLTIP_SHAPE - 1).await;
+    raw_tooltip_row(&db, 1, "forever", &body, TOOLTIP_SHAPE - 1, t0()).await;
 
     upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Classic)), t0()).await.unwrap();
 

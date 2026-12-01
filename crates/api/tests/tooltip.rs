@@ -17,6 +17,8 @@ mod fixtures;
 mod http;
 #[path = "support/http_full.rs"]
 mod http_full;
+#[path = "../../persistence/tests/common/tooltip_fixtures.rs"]
+mod stored;
 mod support;
 
 use catalogue_fixtures::{catalogue_item, seed_catalogue};
@@ -29,6 +31,7 @@ use rauction_domain::{
 };
 use rauction_persistence::catalogue::{record_lookup_failed, set_icon};
 use rauction_persistence::tooltips::upsert_tooltip;
+use stored::raw_tooltip_row;
 use support::{app_state, fixed_clock};
 
 const HELM: &str = "/api/v1/items/1/tooltip";
@@ -138,7 +141,6 @@ async fn every_part_of_the_tooltip_is_always_present() {
         "crafting_reagent",
         "starts_quest",
         "name_note",
-        "max_stack",
     ] {
         assert!(tip.get(text).is_some_and(serde_json::Value::is_null), "{text} is null: {tip:?}");
     }
@@ -147,6 +149,7 @@ async fn every_part_of_the_tooltip_is_always_present() {
     }
     assert_eq!(tip["source"], "forever");
     assert_eq!(body["data"]["source"], "forever");
+    assert!(tip.get("max_stack").is_none(), "there is no stack size");
     db.teardown().await;
 }
 
@@ -203,5 +206,27 @@ async fn an_unknown_item_is_404_and_a_bad_id_is_400_and_neither_is_cached() {
     for bad in ["abc", "0x10", "99999999999", "-"] {
         fails(&state, &format!("/api/v1/items/{bad}/tooltip"), 400, "invalid_parameter").await;
     }
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn a_stored_body_that_no_longer_decodes_is_served_as_no_tooltip_not_as_an_error() {
+    let clock = fixed_clock();
+    let (db, state) = seeded(&clock).await;
+    raw_tooltip_row(
+        &db,
+        2,
+        "forever",
+        r#"{"source":"forever","stats":5}"#,
+        rauction_domain::TOOLTIP_SHAPE,
+        fixtures::t0(),
+    )
+    .await;
+
+    let data = &ok(&state, "/api/v1/items/2/tooltip").await["data"];
+
+    assert!(data["tooltip"].is_null() && data["source"].is_null(), "no tooltip");
+    assert!(data["fetched_at"].is_null(), "reads as not fetched, so the next pass fetches it");
+    assert_eq!(data["name"], "Plain Thing", "the item is still described");
     db.teardown().await;
 }
