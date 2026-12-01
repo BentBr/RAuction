@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseIntParam } from '@/utils/query'
+import { parseBoolParam, parseChoiceParam, parseIntParam, parseOptionalInt } from '@/utils/query'
 
 describe('parseIntParam', () => {
     it('parses a positive integer', () => {
@@ -24,5 +24,35 @@ describe('parseIntParam', () => {
     it('enforces the allowed values', () => {
         expect(parseIntParam('25', 50, { allowed: [10, 25, 50] })).toBe(25)
         expect(parseIntParam('26', 50, { allowed: [10, 25, 50] })).toBe(50)
+    })
+})
+
+describe('parseOptionalInt', () => {
+    it('is null for junk and out of range values', () => {
+        expect(parseOptionalInt('x')).toBeNull()
+        expect(parseOptionalInt('0')).toBeNull()
+        expect(parseOptionalInt('101', { max: 100 })).toBeNull()
+        expect(parseOptionalInt(undefined)).toBeNull()
+    })
+
+    it('accepts zero when the minimum allows it and long numbers when the digits do', () => {
+        expect(parseOptionalInt('0', { min: 0 })).toBe(0)
+        expect(parseOptionalInt('1234567890123', { maxDigits: 15 })).toBe(1234567890123)
+        expect(parseOptionalInt('1234567890123')).toBeNull()
+    })
+})
+
+describe('parseBoolParam and parseChoiceParam', () => {
+    it('reads true and false only', () => {
+        expect(parseBoolParam('true')).toBe(true)
+        expect(parseBoolParam(['false'])).toBe(false)
+        expect(parseBoolParam('yes')).toBeNull()
+        expect(parseBoolParam(undefined)).toBeNull()
+    })
+
+    it('reads one of the allowed values', () => {
+        expect(parseChoiceParam('week', ['day', 'week'] as const)).toBe('week')
+        expect(parseChoiceParam('year', ['day', 'week'] as const)).toBeNull()
+        expect(parseChoiceParam(['day', 'week'], ['day', 'week'] as const)).toBe('day')
     })
 })

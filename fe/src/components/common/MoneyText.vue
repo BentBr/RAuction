@@ -2,24 +2,15 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { formatMoney } from '@/utils/money'
+import { moneyParts } from '@/utils/money'
 
 const props = defineProps<{ copper: number }>()
 const { t } = useI18n()
 
-type Unit = 'gold' | 'silver' | 'copper'
-
 /** Leading zero units are omitted; copper always shows. */
-const parts = computed(() => {
-    if (!Number.isFinite(props.copper)) return []
-    const money = formatMoney(props.copper)
-    const units: Unit[] =
-        money.gold > 0 ? ['gold', 'silver', 'copper'] : money.silver > 0 ? ['silver', 'copper'] : ['copper']
-    return units.map((unit, index) => ({
-        unit,
-        text: `${index === 0 && props.copper < 0 ? '-' : ''}${String(money[unit])}${t(`money.${unit}`)}`,
-    }))
-})
+const parts = computed(() =>
+    moneyParts(props.copper, { gold: t('money.gold'), silver: t('money.silver'), copper: t('money.copper') }),
+)
 </script>
 
 <template>
