@@ -2,6 +2,8 @@
 //!
 //! Pure integer arithmetic; any overflow means "no deal".
 
+use std::cmp::Ordering;
+
 use crate::{Bps, Copper, ItemId, Variant};
 
 /// Tunable thresholds for [`score`].
@@ -106,15 +108,20 @@ fn take_cheapest(cheapest: &[(Copper, u32)], threshold: i64, cap: u32) -> Option
     last_price.map(|price| (quantity, cost, price))
 }
 
-/// Order by expected profit descending, then item id, then variant ascending.
+/// The ranking order of two deals: expected profit descending, then item id, then variant
+/// ascending.
+#[must_use]
+pub fn deal_order(a: &Deal, b: &Deal) -> Ordering {
+    b.expected_profit
+        .cmp(&a.expected_profit)
+        .then_with(|| a.item_id.cmp(&b.item_id))
+        .then_with(|| a.variant.cmp(&b.variant))
+}
+
+/// Order by [`deal_order`].
 #[must_use]
 pub fn rank(mut deals: Vec<Deal>) -> Vec<Deal> {
-    deals.sort_by(|a, b| {
-        b.expected_profit
-            .cmp(&a.expected_profit)
-            .then_with(|| a.item_id.cmp(&b.item_id))
-            .then_with(|| a.variant.cmp(&b.variant))
-    });
+    deals.sort_by(deal_order);
     deals
 }
 

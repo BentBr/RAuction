@@ -19,7 +19,7 @@ pub mod views;
 
 pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass, NameSource, ResolvedItem};
 pub use clock::{Clock, FixedClock, SystemClock};
-pub use deals::{Deal, DealInput, DealParams, rank, score};
+pub use deals::{Deal, DealInput, DealParams, deal_order, rank, score};
 pub use failure::{FailureKind, NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};
 pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};

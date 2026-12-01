@@ -216,16 +216,20 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | Route | Returns |
 | --- | --- |
 | `/health` | `{ version, database: "ok", last_scan_age_seconds }` (the age of the newest successful scan, `null` when none; 503 when the database is unreachable) |
-| `/markets` | Per market: name, and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
+| `/rulesets` | The configured game rulesets in configuration order, each `{ key, name, markets }` with its houses by faction (`alliance`, `horde`, `neutral`): `house_id`, `faction`, `name`, per kind (items, commodities) the listing count, last checked and last modified time, and `empty` |
+| `/rulesets/{key}/items` | One row per item with the three factions side by side: `alliance`, `horde` and `neutral` objects `{ house_id, min_price, quantity, estimated_sold_per_day }` (always present, `min_price` null when not listed there; the figures of that market's own item list), plus `lowest_price` and `spread` (highest minus lowest faction price in copper, null with fewer than two listing factions). Query as the market list, plus `sort` `price` (lowest), `price_alliance`, `price_horde`, `price_neutral`, `spread`; the price filters apply to `lowest_price` |
+| `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity and estimated sold per day) |
+| `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals; reuses the per-market cache |
+| `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
-| `/markets/{house_id}/items` | One row per item. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
+| `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions). Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`) |
 | `/markets/{house_id}/deals` | Suggested buys, most profitable first. Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*` |
 | `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `no_snapshot`, `storage`, `unknown`) or `null`, never the stored text |
 
-An unknown `house_id` is 404. An item is known in a market when it has a catalogue entry (placeholders
+An unknown `house_id`, an unknown ruleset `key` (not configured, or its houses are not stored yet) is 404. An item is known in a market when it has a catalogue entry (placeholders
 count) or any listing or daily row there; the detail, listings and history routes all answer 404 for an
 item that is not known, and a known item without rows gives an empty result (the detail then has one
 priceless variant). A malformed or out of range value is 400 and names the parameter, never 500; `search`,

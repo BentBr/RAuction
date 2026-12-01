@@ -3,6 +3,8 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
+use super::rulesets::FactionDto;
+
 /// Scan state of one kind of auctions (items or commodities) of a market.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct KindStatusDto {
@@ -18,11 +20,18 @@ pub struct KindStatusDto {
     pub last_modified_at: Option<OffsetDateTime>,
 }
 
-/// One auction house of the installation's ruleset.
+/// One auction house of the installation.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MarketDto {
     pub house_id: i32,
     pub name: String,
+    /// The key of the ruleset the house belongs to (see `/rulesets`); `null` for a house no
+    /// configured set names.
+    #[schema(required = true)]
+    pub ruleset: Option<String>,
+    /// The faction of the house within its ruleset; `null` together with `ruleset`.
+    #[schema(required = true)]
+    pub faction: Option<FactionDto>,
     /// Item auctions (gear and other single items).
     pub items: KindStatusDto,
     /// Commodity auctions (stackable goods sold by unit price).
@@ -36,6 +45,8 @@ impl From<MarketOverview> for MarketDto {
         Self {
             house_id: m.house_id.0,
             name: m.name,
+            ruleset: m.ruleset,
+            faction: m.faction.map(FactionDto::from),
             empty: m.items_listing_count == 0 && m.commodities_listing_count == 0,
             items: KindStatusDto {
                 listing_count: m.items_listing_count,

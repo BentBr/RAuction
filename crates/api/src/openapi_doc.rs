@@ -4,13 +4,17 @@
 use utoipa::OpenApi;
 
 use crate::dto::{
-    CategoryDto, DealDto, HealthDto, HistoryPointDto, ItemDetailDto, ItemDto, KindStatusDto,
-    ListingDto, MarketDto, ScanDto, ScanErrorKind, SubclassDto, VariantDto,
+    CategoryDto, DealDto, FactionDetailDto, FactionDto, FactionFiguresDto, HealthDto,
+    HistoryPointDto, ItemDetailDto, ItemDto, KindStatusDto, ListingDto, MarketDto, RulesetDealDto,
+    RulesetDto, RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind,
+    SubclassDto, VariantDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
-use crate::query::{RangeParam, SortColumn};
+use crate::query::{RangeParam, RulesetSortColumn, SortColumn};
 use crate::response::PageMeta;
-use crate::routes::{categories, deals, health, history, items, listings, markets, scans};
+use crate::routes::{
+    categories, deals, health, history, items, listings, markets, ruleset_deals, rulesets, scans,
+};
 
 /// Aggregated `OpenAPI` document of the read-only API.
 #[derive(Debug, OpenApi)]
@@ -19,6 +23,9 @@ use crate::routes::{categories, deals, health, history, items, listings, markets
         title = "rauction API",
         description = "Read-only JSON API over the WoW Forever auction house scans. Prices \
             are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. \
+            Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a \
+            Blackwater (neutral) house each: pick a ruleset (`/rulesets`) and compare its three \
+            factions in the ruleset routes; listings and history stay per market. \
             Every success body is `{ data, meta? }`; every list is paged (`page` from 1, \
             `size` 1 to 100, default 50) and carries `meta.total`; every error is \
             `{ error: { code, message, param? } }`.",
@@ -27,6 +34,10 @@ use crate::routes::{categories, deals, health, history, items, listings, markets
     paths(
         health::health,
         markets::list_markets,
+        rulesets::list_rulesets,
+        rulesets::list_items,
+        rulesets::item_detail,
+        ruleset_deals::list_ruleset_deals,
         categories::list_categories,
         items::list,
         items::detail,
@@ -36,7 +47,11 @@ use crate::routes::{categories, deals, health, history, items, listings, markets
         scans::list_scans,
     ),
     components(schemas(
-        ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, RangeParam, SortColumn,
+        ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, RangeParam, SortColumn, RulesetSortColumn,
+        FactionDto, RulesetDto, RulesetMarketDto, FactionFiguresDto, RulesetItemDto,
+        FactionDetailDto, RulesetItemDetailDto, RulesetDealDto,
+        rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
+        ruleset_deals::RulesetDealListBody,
         HealthDto, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
         VariantDto, ListingDto, HistoryPointDto, DealDto, ScanDto,
         ScanErrorKind,
@@ -47,9 +62,10 @@ use crate::routes::{categories, deals, health, history, items, listings, markets
     tags(
         (name = "health", description = "Liveness"),
         (name = "markets", description = "Auction houses and their scan log"),
+        (name = "rulesets", description = "Game rulesets with the three factions compared side by side"),
         (name = "categories", description = "Item classes"),
         (name = "items", description = "Items, listings and price history of a market"),
-        (name = "deals", description = "Suggested buys"),
+        (name = "deals", description = "Suggested buys of a market or a ruleset"),
     )
 )]
 pub struct ApiDoc;
@@ -73,6 +89,10 @@ mod tests {
             "/api/v1/markets/{house_id}/items/{item_id}/history",
             "/api/v1/markets/{house_id}/deals",
             "/api/v1/markets/{house_id}/scans",
+            "/api/v1/rulesets",
+            "/api/v1/rulesets/{key}/items",
+            "/api/v1/rulesets/{key}/items/{item_id}",
+            "/api/v1/rulesets/{key}/deals",
         ] {
             assert!(first.contains(&format!("\"{path}\"")), "{path} is documented");
         }
@@ -96,6 +116,27 @@ mod tests {
             ("KindStatusDto", vec!["last_checked_at", "last_modified_at"]),
             ("DealDto", vec!["quality", "icon_url"]),
             ("ScanDto", vec!["source_modified_at", "error"]),
+            ("MarketDto", vec!["ruleset", "faction"]),
+            ("FactionFiguresDto", vec!["house_id", "min_price"]),
+            ("FactionDetailDto", vec!["house_id", "min_price"]),
+            (
+                "RulesetItemDto",
+                vec![
+                    "quality",
+                    "class_id",
+                    "subclass_id",
+                    "icon_url",
+                    "lowest_price",
+                    "spread",
+                    "alliance",
+                    "horde",
+                    "neutral",
+                ],
+            ),
+            (
+                "RulesetItemDetailDto",
+                vec!["quality", "lowest_price", "spread", "alliance", "horde", "neutral"],
+            ),
         ] {
             let required: Vec<&str> = schemas[schema]["required"]
                 .as_array()
@@ -131,20 +172,42 @@ mod tests {
         let doc = document();
         let items = "/api/v1/markets/{house_id}/items";
         let deals = "/api/v1/markets/{house_id}/deals";
+        let ruleset_items = "/api/v1/rulesets/{key}/items";
+        let ruleset_deals = "/api/v1/rulesets/{key}/deals";
         let bound =
             |path: &str, name: &str, key: &str| parameter(&doc, path, name)["schema"][key].as_i64();
-        for path in [items, deals, "/api/v1/markets", "/api/v1/markets/{house_id}/scans"] {
+        for path in [
+            items,
+            deals,
+            ruleset_items,
+            ruleset_deals,
+            "/api/v1/markets",
+            "/api/v1/rulesets",
+            "/api/v1/markets/{house_id}/scans",
+        ] {
             assert_eq!(bound(path, "page", "minimum"), Some(1), "{path} page");
             assert_eq!(bound(path, "size", "minimum"), Some(1), "{path} size");
             assert_eq!(bound(path, "size", "maximum"), Some(100), "{path} size");
         }
-        for name in ["min_discount_bps", "max_share_bps"] {
-            assert_eq!(
-                (bound(deals, name, "minimum"), bound(deals, name, "maximum")),
-                (Some(0), Some(10_000)),
-                "{name}"
-            );
+        for path in [deals, ruleset_deals] {
+            for name in ["min_discount_bps", "max_share_bps"] {
+                assert_eq!(
+                    (bound(path, name, "minimum"), bound(path, name, "maximum")),
+                    (Some(0), Some(10_000)),
+                    "{path} {name}"
+                );
+            }
         }
+        assert_eq!(
+            (
+                bound(ruleset_deals, "window_days", "minimum"),
+                bound(ruleset_deals, "window_days", "maximum")
+            ),
+            (Some(1), Some(30)),
+            "ruleset deals window"
+        );
+        assert_eq!(bound(ruleset_items, "price_min", "minimum"), Some(0), "ruleset price_min");
+        assert_eq!(bound(ruleset_items, "level_min", "minimum"), Some(0), "ruleset level_min");
         assert_eq!(
             (bound(deals, "window_days", "minimum"), bound(deals, "window_days", "maximum")),
             (Some(1), Some(30))
@@ -168,7 +231,7 @@ mod tests {
             if path != "/api/v1/health" {
                 wanted.push("400");
             }
-            if path.contains("{house_id}") {
+            if path.contains("{house_id}") || path.contains("{key}") {
                 wanted.push("404");
             }
             for status in wanted {
@@ -176,6 +239,34 @@ mod tests {
                     &operation["responses"][status]["content"]["application/json"]["schema"];
                 assert_eq!(schema["$ref"], "#/components/schemas/ErrorEnvelope", "{path} {status}");
             }
+        }
+    }
+
+    #[test]
+    fn the_ruleset_sorts_and_factions_are_enumerated() {
+        let doc = document();
+        let schemas = &doc["components"]["schemas"];
+        let names = |schema: &str| -> Vec<String> {
+            schemas[schema]["enum"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert_eq!(names("FactionDto"), ["alliance", "horde", "neutral"], "factions");
+        let sorts = names("RulesetSortColumn");
+        for wanted in [
+            "name",
+            "price",
+            "price_alliance",
+            "price_horde",
+            "price_neutral",
+            "quantity",
+            "sold_per_day",
+            "spread",
+        ] {
+            assert!(sorts.iter().any(|s| s == wanted), "sort {wanted} in {sorts:?}");
         }
     }
 

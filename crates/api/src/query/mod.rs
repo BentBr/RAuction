@@ -3,6 +3,7 @@
 
 mod deals;
 mod items;
+mod rulesets;
 mod series;
 
 use std::future::{Ready, ready};
@@ -12,6 +13,10 @@ use actix_web::{FromRequest, HttpRequest, web};
 pub use deals::{DealsQuery, DealsRequest};
 pub use items::{ItemsQuery, ItemsRequest, SortColumn};
 use rauction_domain::views::{MAX_PAGE_SIZE, Page};
+pub use rulesets::{
+    RulesetDealsQuery, RulesetDealsRequest, RulesetItemsQuery, RulesetItemsRequest,
+    RulesetSortColumn,
+};
 use serde::de::DeserializeOwned;
 pub use series::{HistoryQuery, HistoryRequest, ListingsQuery, ListingsRequest, RangeParam};
 

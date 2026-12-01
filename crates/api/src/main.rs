@@ -13,7 +13,7 @@ use actix_web::HttpServer;
 use anyhow::Context;
 use rauction_api::{AppState, build_app, probe, tracing_setup};
 use rauction_config::{ApiSettings, DatabaseSettings, DealSettings, InstallationSettings};
-use rauction_domain::{Clock, SystemClock};
+use rauction_domain::{Clock, HouseSet, SystemClock};
 use rauction_persistence::{ConnectOptions, Db, ensure_installation};
 use tracing::{error, info};
 
@@ -64,7 +64,12 @@ async fn serve() -> anyhow::Result<()> {
     ensure_installation(&db, &installation.region).await.context("checking the installation")?;
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
-    let state = AppState::new(db, clock, deals);
+    let house_sets = installation
+        .house_sets
+        .iter()
+        .map(|set| HouseSet::from_ids(&set.key, set.houses()))
+        .collect();
+    let state = AppState::new(db, clock, deals).with_house_sets(house_sets);
     let origins = api.cors_origin_list();
     info!(
         bind = %api.bind, statement_timeout_ms = api.db_statement_timeout_ms, region = %installation.region,

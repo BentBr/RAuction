@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use rauction_config::DealSettings;
-use rauction_domain::{Clock, HouseId, ItemId};
+use rauction_domain::views::RulesetHouses;
+use rauction_domain::{Clock, HouseId, HouseSet, ItemId};
 use rauction_persistence::Db;
 use time::{Date, OffsetDateTime, UtcOffset};
 
@@ -19,12 +20,27 @@ pub struct AppState {
     pub deals: DealSettings,
     /// Scored suggested buys per market and parameters.
     pub deal_cache: Arc<DealCache>,
+    /// The configured rulesets in configuration order (`BNET_HOUSE_SETS`).
+    pub house_sets: Arc<Vec<HouseSet>>,
 }
 
 impl AppState {
     #[must_use]
     pub fn new(db: Db, clock: Arc<dyn Clock>, deals: DealSettings) -> Self {
-        Self { db, clock, deals, deal_cache: Arc::new(DealCache::default()) }
+        Self {
+            db,
+            clock,
+            deals,
+            deal_cache: Arc::new(DealCache::default()),
+            house_sets: Arc::new(Vec::new()),
+        }
+    }
+
+    /// The state with the configured rulesets (none by default).
+    #[must_use]
+    pub fn with_house_sets(mut self, house_sets: Vec<HouseSet>) -> Self {
+        self.house_sets = Arc::new(house_sets);
+        self
     }
 
     /// The current time from the injected clock.
@@ -54,6 +70,23 @@ impl AppState {
 }
 
 impl AppState {
+    /// The configured ruleset `key` with its stored houses.
+    ///
+    /// # Errors
+    /// [`ApiError::NotFound`] for a key no configured set has or whose houses are not stored,
+    /// [`ApiError::Storage`] (or unavailable) on a database failure.
+    pub async fn require_ruleset(&self, key: &str) -> Result<(HouseSet, RulesetHouses), ApiError> {
+        let set = self
+            .house_sets
+            .iter()
+            .find(|set| set.key == key)
+            .ok_or(ApiError::NotFound("ruleset"))?;
+        let houses = rauction_persistence::read::ruleset_houses(&self.db, key)
+            .await?
+            .ok_or(ApiError::NotFound("ruleset"))?;
+        Ok((set.clone(), houses))
+    }
+
     /// Fail with 404 unless `item` has a catalogue row, a listing or a daily row in `house`.
     ///
     /// # Errors

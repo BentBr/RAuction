@@ -6,6 +6,7 @@ mod deals;
 mod health;
 mod items;
 mod markets;
+mod rulesets;
 mod scans;
 
 pub use categories::{CategoryDto, SubclassDto};
@@ -13,4 +14,8 @@ pub use deals::DealDto;
 pub use health::HealthDto;
 pub use items::{HistoryPointDto, ItemDetailDto, ItemDto, ListingDto, VariantDto, display_name};
 pub use markets::{KindStatusDto, MarketDto};
+pub use rulesets::{
+    FactionDetailDto, FactionDto, FactionFiguresDto, RulesetDealDto, RulesetDto,
+    RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto,
+};
 pub use scans::{ScanDto, ScanErrorKind};

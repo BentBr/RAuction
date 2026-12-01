@@ -1,0 +1,156 @@
+//! `GET /rulesets`, `GET /rulesets/{key}/items` and `GET /rulesets/{key}/items/{item_id}`.
+
+use actix_web::{get, web};
+use rauction_domain::ItemId;
+use rauction_persistence::read::{list_ruleset_items, ruleset_item, rulesets};
+
+use crate::dto::{RulesetDto, RulesetItemDetailDto, RulesetItemDto};
+use crate::error::{ApiError, ErrorEnvelope};
+use crate::query::{Checked, PageQuery, RulesetItemsQuery};
+use crate::response::{ApiResponse, envelope, meta, paged};
+use crate::state::AppState;
+
+/// Description of the `key` path parameter.
+pub(super) const RULESET_KEY: &str = "Key of the ruleset (see `/rulesets`), such as `pvp`.";
+
+envelope!(
+    /// Envelope of the ruleset list.
+    pub RulesetListBody, list RulesetDto
+);
+envelope!(
+    /// Envelope of the ruleset item list.
+    pub RulesetItemListBody, list RulesetItemDto
+);
+envelope!(
+    /// Envelope of one ruleset item.
+    pub RulesetItemDetailBody, RulesetItemDetailDto
+);
+
+/// The game rulesets with their three auction houses each.
+///
+/// Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one
+/// Horde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal
+/// routes of a ruleset compare its three factions. Only configured rulesets whose houses
+/// the scanner has stored are listed, in configuration order. Per market: the listing counts
+/// of the newest stored scan of each kind and when each kind was last checked and last
+/// modified at the source; `empty` is true for a market with no listings.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rulesets",
+    tag = "rulesets",
+    params(PageQuery),
+    responses(
+        (status = 200, description = "One page of rulesets", body = RulesetListBody),
+        (status = 400, description = "A paging value is out of range", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
+    )
+)]
+#[get("/rulesets")]
+pub async fn list_rulesets(
+    state: web::Data<AppState>,
+    Checked(page): Checked<PageQuery>,
+) -> Result<ApiResponse<Vec<RulesetDto>>, ApiError> {
+    let stored = rulesets(&state.db).await?;
+    let rows = state
+        .house_sets
+        .iter()
+        .filter_map(|set| {
+            let row = stored.iter().find(|row| row.key == set.key)?;
+            Some(RulesetDto::new(set.display_name(), row.clone()))
+        })
+        .collect();
+    Ok(paged(rows, page))
+}
+
+/// The items of a ruleset, one row per item with the figures of all three factions.
+///
+/// Each row carries the catalogue fields and three objects, `alliance`, `horde` and
+/// `neutral`, always present: the faction's house, the lowest price over all variants of the
+/// item listed there (`null` when it is not listed), the units listed over all variants (0
+/// when not listed) and the estimated sold per day of that house (the last 14 complete UTC
+/// days, floored once, 0 without data; estimated, not observed). Each faction object is the
+/// row the market's own item list would show for the item. `lowest_price` is the lowest of
+/// the three prices and `spread` the highest minus the lowest over the factions that list the
+/// item (`null` when fewer than two do): the price difference between factions in copper.
+/// The price filters apply to `lowest_price`; `listed_only` (default) means listed by at least
+/// one faction. `sort=spread` and `sort=price_alliance|price_horde|price_neutral` sort by
+/// those figures, missing values last in either direction; `sort=sold_per_day` uses the sum
+/// of the three factions' estimates (the slowest sort). Items without a catalogue name are
+/// called `Item #<id>`. Listings and history stay per market: ask the faction's house.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rulesets/{key}/items",
+    tag = "rulesets",
+    params(("key" = String, Path, description = RULESET_KEY), RulesetItemsQuery),
+    responses(
+        (status = 200, description = "One page of items", body = RulesetItemListBody),
+        (status = 400, description = "A parameter is malformed or out of range", body = ErrorEnvelope),
+        (status = 404, description = "Unknown ruleset", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
+    )
+)]
+#[get("/rulesets/{key}/items")]
+pub async fn list_items(
+    state: web::Data<AppState>,
+    path: web::Path<String>,
+    Checked(request): Checked<RulesetItemsQuery>,
+) -> Result<ApiResponse<Vec<RulesetItemDto>>, ApiError> {
+    let key = path.into_inner();
+    state.require_ruleset(&key).await?;
+    let (rows, total) = list_ruleset_items(
+        &state.db,
+        &key,
+        &request.filter,
+        request.sort,
+        request.desc,
+        request.page,
+        state.today(),
+    )
+    .await?;
+    Ok(ApiResponse::page(
+        rows.into_iter().map(RulesetItemDto::from).collect(),
+        meta(request.page, total),
+    ))
+}
+
+/// One item of a ruleset with its three factions and their variants.
+///
+/// The same fields as an item list row, and per faction also the variants listed in that
+/// faction's house, cheapest first, each with its own lowest price, quantity and estimated
+/// sold per day. An item that is in the catalogue but listed by nobody has no price and one
+/// priceless variant per faction. An item is known when any of the ruleset's houses has a
+/// catalogue row, a listing or a daily row for it.
+#[utoipa::path(
+    get,
+    path = "/api/v1/rulesets/{key}/items/{item_id}",
+    tag = "rulesets",
+    params(
+        ("key" = String, Path, description = RULESET_KEY),
+        ("item_id" = i32, Path, description = "Blizzard item ID."),
+    ),
+    responses(
+        (status = 200, description = "The item with its factions", body = RulesetItemDetailBody),
+        (status = 400, description = "A path value is malformed", body = ErrorEnvelope),
+        (status = 404, description = "Unknown ruleset or item", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
+    )
+)]
+#[get("/rulesets/{key}/items/{item_id}")]
+pub async fn item_detail(
+    state: web::Data<AppState>,
+    path: web::Path<(String, i32)>,
+) -> Result<ApiResponse<RulesetItemDetailDto>, ApiError> {
+    let (key, item) = path.into_inner();
+    state.require_ruleset(&key).await?;
+    ruleset_item(&state.db, &key, ItemId(item), state.today())
+        .await?
+        .map(|detail| ApiResponse::ok(detail.into()))
+        .ok_or(ApiError::NotFound("item"))
+}
+
+pub fn configure(cfg: &mut web::ServiceConfig) {
+    cfg.service(list_rulesets).service(list_items).service(item_detail);
+}

@@ -105,27 +105,56 @@ fn ordered<T: PartialOrd>(
     }
 }
 
+/// The filter fields every item list shares, as the query strings carry them.
+#[derive(Debug)]
+pub(super) struct FilterInput {
+    pub search: Option<String>,
+    pub class: Option<i32>,
+    pub subclass: Option<i32>,
+    pub quality: Option<String>,
+    pub level_min: Option<i32>,
+    pub level_max: Option<i32>,
+    pub price_min: Option<i64>,
+    pub price_max: Option<i64>,
+    pub listed_only: Option<bool>,
+}
+
+/// Check the shared filter fields and turn them into the domain filter.
+pub(super) fn item_filter(input: FilterInput) -> Result<ItemFilter, ApiError> {
+    let level_min = non_negative("level_min", input.level_min)?;
+    let level_max = non_negative("level_max", input.level_max)?;
+    let price_min = non_negative("price_min", input.price_min)?;
+    let price_max = non_negative("price_max", input.price_max)?;
+    ordered("level_min", level_min.as_ref(), "level_max", level_max.as_ref())?;
+    ordered("price_min", price_min.as_ref(), "price_max", price_max.as_ref())?;
+    Ok(ItemFilter {
+        search: text("search", input.search)?,
+        class_id: input.class,
+        subclass_id: input.subclass,
+        quality: text("quality", input.quality)?,
+        level_min,
+        level_max,
+        price_min,
+        price_max,
+        listed_only: input.listed_only.unwrap_or(true),
+    })
+}
+
 impl QueryParams for ItemsQuery {
     type Request = ItemsRequest;
 
     fn validate(self) -> Result<ItemsRequest, ApiError> {
-        let level_min = non_negative("level_min", self.level_min)?;
-        let level_max = non_negative("level_max", self.level_max)?;
-        let price_min = non_negative("price_min", self.price_min)?;
-        let price_max = non_negative("price_max", self.price_max)?;
-        ordered("level_min", level_min.as_ref(), "level_max", level_max.as_ref())?;
-        ordered("price_min", price_min.as_ref(), "price_max", price_max.as_ref())?;
-        let filter = ItemFilter {
-            search: text("search", self.search)?,
-            class_id: self.class,
-            subclass_id: self.subclass,
-            quality: text("quality", self.quality)?,
-            level_min,
-            level_max,
-            price_min,
-            price_max,
-            listed_only: self.listed_only.unwrap_or(true),
-        };
+        let filter = item_filter(FilterInput {
+            search: self.search,
+            class: self.class,
+            subclass: self.subclass,
+            quality: self.quality,
+            level_min: self.level_min,
+            level_max: self.level_max,
+            price_min: self.price_min,
+            price_max: self.price_max,
+            listed_only: self.listed_only,
+        })?;
         Ok(ItemsRequest {
             filter,
             sort: sort_of(self.sort.unwrap_or(SortColumn::Name)),

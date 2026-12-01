@@ -1,8 +1,10 @@
 //! `GET /markets/{house_id}/deals`.
 
+use std::sync::Arc;
+
 use actix_web::{get, web};
 use rauction_domain::views::ItemLabel;
-use rauction_domain::{Deal, HouseId, ItemId, rank, score};
+use rauction_domain::{Deal, DealParams, HouseId, ItemId, rank, score};
 use rauction_persistence::read::{deal_candidates, item_labels, newest_ok_scan};
 
 use super::HOUSE_ID;
@@ -52,36 +54,61 @@ pub async fn list_deals(
     let house = HouseId(path.into_inner());
     let params = request.params(&state.deals)?;
     state.require_market(house).await?;
+    let ranked = ranked(&state, house, &params).await?;
+    let page = request.page;
+    let shown = window(&ranked, page.offset(), page.limit());
+    let labels = labels_of(&state, shown.iter().map(|d| d.item_id)).await?;
+    let rows = shown.iter().map(|deal| DealDto::new(deal, label_of(&labels, deal))).collect();
+    Ok(ApiResponse::page(rows, meta(page, total_of(&ranked))))
+}
+
+/// The scored and ranked suggested buys of `house` for `params`, from the per-market cache
+/// until the market's newest scan changes or the entry expires.
+///
+/// # Errors
+/// [`ApiError::Storage`] or unavailable on a database failure.
+pub(super) async fn ranked(
+    state: &AppState,
+    house: HouseId,
+    params: &DealParams,
+) -> Result<Arc<Vec<Deal>>, ApiError> {
     let now = state.now();
     let scan = newest_ok_scan(&state.db, house).await?;
     let today = state.today();
-    let key = DealKey::new(house, today, &params);
-    let ranked = state
+    let key = DealKey::new(house, today, params);
+    state
         .deal_cache
         .get_or_compute(key, scan, now, || async {
-            let inputs = deal_candidates(&state.db, house, &params, today).await?;
+            let inputs = deal_candidates(&state.db, house, params, today).await?;
             Ok::<_, ApiError>(rank(
-                inputs.iter().filter_map(|input| score(input, &params)).collect(),
+                inputs.iter().filter_map(|input| score(input, params)).collect(),
             ))
         })
-        .await?;
-    let total = i64::try_from(ranked.len()).unwrap_or(i64::MAX);
-    let page = request.page;
-    let shown = window(&ranked, page.offset(), page.limit());
-    let ids: Vec<ItemId> = shown.iter().map(|d| d.item_id).collect();
-    let labels = item_labels(&state.db, &ids).await?;
-    let rows = shown.iter().map(|deal| DealDto::new(deal, label_of(&labels, deal))).collect();
-    Ok(ApiResponse::page(rows, meta(page, total)))
+        .await
+}
+
+/// The number of rows as the paging block's total.
+pub(super) fn total_of<T>(rows: &[T]) -> i64 {
+    i64::try_from(rows.len()).unwrap_or(i64::MAX)
+}
+
+/// The catalogue labels of `items`.
+pub(super) async fn labels_of(
+    state: &AppState,
+    items: impl Iterator<Item = ItemId>,
+) -> Result<Vec<ItemLabel>, ApiError> {
+    let ids: Vec<ItemId> = items.collect();
+    Ok(item_labels(&state.db, &ids).await?)
 }
 
 /// The rows from `offset` on, at most `limit`.
-fn window(rows: &[Deal], offset: i64, limit: i64) -> &[Deal] {
+pub(super) fn window<T>(rows: &[T], offset: i64, limit: i64) -> &[T] {
     let start = usize::try_from(offset).unwrap_or(usize::MAX).min(rows.len());
     let end = start.saturating_add(usize::try_from(limit).unwrap_or(usize::MAX)).min(rows.len());
     rows.get(start..end).unwrap_or_default()
 }
 
-fn label_of<'a>(labels: &'a [ItemLabel], deal: &Deal) -> Option<&'a ItemLabel> {
+pub(super) fn label_of<'a>(labels: &'a [ItemLabel], deal: &Deal) -> Option<&'a ItemLabel> {
     labels.iter().find(|l| l.item_id == deal.item_id)
 }
 

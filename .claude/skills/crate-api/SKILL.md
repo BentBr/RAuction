@@ -21,7 +21,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 | `src/state.rs` | `AppState { db, clock, deals, deal_cache }`; `today()` is the UTC date of the injected clock; `require_market` (404). |
 | `src/error.rs`, `src/response.rs` | `ApiError` (`invalid_parameter` 400, `not_found` 404, `unavailable` 503 with `Unavailable` "not reachable" and `Timeout` "did not answer in time", `internal` 500; `Clone`, the storage cause is an `Arc`) and the envelope `{ data, meta? }`; every list has `meta { page, size, total }`. A `PersistenceError` that `is_unavailable()` (pool timeout or closed, lost connection, statement timeout) becomes 503, any other 500. Internal causes are logged, never returned. |
 | `src/query/` | One struct per query string with a `validate()` into domain values; the `Checked<Q>` extractor turns every parse or range failure into a 400 naming the parameter (a value that does not parse is found pair by pair). Text values (`search`, `quality`, `variant`) are at most 200 characters without control characters. Bounds are enforced and also declared with `#[param(minimum, maximum)]` so they are in the OpenAPI document. |
-| `src/routes/` | One file per route group, each with a `configure` function; handlers stay thin. |
+| `src/routes/` | `rulesets.rs` (`/rulesets`, `/rulesets/{key}/items`, `.../items/{item_id}`) and `ruleset_deals.rs` (`/rulesets/{key}/deals`: the three markets' cached deals merged by `deal_order`, each with `faction` and `house_id`, optional `faction` filter) next to the market routes. One file per route group, each with a `configure` function; handlers stay thin. |
 | `src/dto/` | Wire types with `ToSchema`; prices are copper `i64`, times RFC 3339 UTC, sold figures are named `estimated_*`. A field that is always sent but may be `null` carries `#[schema(required = true)]` so generated clients read `T \| null`. A scan's `error` is a category (`FailureKind` of the domain), never the stored text. |
 | `src/deal_cache.rs` | Scored suggested buys per market and parameters. One computation per key; requests that wait for it get its failure too; a gate entry is removed by a drop guard when its last request ends, also when cancelled. |
 | `src/probe.rs` | Tiny std HTTP client used by the healthcheck. |
@@ -29,6 +29,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 
 ## Rules
 
+- Rulesets: `AppState.house_sets` (configuration order, set with `with_house_sets`) gives the keys and display names; `require_ruleset(key)` is 404 for a key that is not configured or whose houses are not stored. Users pick a ruleset; the market routes (listings, history, scans, and the per-market items and deals) stay for the faction's house. A ruleset item row always carries the three faction objects (`min_price` null when not listed there) plus `lowest_price` and `spread`; their query validation shares `query/items.rs::item_filter` with the market list.
 - A handler returns `Result<ApiResponse<T>, ApiError>`, stays thin, and calls persistence read queries
   and `domain::deals::{score, rank}`. No SQL and no business rules inline.
 - Bad input is 400 (page below 1, size outside 1 to 100, unknown sort or range, a bps above 10 000,
