@@ -34,12 +34,18 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
     ApiDoc::openapi()
 }
 
+/// The `X-Request-Id` header name, for the CORS lists.
+fn request_id_header() -> header::HeaderName {
+    header::HeaderName::from_static(request_id::HEADER)
+}
+
 /// CORS for the browser origins in `origins` (local development); with none, no
 /// CORS handling is installed and browsers keep to the same origin.
 fn cors(origins: &[String]) -> Condition<Cors> {
     let mut cors = Cors::default()
         .allowed_methods([Method::GET])
-        .allowed_headers([header::ACCEPT, header::CONTENT_TYPE])
+        .allowed_headers([header::ACCEPT, header::CONTENT_TYPE, request_id_header()])
+        .expose_headers([request_id_header()])
         .max_age(3600);
     for origin in origins {
         cors = cors.allowed_origin(origin);
