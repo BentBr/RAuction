@@ -70,7 +70,7 @@ const isLast = (faction: FactionKey): boolean => props.modelValue.length === 1 &
     --faction: var(--v-theme-faction-neutral);
 }
 .faction-multi__button[aria-pressed='true'] {
-    background: rgba(var(--faction), 0.18);
+    background: rgba(var(--faction), 0.12);
     font-weight: 600;
 }
 .faction-multi__button[aria-disabled='true'] {

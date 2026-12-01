@@ -54,6 +54,14 @@ const TEXT_TOKENS = (colors: Colors) =>
 
 /** Vuetify paints a tonal chip with the colour at 12 % opacity behind its text. */
 const TONAL_ALPHA = 0.12
+/** The opacity the selected faction toggle paints its colour with, read from the component. */
+function toggleAlpha(): number {
+    const source = readFileSync('src/components/common/FactionMultiToggle.vue', 'utf8')
+    const match = /aria-pressed='true'\]\s*\{\s*background:\s*rgba\(var\(--faction\),\s*([\d.]+)\)/.exec(source)
+    if (match?.[1] === undefined) throw new Error('the selected toggle background was not found')
+    return Number(match[1])
+}
+
 const SURFACES = ['background', 'surface', 'surface-light'] as const
 
 describe('design tokens', () => {
@@ -102,6 +110,20 @@ describe('text contrast (4.5:1)', () => {
                     })
                     .filter(([, ratio]) => ratio < 4.5)
                     .map(([token, ratio]) => `${token} ${ratio.toFixed(2)}`)
+                expect(failing).toEqual([])
+            },
+        )
+
+        it.each(['background', 'surface'] as const)(
+            'every faction colour is readable on the selected faction toggle on %s',
+            (surface) => {
+                const failing = ['alliance', 'horde', 'neutral']
+                    .map((faction) => {
+                        const colour = colors[`faction-${faction}`] ?? ''
+                        return [faction, contrast(colour, blend(colour, colors[surface] ?? '', toggleAlpha()))] as const
+                    })
+                    .filter(([, ratio]) => ratio < 4.5)
+                    .map(([faction, ratio]) => `${faction} ${ratio.toFixed(2)}`)
                 expect(failing).toEqual([])
             },
         )
