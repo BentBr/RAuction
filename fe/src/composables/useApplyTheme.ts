@@ -5,7 +5,8 @@ import { useThemeStore } from '@/stores/theme'
 
 /**
  * Put the chosen theme on Vuetify and on the document: the page background and the browser
- * theme colour follow the theme's background, also before anything has painted.
+ * theme colour follow the theme's background. The first paint is covered by
+ * `public/theme-init.js`, which sets the same colours from the stored choice before the app loads.
  */
 export function useApplyTheme(): void {
     const store = useThemeStore()
