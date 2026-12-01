@@ -142,12 +142,58 @@ services:
                 aliases:
                     - api.rauction.docker
 
+    # The frontend: the built single-page app served by nginx, which also proxies /api/ to
+    # the api service. dinghy routes rauction.docker to it; it is also published on
+    # loopback so it works without the proxy.
+    fe:
+        build:
+            context: .
+            dockerfile: .docker/fe/Dockerfile
+        ports:
+            - "127.0.0.1:${HTTP_PORT:-8080}:80"
+        environment:
+            VIRTUAL_HOST: rauction.docker
+            VIRTUAL_PORT: "80"
+        depends_on:
+            api:
+                condition: service_healthy
+        restart: unless-stopped
+        networks:
+            rauction:
+                aliases:
+                    - rauction.docker
+
+    # Tooling: pnpm, vitest, eslint and the rest of the frontend toolchain with the
+    # pinned Node image. Use via scripts/fe-in-container.sh (profile `tools`, not started
+    # by `up`). node_modules and the pnpm store live in named volumes, never on the host.
+    node:
+        profiles: [ "tools" ]
+        image: node:24.22.3-alpine
+        working_dir: /app
+        environment:
+            CI: "true"
+            PNPM_HOME: /pnpm
+            npm_config_store_dir: /pnpm/store
+            COREPACK_HOME: /pnpm/corepack
+            # Inside the network the API is api:8080 (used by the dev server proxy).
+            VITE_API_PROXY_TARGET: http://api:8080
+        volumes:
+            - ./fe:/app
+            - fe-node-modules:/app/node_modules
+            - fe-pnpm:/pnpm
+        networks:
+            rauction:
+                aliases:
+                    - node.rauction.docker
+
 volumes:
     pgdata:
     rust-target:
     cargo-registry:
     cargo-git:
     rustup:
+    fe-node-modules:
+    fe-pnpm:
 
 networks:
     rauction:

@@ -4,6 +4,7 @@ target/
 .vscode/
 fe/node_modules/
 fe/dist/
+fe/coverage/
 fe/.pnpm-store/
 fe/playwright-report/
 fe/test-results/

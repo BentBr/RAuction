@@ -45,6 +45,8 @@ jobs:
                       file: .docker/scanner.Dockerfile
                     - image: api
                       file: .docker/api.Dockerfile
+                    - image: fe
+                      file: .docker/fe/Dockerfile
         steps:
             - uses: actions/checkout@v7
               with:

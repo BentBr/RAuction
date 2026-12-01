@@ -20,15 +20,17 @@ volume history, and suggests buys.
    git-ignored; never commit it.
 2. `docker compose up -d postgres` starts the database; `docker compose up -d --build scanner api`
    starts the scanner and the API (after the migrator).
-3. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
+3. `docker compose up -d --build fe` builds the frontend and serves it at `http://rauction.docker`
+   (needs the local routing below) and at `http://127.0.0.1:${HTTP_PORT:-8080}`.
+4. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
 
 Everything runs in Docker. Do not install Rust, Node or a database to run project code.
 
 ## Local routing
 
 Every compose service joins the `rauction` network under the alias `<service>.rauction.docker`
-(`postgres.rauction.docker`, `migrator.rauction.docker`, `scanner.rauction.docker`,
-`api.rauction.docker`, `rust.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
+(`rauction.docker` for the frontend, `postgres.rauction.docker`, `migrator.rauction.docker`,
+`scanner.rauction.docker`, `api.rauction.docker`, `rust.rauction.docker`, `node.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
 uses `postgres.rauction.docker`. A service with an HTTP port also sets `VIRTUAL_HOST` and
 `VIRTUAL_PORT`, so the browser reaches it as `http://<name>.docker` without a published port.
 
@@ -59,10 +61,10 @@ Reserved hostnames:
 
 | Hostname | Service |
 | --- | --- |
-| `rauction.docker` | Frontend |
+| `rauction.docker` | Frontend (`http://rauction.docker`): nginx serves the app and proxies `/api/` to the API |
 | `api.rauction.docker` | API (`/api/v1`), Swagger UI under `/api/docs`, OpenAPI JSON under `/api/openapi.json` |
 | `postgres.rauction.docker` | Postgres (network alias only, no HTTP) |
-| `migrator.rauction.docker`, `scanner.rauction.docker`, `rust.rauction.docker` | Network aliases only, no HTTP |
+| `migrator.rauction.docker`, `scanner.rauction.docker`, `rust.rauction.docker`, `node.rauction.docker` | Network aliases only, no HTTP |
 
 The frontend and the API names are reserved for those services. Services without an HTTP port are
 reachable by their network alias only, inside the compose network.
@@ -81,9 +83,11 @@ not depend on the proxy.
 ## Production
 
 `compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
-`ghcr.io/bentbr/rauction-scanner` and `ghcr.io/bentbr/rauction-api`) next to Postgres. It is
-independent of `compose.yaml`: no builds, no tooling services, no published ports. The `api` service
-is not published either: the frontend proxy reaches it as `api:8080` on the compose network, and it
+`ghcr.io/bentbr/rauction-scanner`, `ghcr.io/bentbr/rauction-api` and `ghcr.io/bentbr/rauction-fe`)
+next to Postgres. It is independent of `compose.yaml`: no builds, no tooling services. The only
+published port is the frontend, on `${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}` (put a TLS-terminating
+reverse proxy in front of it, or set `HTTP_BIND=0.0.0.0`). The `api` service is not published: the
+`fe` service (nginx) proxies `/api/` to it as `api:8080` on the compose network, and it
 gets only the non-secret settings (never the Blizzard credentials). Put a `.env` next to it (see Configuration; at least
 `POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
 
@@ -222,6 +226,25 @@ market and parameters until the market's newest scan changes or 5 minutes pass.
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
 
+## Frontend
+
+The frontend (`fe/`) is a Vue 3, Vuetify and TypeScript single-page app: pages Deals, Items and Item
+(not built yet) and Scans, a market picker in the header, prices as gold, silver and copper, sold figures
+labelled as estimated. Node, pnpm and every other tool run in the compose `node` service (profile
+`tools`) through `./scripts/fe-in-container.sh <pnpm script>`, never on the host:
+
+```bash
+./scripts/fe-in-container.sh install           # install dependencies (node_modules lives in a volume)
+./scripts/fe-in-container.sh openapi-codegen   # generate src/api/schema.d.ts from fe/openapi.json (git-ignored)
+./scripts/fe-in-container.sh test              # vitest
+./scripts/fe-in-container.sh lint              # also: format:check, knip, typecheck, build, coverage
+```
+
+Run `openapi-codegen` after `install` and after every change of `fe/openapi.json`. The frontend image
+(`.docker/fe/Dockerfile`) builds the app and serves it with nginx (`.docker/fe/nginx.conf`: single-page
+fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`).
+Coverage must stay at 90 % for lines, statements, functions and branches (`./scripts/fe-coverage.sh run`).
+
 ## Tests
 
 Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example
@@ -246,6 +269,9 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
 | `rdt openapi` | Regenerate `fe/openapi.json` from the API annotations (`./scripts/openapi.sh write`) |
 | `rdt openapi-check` | Fail when `fe/openapi.json` differs from the generated document (`./scripts/openapi.sh check`) |
+| `rdt fe-lint` | Frontend format check, eslint, knip and typecheck in the node container |
+| `rdt fe-test` | Frontend tests (vitest) in the node container |
+| `rdt fe-coverage` | Frontend coverage with the 90 % threshold (`./scripts/fe-coverage.sh run`) |
 
 ## Scripts
 
@@ -256,13 +282,17 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
+| `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
+| `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `badge` (print the badge JSON from the summary) |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |
 
 ## Gates
 
 - `.githooks/commit-msg`: Conventional Commits.
 - `.githooks/pre-push`: rustfmt, clippy (pedantic and nursery denied), arch tests, workspace
-  tests in Docker, cargo-machete, file size. Never skip it with `--no-verify`.
+  tests in Docker, cargo-machete, file size, and the frontend checks (format, lint, knip, typecheck,
+  tests) in the node container. Never skip it with `--no-verify`.
 - CI (`.github/workflows/ci.yml`): the same gates plus cargo-deny, commit and branch name checks
-  the OpenAPI drift check and infrastructure validation (yamllint, actionlint, hadolint,
+  the OpenAPI drift check, the frontend jobs (format, lint, knip, typecheck, tests, build, coverage with a
+  90 % gate; the types are generated from `fe/openapi.json` first) and infrastructure validation (yamllint, actionlint, hadolint,
   `docker compose config`).

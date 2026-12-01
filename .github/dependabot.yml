@@ -9,6 +9,15 @@ updates:
           rust-deps:
               patterns:
                   - "*"
+    - package-ecosystem: npm
+      directory: "/fe"
+      schedule:
+          interval: weekly
+      open-pull-requests-limit: 10
+      groups:
+          fe-deps:
+              patterns:
+                  - "*"
     - package-ecosystem: github-actions
       directory: "/"
       schedule:

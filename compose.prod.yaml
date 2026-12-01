@@ -1,7 +1,7 @@
 name: rauction
 
 # Production stack from published images. Independent of compose.yaml: no build
-# contexts, no tooling services, no host ports.
+# contexts, no tooling services; the frontend is the only service with a host port.
 #
 # Configuration comes from a `.env` next to this file (never committed). Required:
 # POSTGRES_PASSWORD, BNET_CLIENT_ID, BNET_CLIENT_SECRET. Optional: POSTGRES_USER,
@@ -85,8 +85,16 @@ services:
             start_period: 10s
         restart: unless-stopped
 
-# Placeholder: the frontend service (image ghcr.io/bentbr/rauction-fe) is listed here with
-# restart: unless-stopped, proxying /api to the api service.
+    # The frontend: nginx serves the built app and proxies /api/ to the api service. The only
+    # published port; bind it to a reverse proxy (default loopback only, HTTP_BIND=0.0.0.0 opens it).
+    fe:
+        image: ghcr.io/bentbr/rauction-fe:${RAUCTION_VERSION:-latest}
+        ports:
+            - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+        depends_on:
+            api:
+                condition: service_healthy
+        restart: unless-stopped
 
 volumes:
     pgdata:
