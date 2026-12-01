@@ -1,0 +1,30 @@
+name: Install the frontend dependencies
+description: >-
+    Restore the pnpm store cache, install the locked frontend dependencies in the node
+    container and generate the API types. The store (and the corepack download) lives in a
+    directory on the runner, handed to the compose node service through FE_PNPM_STORE, so
+    it can be cached; later steps of the job keep using it.
+
+runs:
+    using: composite
+    steps:
+        - name: Point the node service at a store directory on the runner
+          shell: bash
+          env:
+              STORE: ${{ runner.temp }}/fe-pnpm
+          run: |
+              mkdir -p "$STORE"
+              echo "FE_PNPM_STORE=$STORE" >> "$GITHUB_ENV"
+        - name: Cache the pnpm store
+          uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          with:
+              path: ${{ runner.temp }}/fe-pnpm
+              key: ${{ runner.os }}-fe-pnpm-${{ hashFiles('fe/pnpm-lock.yaml') }}
+              restore-keys: |
+                  ${{ runner.os }}-fe-pnpm-
+        - name: Install dependencies
+          shell: bash
+          run: ./scripts/fe-in-container.sh install --frozen-lockfile
+        - name: Generate the API types
+          shell: bash
+          run: ./scripts/fe-in-container.sh openapi-codegen

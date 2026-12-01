@@ -61,7 +61,7 @@ fi
 tools_root="${CARGO_TARGET_DIR:-target}/tools"
 export PATH="$tools_root/bin:$PATH"
 if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
-    cargo install cargo-llvm-cov --locked --root "$tools_root"
+    cargo install cargo-llvm-cov --version 0.8.7 --locked --root "$tools_root"
 fi
 if [ -n "${RAUCTION_COVERAGE_INNER:-}" ]; then
     rustup component add llvm-tools-preview
