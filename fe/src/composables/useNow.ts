@@ -18,3 +18,14 @@ export function useNow(override: () => number | undefined = () => undefined) {
     })
     return computed(() => override() ?? ticking.value)
 }
+
+const DAY_MS = 86_400_000
+
+/**
+ * The start of the current UTC day in ms. It changes once a day, so what depends on it does not
+ * recompute on the minute ticks of `useNow`; `override` is a fixed time, as for `useNow`.
+ */
+export function useUtcToday(override: () => number | undefined = () => undefined) {
+    const now = useNow(override)
+    return computed(() => Math.floor(now.value / DAY_MS) * DAY_MS)
+}

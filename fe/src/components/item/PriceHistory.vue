@@ -54,9 +54,9 @@ const histories = {
 const series = computed(() =>
     buildHistorySeries(
         {
-            alliance: histories.alliance.data.value,
-            horde: histories.horde.data.value,
-            neutral: histories.neutral.data.value,
+            alliance: histories.alliance.data.value?.points,
+            horde: histories.horde.data.value?.points,
+            neutral: histories.neutral.data.value?.points,
         },
         metric.value,
     ),
@@ -65,7 +65,13 @@ const failed = computed(() => FACTIONS.filter((faction) => histories[faction].er
 const loading = computed(() => FACTIONS.some((faction) => histories[faction].isFetching.value))
 const noData = computed(() => !loading.value && failed.value.length === 0 && series.value.times.length === 0)
 const hasSold = computed(() => FACTIONS.some((faction) => series.value.sold[faction].some((value) => value !== null)))
-const withTime = computed(() => range.value === 'day' || range.value === 'week')
+// The axis follows the points on screen, which are still the previous range's while a new one loads.
+const withTime = computed(() =>
+    FACTIONS.some((faction) => {
+        const shown = histories[faction].data.value?.range
+        return shown === 'day' || shown === 'week'
+    }),
+)
 
 function chooseRange(next: string | null): void {
     const found = HISTORY_RANGES.find((candidate) => candidate === next)

@@ -29,6 +29,12 @@ export type ErrorBody = Schemas['ErrorBody']
 export type ErrorCode = Schemas['ErrorCode']
 
 /** A page of rows with the paging block of the list envelope. */
+/** The points of a price history with the range they were fetched for. */
+export interface History {
+    range: HistoryRange
+    points: HistoryPoint[]
+}
+
 export interface Page<T> {
     items: T[]
     meta: PageMeta

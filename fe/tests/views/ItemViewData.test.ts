@@ -118,6 +118,37 @@ describe('ItemView price history', () => {
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     })
 
+    it('keeps the axis format of the points on screen while another range loads', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        const { wrapper } = await mountItem('/items/42?range=week')
+        const labels = () =>
+            (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] }).labels
+        const TIME_OF_DAY = /\d{1,2}:\d{2}/
+        expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
+        get.mockReturnValue(new Promise(() => undefined))
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await vi.waitFor(() => {
+            expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
+        })
+        expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
+    })
+
+    it('switches to the date-only axis once the points of a daily range have arrived', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        const { wrapper } = await mountItem('/items/42?range=week')
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await flushPromises()
+        const labels = (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] })
+            .labels
+        expect(labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
+    })
+
     it('falls back to a week for a junk range', async () => {
         respond({ item: THREE })
         await mountItem('/items/42?range=year')

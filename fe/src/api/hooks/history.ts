@@ -3,13 +3,13 @@ import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
-import type { HistoryPoint, HistoryRange } from '../types'
+import type { History, HistoryRange } from '../types'
 import { unwrap } from '../unwrap'
 
 /**
- * The price history of an item variant in a market, oldest point first; idle without a market.
- * A change of range keeps the previous range's points on screen until the new ones arrive; another
- * market, item or variant does not.
+ * The price history of an item variant in a market, oldest point first, with the range its points
+ * belong to; idle without a market. A change of range keeps the previous range's points (and
+ * their range) on screen until the new ones arrive; another market, item or variant does not.
  */
 export function useHistory(
     houseId: MaybeRefOrGetter<number | null>,
@@ -26,8 +26,8 @@ export function useHistory(
         return {
             queryKey: ['history', selection, rangeName],
             enabled: house !== null,
-            placeholderData: keepPreviousWhileSame<HistoryPoint[]>(selection),
-            queryFn: async (): Promise<HistoryPoint[]> => {
+            placeholderData: keepPreviousWhileSame<History>(selection),
+            queryFn: async (): Promise<History> => {
                 if (house === null) throw new Error('no market selected')
                 const body = await unwrap(
                     client.GET('/api/v1/markets/{house_id}/items/{item_id}/history', {
@@ -37,7 +37,7 @@ export function useHistory(
                         },
                     }),
                 )
-                return body.data
+                return { range: rangeName, points: body.data }
             },
         }
     })

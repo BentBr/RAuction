@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { NOW_REFRESH_MS, useNow } from '@/composables/useNow'
+import { NOW_REFRESH_MS, useNow, useUtcToday } from '@/composables/useNow'
 
 import { useComposable } from '../helpers/setup-composable'
 
@@ -27,5 +27,32 @@ describe('useNow', () => {
         expect(result.value).toBe(5)
         wrapper.unmount()
         expect(vi.getTimerCount()).toBe(0)
+    })
+})
+
+describe('useUtcToday', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+        vi.setSystemTime(Date.parse('2026-12-01T22:00:00Z'))
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    it('is the start of the UTC day and changes only at midnight', async () => {
+        const { result, wrapper } = await useComposable(() => useUtcToday())
+        expect(new Date(result.value).toISOString()).toBe('2026-12-01T00:00:00.000Z')
+        await vi.advanceTimersByTimeAsync(60 * 60_000)
+        expect(new Date(result.value).toISOString()).toBe('2026-12-01T00:00:00.000Z')
+        await vi.advanceTimersByTimeAsync(60 * 60_000)
+        expect(new Date(result.value).toISOString()).toBe('2026-12-02T00:00:00.000Z')
+        wrapper.unmount()
+    })
+
+    it('uses a given time', async () => {
+        const { result, wrapper } = await useComposable(() => useUtcToday(() => Date.parse('2026-01-05T13:00:00Z')))
+        expect(new Date(result.value).toISOString()).toBe('2026-01-05T00:00:00.000Z')
+        wrapper.unmount()
     })
 })
