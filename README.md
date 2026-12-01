@@ -346,3 +346,8 @@ run with `cargo test -p rauction-arch-tests`.
   the OpenAPI drift check, `backend-images` (builds the migrator, scanner and api Dockerfiles without pushing, so a broken `--locked` build fails on the pull request; `fe-image` does the same for the frontend), the frontend jobs (format, lint, knip, typecheck, tests, build, coverage with a
   90 % gate; the types are generated from `fe/openapi.json` first) and infrastructure validation (yamllint, actionlint, hadolint,
   `docker compose config`).
+  The final `ci-gate` job needs every job above (except `coverage-publish`, which runs on `main` only)
+  and is the single check the `main` branch rule requires. Release pull requests are opened by
+  release-please with the default token and trigger no `pull_request` run, so `release-please.yml`
+  dispatches `ci.yml` on the release branch; a dispatched run posts `ci-gate` as a commit status
+  (pending first, then success or failure) on that commit.
