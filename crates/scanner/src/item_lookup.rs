@@ -26,10 +26,17 @@ const BATCH: usize = 200;
 /// An item no source knows is asked for again after this long.
 const RETRY_AFTER: time::Duration = time::Duration::days(7);
 
+/// The time before which a failed lookup is due again. The same value bounds the
+/// discovery window of the name and icon passes (this period plus a day).
+pub(crate) fn retry_before(now: OffsetDateTime) -> OffsetDateTime {
+    now.checked_sub(RETRY_AFTER).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
 /// Which items a pass looks up.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Pass {
-    /// Listed items that have no catalogue row, or only a placeholder due for a retry.
+    /// Items without a catalogue row that were listed within the discovery window (the retry
+    /// period plus a day), and every placeholder due for a retry, listed or not.
     Missing,
     /// Items named through the fallback namespace, checked longer ago than this
     /// many days.
@@ -107,10 +114,7 @@ async fn due(
     limit: i64,
 ) -> Result<Vec<ItemId>, ScannerError> {
     let ids = match pass {
-        Pass::Missing => {
-            let retry_before = now.checked_sub(RETRY_AFTER).unwrap_or(OffsetDateTime::UNIX_EPOCH);
-            items_to_resolve(db, retry_before, limit).await?
-        }
+        Pass::Missing => items_to_resolve(db, retry_before(now), limit).await?,
         Pass::Recheck { days } => {
             let checked_before = now
                 .checked_sub(time::Duration::days(i64::from(days)))

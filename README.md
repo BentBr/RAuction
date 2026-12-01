@@ -202,9 +202,11 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
 - Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
-  every listed item the search misses (the main static namespace first, then
-  `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder, outside every
-  real category, that is asked for again after 7 days), a re-check of fallback names, and icons.
+  every item without a row that was listed in the last 8 days and the search misses (the main static
+  namespace first, then `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder,
+  outside every real category, that is asked for again after 7 days whether it is still listed or not), a
+  re-check of fallback names, and icons for items without one that are listed or were seen in those 8 days
+  (not for the rest of the catalogue).
   Each stored item records where its name came from (`items.name_source`, `catalogue` or `fallback`)
   and when it was last checked. Items named by the fallback are looked up again after
   `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, the main namespace first: a main hit switches the item to

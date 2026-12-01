@@ -102,7 +102,7 @@ async fn a_source_that_keeps_returning_the_same_page_is_an_error_not_a_loop() {
 }
 
 #[tokio::test]
-async fn icons_are_resolved_for_every_item_without_one_and_none_is_remembered() {
+async fn icons_are_resolved_for_listed_items_only_and_none_is_remembered() {
     let (test_db, db) = db().await;
     let mut source = FakeCatalogue::new(4);
     source.icon_none.insert(2);
@@ -121,14 +121,14 @@ async fn icons_are_resolved_for_every_item_without_one_and_none_is_remembered() 
             (1, Some("https://example.test/1.jpg".to_owned())),
             (2, Some(String::new())),
             (3, Some("https://example.test/3.jpg".to_owned())),
-            (4, Some("https://example.test/4.jpg".to_owned())),
+            (4, None),
         ],
-        "every item resolved, none stored as empty"
+        "listed items resolved, unlisted left alone, none stored as empty"
     );
-    assert_eq!(*source.icon_calls.lock().unwrap(), vec![1, 2, 3, 4], "one lookup per item");
+    assert_eq!(*source.icon_calls.lock().unwrap(), vec![1, 2, 3], "one lookup per item");
 
     sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
-    assert_eq!(source.icon_calls.lock().unwrap().len(), 4, "a second sync looks nothing up again");
+    assert_eq!(source.icon_calls.lock().unwrap().len(), 3, "a second sync looks nothing up again");
     test_db.teardown().await;
 }
 

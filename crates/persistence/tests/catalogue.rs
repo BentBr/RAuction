@@ -125,26 +125,34 @@ async fn upsert_items_keeps_the_last_duplicate_in_one_call() {
 }
 
 #[tokio::test]
-async fn items_missing_icon_returns_every_row_without_an_icon_listed_or_not() {
+async fn items_missing_icon_returns_listed_items_without_an_icon_only() {
     let db = TestDb::new().await;
     upsert_items(
         &db.pool,
         &[
             item(1, "Listed"),
-            item(2, "Not listed any more"),
-            item(3, "Has icon"),
-            item(4, "Resolved to none"),
+            item(2, "Never listed"),
+            item(3, "Listed, has icon"),
+            item(4, "Listed, resolved to none"),
+            item(5, "Listed 3 days ago"),
+            item(6, "Last seen 30 days ago"),
         ],
         t0(),
     )
     .await
     .unwrap();
-    list_items(&db, &[1]).await;
+    list_items(&db, &[1, 3, 4]).await;
+    daily_row(&db, 5, t0().date() - time::Duration::days(3)).await;
+    daily_row(&db, 6, t0().date() - time::Duration::days(30)).await;
     set_icon(&db.pool, ItemId(3), Some("https://example.test/3.jpg")).await.unwrap();
     set_icon(&db.pool, ItemId(4), None).await.unwrap();
 
-    let missing = items_missing_icon(&db.pool, 10).await.unwrap();
-    assert_eq!(missing, vec![ItemId(1), ItemId(2)], "an icon or an empty icon settles a row");
+    let missing = items_missing_icon(&db.pool, retry_before(t0()), 10).await.unwrap();
+    assert_eq!(
+        missing,
+        vec![ItemId(1), ItemId(5)],
+        "never listed, last seen long ago, iconed and '' (no icon exists) are skipped"
+    );
     assert_eq!(icon_of(&db, 4).await.as_deref(), Some(""), "None is stored as an empty string");
     db.teardown().await;
 }
@@ -155,9 +163,12 @@ async fn items_missing_icon_respects_the_limit_and_orders_by_id() {
     upsert_items(&db.pool, &[item(3, "c"), item(1, "a"), item(2, "b")], t0()).await.unwrap();
     list_items(&db, &[1, 2, 3]).await;
 
-    let missing = items_missing_icon(&db.pool, 2).await.unwrap();
+    let missing = items_missing_icon(&db.pool, retry_before(t0()), 2).await.unwrap();
     assert_eq!(missing, vec![ItemId(1), ItemId(2)], "first two by id");
-    assert!(items_missing_icon(&db.pool, 0).await.unwrap().is_empty(), "limit 0");
+    assert!(
+        items_missing_icon(&db.pool, retry_before(t0()), 0).await.unwrap().is_empty(),
+        "limit 0"
+    );
     db.teardown().await;
 }
 
@@ -283,7 +294,7 @@ async fn a_failed_lookup_leaves_a_placeholder_that_is_retried_only_after_seven_d
     assert!(due(7).await.is_empty(), "exactly 7 days");
     assert_eq!(due(8).await, vec![ItemId(7)], "day 8: due again");
     assert_eq!(
-        items_missing_icon(&db.pool, 10).await.unwrap(),
+        items_missing_icon(&db.pool, retry_before(t0()), 10).await.unwrap(),
         vec![ItemId(7)],
         "the icon lookup runs for a placeholder"
     );
@@ -408,6 +419,6 @@ async fn named_items_are_not_queried_again_by_either_pass() {
     let later = t0() + time::Duration::days(60);
 
     assert!(items_to_resolve(&db.pool, retry_before(later), 10).await.unwrap().is_empty());
-    assert!(items_missing_icon(&db.pool, 10).await.unwrap().is_empty());
+    assert!(items_missing_icon(&db.pool, retry_before(t0()), 10).await.unwrap().is_empty());
     db.teardown().await;
 }

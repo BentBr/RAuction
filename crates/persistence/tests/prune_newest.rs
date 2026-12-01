@@ -105,3 +105,32 @@ async fn the_newest_ok_scan_survives_the_scans_window_with_its_statistics() {
     assert_eq!(stats_of(&db.pool, newest).await, 3, "the current prices stay readable");
     db.teardown().await;
 }
+
+#[tokio::test]
+async fn a_newer_failed_scan_does_not_move_the_protection_off_the_newest_ok_scan() {
+    let db = TestDb::new().await;
+    let newest_ok = kind_scan(&db.pool, 1, "items", 12).await;
+    let older_ok = kind_scan(&db.pool, 1, "items", 20).await;
+    let failed: i64 = sqlx::query_scalar(
+        "INSERT INTO scans (house_id, kind, started_at, status) \
+         VALUES (1, 'items', $1, 'failed') RETURNING id",
+    )
+    .bind(days_ago(2))
+    .fetch_one(&db.pool)
+    .await
+    .unwrap();
+    bulk_stats(&db.pool, newest_ok, 3, days_ago(12)).await;
+    bulk_stats(&db.pool, older_ok, 3, days_ago(20)).await;
+
+    prune_batch(&db.pool, NOW, &SHORT, ALL).await.unwrap();
+
+    assert_eq!(stats_of(&db.pool, newest_ok).await, 3, "the newest ok scan keeps its statistics");
+    assert_eq!(stats_of(&db.pool, older_ok).await, 0, "the older ok scan loses them");
+    let left = sqlx::query_scalar::<_, i64>("SELECT count(*) FROM scans WHERE id = $1")
+        .bind(failed)
+        .fetch_one(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1, "the recent failed scan stays");
+    db.teardown().await;
+}

@@ -255,22 +255,34 @@ pub async fn upsert_classes(pool: &PgPool, classes: &[ItemClass]) -> Result<(), 
     Ok(())
 }
 
-/// Up to `limit` item IDs, ascending, that have no icon lookup yet.
+/// Up to `limit` item IDs, ascending, that have no icon lookup yet and that users can
+/// see in lists.
 ///
-/// Every `items` row without an icon qualifies, listed or not: a lookup that did not
-/// finish stays open until it does, however long ago the item was last listed.
-/// An item with a stored icon or an empty one (looked up, none exists) is settled.
+/// An item without an icon qualifies when it has an active listing or an `item_daily`
+/// row since the day before `retry_before`: the same discovery window as
+/// [`items_to_resolve`] (the retry period plus a day, derived from the argument). An
+/// item with a stored icon, or an empty one (looked up, none exists), is settled; one
+/// last seen before the window is left alone until it is listed again.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn items_missing_icon(
     pool: &PgPool,
+    retry_before: OffsetDateTime,
     limit: i64,
 ) -> Result<Vec<ItemId>, PersistenceError> {
-    let rows =
-        sqlx::query!("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT $1", limit)
-            .fetch_all(pool)
-            .await?;
+    let since = discovery_start(retry_before)?;
+    let rows = sqlx::query!(
+        "SELECT id FROM items \
+         WHERE icon_url IS NULL \
+           AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
+                      UNION SELECT item_id FROM item_daily WHERE day >= $2) \
+         ORDER BY id LIMIT $1",
+        limit,
+        since,
+    )
+    .fetch_all(pool)
+    .await?;
     Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
 }
 

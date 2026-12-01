@@ -21,9 +21,9 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
 - Scanning is house by house and kind by kind, never in parallel against Blizzard. One failed
   endpoint is recorded as a `failed` scan and the others go on; a 304 only moves the checked time.
 - The catalogue sync and the prune each run in their own task, so neither delays a scan. The catalogue
-  sync does the search pages, then single lookups for listed items the search missed (found items are
+  sync does the search pages, then single lookups for items without a row that were listed in the discovery window of 8 days (the retry period plus a day, derived from one constant) and the search missed (found items are
   stored; an ID no source knows becomes a placeholder with `lookup_failed_at` and is retried after 7
-  days; a transient failure leaves no trace), then a re-check of fallback names, then icons. Items whose name came from the fallback namespace
+  days whether or not it is still listed; a transient failure leaves no trace), then a re-check of fallback names, then icons (only for items without one that are listed or in the same window). Items whose name came from the fallback namespace
   (`items.name_source = 'fallback'`) are looked up again once their last check is older than
   `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, main namespace first: a main hit switches the source to
   `catalogue`, a fallback hit updates name and check time, a miss in both keeps the name and only moves

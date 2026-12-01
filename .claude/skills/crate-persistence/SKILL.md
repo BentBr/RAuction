@@ -50,8 +50,9 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   the argument; older history is not read) that have no `items` row at all.
   `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
   with class and subclass -1 (class 0 is Consumable), or moves the failure time of the placeholder
-  that is there; a row that has a name is not touched. `items_missing_icon(pool, limit)` returns every
-  `items` row without an icon, listed or not (placeholders included, so their icon lookup runs).
+  that is there; a row that has a name is not touched. `items_missing_icon(pool, retry_before, limit)` returns
+  `items` rows without an icon (an empty icon counts as looked up) that have an active listing or an `item_daily`
+  row in the same discovery window (placeholders included, so their icon lookup runs).
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
   a table delivered a full batch. A row exactly on the boundary stays; active listings are never pruned.

@@ -1,5 +1,6 @@
 //! The catalogue sync: item classes, every item, the listed items the search misses,
-//! a periodic re-check of fallback names, and icon URLs for listed items.
+//! a periodic re-check of fallback names, and icon URLs for items without one that are
+//! listed or were seen in the discovery window.
 
 use std::collections::HashSet;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use rauction_persistence::catalogue::{items_missing_icon, set_icon, upsert_class
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
-use crate::item_lookup::{Pass, run_pass};
+use crate::item_lookup::{Pass, retry_before, run_pass};
 use crate::shutdown::Shutdown;
 
 /// Icon lookups are fetched from the database in batches of this size.
@@ -23,8 +24,9 @@ const ICON_BATCH: usize = 200;
 /// search missed are then looked up one by one. Items whose name came from the
 /// fallback namespace and was last checked more than `recheck_days` days ago are
 /// looked up again, oldest first (the catalogue namespace first, so an item Forever
-/// has learned about switches to Forever's name). Icons are resolved for listed
-/// items. At most `lookups_per_second` items are looked up per second; an item
+/// has learned about switches to Forever's name). Icons are resolved for items
+/// without one that have an active listing or a daily row within the discovery window
+/// (the retry period of 7 days plus a day), never for the rest of the catalogue. At most `lookups_per_second` items are looked up per second; an item
 /// that falls through to the fallback namespace costs two requests. Returns the
 /// number of items stored (search plus single lookups of missing items).
 ///
@@ -53,7 +55,7 @@ pub async fn sync_catalogue(
     let looked_up = run_pass(db, source, clock, pause, stop, Pass::Missing).await?;
     let rechecked =
         run_pass(db, source, clock, pause, stop, Pass::Recheck { days: recheck_days }).await?;
-    let icons = sync_icons(db, source, pause, stop).await?;
+    let icons = sync_icons(db, source, clock, pause, stop).await?;
     info!(
         items = searched,
         looked_up = looked_up.found,
@@ -98,6 +100,7 @@ fn lookup_pause(lookups_per_second: u32) -> Duration {
 async fn sync_icons(
     db: &Db,
     source: &dyn CatalogueSource,
+    clock: &dyn Clock,
     pause: Duration,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
@@ -105,7 +108,7 @@ async fn sync_icons(
     let mut resolved = 0_u64;
     loop {
         let limit = i64::try_from(ICON_BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
-        let batch: Vec<ItemId> = items_missing_icon(db, limit)
+        let batch: Vec<ItemId> = items_missing_icon(db, retry_before(clock.now()), limit)
             .await?
             .into_iter()
             .filter(|id| !skipped.contains(id))
