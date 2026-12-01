@@ -68,6 +68,23 @@ impl<'a> Columns<'a> {
     }
 }
 
+/// Settings for the rest of the snapshot's transaction only (`SET LOCAL`), so no other work
+/// of the connection's later users inherits them.
+///
+/// - `synchronous_commit = off`: the commit returns before its write-ahead log reaches the
+///   disk. A crash can lose the last committed snapshots, never corrupt or half-store one; the
+///   market keeps its older modified time, so the next check fetches the snapshot again.
+/// - `work_mem`: the per-item sorts of the statistics (medians) and the joins against the staged
+///   listings stay in memory instead of spilling to temporary files.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub(crate) async fn tune_session(conn: &mut PgConnection) -> Result<(), PersistenceError> {
+    sqlx::query!("SET LOCAL synchronous_commit = off").execute(&mut *conn).await?;
+    sqlx::query!("SET LOCAL work_mem = '64MB'").execute(&mut *conn).await?;
+    Ok(())
+}
+
 /// Create the temp table and fill it with `unique` (see [`dedupe`]).
 ///
 /// # Errors

@@ -30,4 +30,7 @@ pub(crate) struct Scope {
     pub(crate) at: OffsetDateTime,
     /// See `StoreOptions::stats_since`.
     pub(crate) stats_since: Option<OffsetDateTime>,
+    /// The source time of the newest stored `ok` snapshot of this house and kind before this
+    /// one: the last time every still active listing was listed.
+    pub(crate) previous: Option<OffsetDateTime>,
 }

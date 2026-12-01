@@ -4,11 +4,12 @@
 //! vanished as sold (estimated) or unknown, and writes the per-item statistics
 //! and daily rollup.
 
-use rauction_domain::{HouseId, Listing, ScanId, SnapshotKind};
+use rauction_domain::{HouseId, Listing, ScanId, SnapshotKind, SystemMonotonic};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
 use crate::error::PersistenceError;
+use crate::scan_report::{Laps, StoreTimings, Written};
 use crate::scan_sql::rows::{self, History, NewScan, Status};
 use crate::scan_sql::{Scope, close, stage, stats};
 
@@ -18,8 +19,9 @@ const GUARD_MIN_PREVIOUS: u32 = 1000;
 /// What happened to a snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScanResult {
-    /// Stored. `sold_est` and `unknown` count the listings this snapshot ended.
-    Stored { scan_id: ScanId, sold_est: u32, unknown: u32 },
+    /// Stored. `sold_est` and `unknown` count the listings this snapshot ended, `written` how
+    /// the listings it lists were written, `timings` how long each step took.
+    Stored { scan_id: ScanId, sold_est: u32, unknown: u32, written: Written, timings: StoreTimings },
     /// A snapshot with this `modified_at` is already stored; nothing was written.
     Duplicate,
     /// Older than the newest stored snapshot; nothing was written.
@@ -107,6 +109,8 @@ pub async fn store_snapshot_with(
     let listing_count =
         i32::try_from(got).map_err(|_| PersistenceError::OutOfRange("listing count"))?;
 
+    let timer = SystemMonotonic::new();
+    let mut laps = Laps::start(&timer);
     let mut tx = pool.begin().await?;
     rows::lock(&mut tx, house, kind).await?;
     let history = rows::history(&mut tx, house, kind, modified_at).await?;
@@ -137,18 +141,45 @@ pub async fn store_snapshot_with(
     }
 
     let scan_id = rows::insert_scan(&mut *tx, new(Status::Ok, None)).await?;
-    let scope = Scope { house, kind, scan_id, at: modified_at, stats_since: options.stats_since };
+    let scope = Scope {
+        house,
+        kind,
+        scan_id,
+        at: modified_at,
+        stats_since: options.stats_since,
+        previous: history.newest_ok.map(|ok| ok.modified_at),
+    };
+    let mut t = StoreTimings { guards: laps.lap(), ..StoreTimings::default() };
+    stage::tune_session(&mut tx).await?;
     stage::load(&mut tx, &unique).await?;
+    t.stage = laps.lap();
     close::record_decreases(&mut tx, scope).await?;
+    t.decreases = laps.lap();
     let retracted = close::retract_phantom_sales(&mut tx, scope).await?;
-    close::upsert(&mut tx, scope).await?;
+    t.retract = laps.lap();
+    let updated = close::update_changed(&mut tx, scope).await?;
+    t.update = laps.lap();
+    let inserted = close::insert_new(&mut tx, scope).await?;
+    t.insert = laps.lap();
     let closed = close::close_missing(&mut tx, scope).await?;
+    t.close = laps.lap();
     stats::write_item_stats(&mut tx, scope).await?;
+    t.item_stats = laps.lap();
     stats::recompute_daily(&mut tx, scope, &retracted).await?;
+    t.daily = laps.lap();
     stats::touch_market(&mut tx, scope, started_at).await?;
+    t.touch = laps.lap();
     tx.commit().await?;
+    t.commit = laps.lap();
 
-    Ok(ScanResult::Stored { scan_id, sold_est: closed.sold_est, unknown: closed.unknown })
+    let unchanged = got.saturating_sub(inserted).saturating_sub(updated);
+    Ok(ScanResult::Stored {
+        scan_id,
+        sold_est: closed.sold_est,
+        unknown: closed.unknown,
+        written: Written { inserted, updated, unchanged },
+        timings: t,
+    })
 }
 
 /// Record a failed scan attempt. Ends and changes nothing else.
