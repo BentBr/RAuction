@@ -9,15 +9,15 @@ import QueryState from '@/components/common/QueryState.vue'
 import TimeText from '@/components/common/TimeText.vue'
 import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
 import { useEnumLabel } from '@/composables/useEnumLabel'
+import { useFactionLabel } from '@/composables/useFactionLabel'
 import { useFactionFilter } from '@/composables/useFactionFilter'
 import { useSelectedRuleset } from '@/composables/useSelectedRuleset'
 import { FACTIONS } from '@/utils/faction'
 import { formatCount } from '@/utils/number'
-import { useRulesetStore } from '@/stores/ruleset'
 
 const { t } = useI18n()
 const label = useEnumLabel()
-const store = useRulesetStore()
+const factionLabel = useFactionLabel()
 const selected = useSelectedRuleset()
 const { faction, market, available, setFaction } = useFactionFilter(() => selected.ruleset.value?.markets ?? [])
 const { page, size, setPage, setSize } = usePagination()
@@ -26,12 +26,14 @@ const { data } = scans
 
 // Nothing to show for a ruleset that is not selected or no longer listed once the list has loaded.
 const noRuleset = computed(
-    () =>
-        store.rulesetKey === null ||
-        (!selected.isPending.value && !selected.error.value && selected.ruleset.value === undefined),
+    () => !selected.isPending.value && !selected.error.value && selected.ruleset.value === undefined,
 )
 const error = computed(() => (selected.ruleset.value === undefined ? selected.error.value : scans.error.value))
 const pending = computed(() => selected.isPending.value || scans.isPending.value)
+/** The cities of a house; a house the ruleset does not have says so, also for a disabled button. */
+function houseHint(f: Faction): string {
+    return available.value.includes(f) ? factionLabel.cities(f) : t('scans.noHouse')
+}
 function chooseFaction(next: Faction | null): void {
     if (next !== null) void setFaction(next)
 }
@@ -64,8 +66,15 @@ const headers = computed(() => [
                 :aria-label="t('scans.faction')"
                 @update:model-value="chooseFaction"
             >
-                <v-btn v-for="f in FACTIONS" :key="f" :value="f" :disabled="!available.includes(f)">
-                    <FactionChip :faction="f" />
+                <v-btn
+                    v-for="f in FACTIONS"
+                    :key="f"
+                    :value="f"
+                    :disabled="!available.includes(f)"
+                    :aria-label="`${factionLabel.name(f)}: ${houseHint(f)}`"
+                >
+                    <FactionChip :faction="f" decorative />
+                    <v-tooltip activator="parent" location="bottom" :text="houseHint(f)" />
                 </v-btn>
             </v-btn-toggle>
             <QueryState
@@ -112,3 +121,11 @@ const headers = computed(() => [
         </template>
     </section>
 </template>
+
+<style scoped>
+/* A disabled house still shows why on hover. */
+.faction-toggle :deep(.v-btn--disabled) {
+    pointer-events: auto;
+    cursor: not-allowed;
+}
+</style>

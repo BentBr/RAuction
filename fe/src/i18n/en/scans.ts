@@ -10,6 +10,7 @@ export default {
         published: 'Published by source',
         error: 'Error',
         faction: 'Auction house',
+        noHouse: 'No auction house data for this faction yet.',
         empty: 'No scans stored for this auction house yet.',
         kinds: {
             items: 'Items',

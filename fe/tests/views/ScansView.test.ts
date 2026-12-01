@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { VDataTableServer } from 'vuetify/components'
+import { VDataTableServer, VTooltip } from 'vuetify/components'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
@@ -73,6 +73,14 @@ describe('ScansView', () => {
         expect(wrapper.find('[role="alert"]').exists()).toBe(true)
         expect(wrapper.text()).toContain('The service is unavailable')
         expect(wrapper.text()).not.toContain('No scans stored')
+    })
+
+    it('shows the load error, not the select hint, when no ruleset was ever chosen', async () => {
+        get.mockRejectedValue(new ApiError(503, { code: 'unavailable', message: 'down' }))
+        const { wrapper } = await mountApp(ScansView, { route: '/scans' })
+        await flushPromises()
+        expect(wrapper.text()).toContain('The service is unavailable')
+        expect(wrapper.text()).not.toContain('Select a ruleset')
     })
 
     it('shows the rulesets error and retries the rulesets', async () => {
@@ -257,6 +265,23 @@ describe('ScansView faction toggle', () => {
             false,
         ])
         expect(get).toHaveBeenCalledWith(SCANS, scanParams(110))
+    })
+
+    it('names the cities on every house button and says why a missing house is disabled', async () => {
+        const markets = [rulesetMarket('alliance'), rulesetMarket('neutral')]
+        respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
+        const { wrapper } = await mountScans()
+        expect(buttons(wrapper).map((button) => button.attributes('aria-label'))).toEqual([
+            'Alliance: Stormwind, Ironforge, Darnassus',
+            'Horde: No auction house data for this faction yet.',
+            'Blackwater: Booty Bay, Gadgetzan, Everlook',
+        ])
+        const tooltips = wrapper.findAllComponents(VTooltip).map((tooltip) => tooltip.props('text'))
+        expect(tooltips).toEqual([
+            'Stormwind, Ironforge, Darnassus',
+            'No auction house data for this faction yet.',
+            'Booty Bay, Gadgetzan, Everlook',
+        ])
     })
 
     it('does not show the rows of the previous faction after switching', async () => {

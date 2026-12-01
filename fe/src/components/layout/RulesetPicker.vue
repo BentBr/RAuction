@@ -12,10 +12,12 @@ const { t } = useI18n()
 const store = useRulesetStore()
 const { data: rulesets, error, isPending } = useRulesets()
 
+// Only a loaded list can say which selection is valid: while it loads, or when it failed, the
+// stored choice stays untouched.
 watch(
     rulesets,
     (list) => {
-        store.reconcile(list ?? [])
+        if (list !== undefined) store.reconcile(list)
     },
     { immediate: true },
 )

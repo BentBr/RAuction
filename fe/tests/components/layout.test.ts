@@ -62,6 +62,30 @@ describe('RulesetPicker', () => {
         expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
     })
 
+    it('keeps the stored ruleset while the list is still loading and after it arrives', async () => {
+        localStorage.setItem('rauction.ruleset', 'normal')
+        let release: (value: unknown) => void = () => {}
+        get.mockReturnValue(new Promise((resolve) => (release = resolve)))
+        const { pinia } = await mountApp(RulesetPicker)
+        await flushPromises()
+        expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
+        expect(localStorage.getItem('rauction.ruleset')).toBe('normal')
+        const list = [ruleset('pvp'), ruleset('normal')]
+        release({ data: { data: list, meta: { page: 1, size: 100, total: 2 } } })
+        await flushPromises()
+        expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
+        expect(localStorage.getItem('rauction.ruleset')).toBe('normal')
+    })
+
+    it('keeps the stored ruleset when the list cannot be loaded', async () => {
+        localStorage.setItem('rauction.ruleset', 'normal')
+        get.mockRejectedValue(new ApiError(503, { code: 'unavailable', message: 'down' }))
+        const { pinia } = await mountApp(RulesetPicker)
+        await flushPromises()
+        expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
+        expect(localStorage.getItem('rauction.ruleset')).toBe('normal')
+    })
+
     it('says so when no ruleset has data', async () => {
         respondWithRulesets([emptyRuleset])
         const { wrapper, pinia } = await mountApp(RulesetPicker)
@@ -117,5 +141,42 @@ describe('AppShell', () => {
         await router.push('/health')
         await flushPromises()
         expect(document.title).toBe('Health · rauction')
+    })
+})
+
+describe('AppShell ruleset change', () => {
+    beforeEach(() => {
+        get.mockReset()
+        respondByPath(get, { rulesets: [ruleset('pvp'), ruleset('normal')], health: health() })
+    })
+
+    it('starts the new ruleset on its first page with its default faction', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { router, pinia } = await mountApp(AppShell, { route: '/scans?page=2&faction=horde&size=25' })
+        await flushPromises()
+        useRulesetStore(pinia).setRuleset('normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+        })
+    })
+
+    it('keeps the URL on the first selection and when the same ruleset is chosen again', async () => {
+        const { router, pinia } = await mountApp(AppShell, { route: '/scans?page=2&faction=horde' })
+        await flushPromises()
+        expect(useRulesetStore(pinia).rulesetKey).toBe('pvp')
+        expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde' })
+        useRulesetStore(pinia).setRuleset('pvp')
+        await flushPromises()
+        expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde' })
+    })
+
+    it('leaves a URL without ruleset keys alone', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { router, pinia } = await mountApp(AppShell, { route: '/scans?size=25' })
+        await flushPromises()
+        const replace = vi.spyOn(router, 'replace')
+        useRulesetStore(pinia).setRuleset('normal')
+        await flushPromises()
+        expect(replace).not.toHaveBeenCalled()
     })
 })

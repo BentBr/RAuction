@@ -2,11 +2,13 @@
 import { useI18n } from 'vue-i18n'
 
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
+import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
 
 import RulesetPicker from './RulesetPicker.vue'
 
 const { t } = useI18n()
 useDocumentTitle()
+useRulesetQueryReset()
 
 const links = [
     { to: '/deals', label: 'nav.deals' },
