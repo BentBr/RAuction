@@ -30,7 +30,7 @@ Edition 2024, nightly toolchain pinned in `rust-toolchain.toml`. Workspace lints
 - Tests may unwrap, expect, index, panic and print: `clippy.toml` sets the `allow-*-in-tests`
   options. Shared helpers under `tests/common` need a module-level `#![expect]`. Every assert needs a
   message (`missing_assert_message`).
-- The exact gate: `cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all
+- The exact gate: `cargo clippy --workspace --all-targets --all-features -- -D clippy::all
   -D warnings -D clippy::pedantic -D clippy::nursery` (also inside `rdt lint`).
 - File size: source soft 300 / hard 500 lines (the `#[cfg(test)]` block is excluded); test files hard
   500. `scripts/check-file-size.sh`.
@@ -40,7 +40,8 @@ Edition 2024, nightly toolchain pinned in `rust-toolchain.toml`. Workspace lints
 `cargo test -p rauction-arch-tests` checks: the crate dependency matrix (`src/rules.rs`), SQL and
 `sqlx` only in `crates/persistence` (migrator excepted for `sqlx::migrate!`), `persistence` not
 re-exporting sqlx, `timeout-minutes` on every workflow job, README coverage of every `scripts/` file
-and rdt command. A rule may name a crate that does not exist yet; an edge the rule forbids fails.
+and rdt command, a `crate-<dir>` skill for every crate directory, and quoted paths in skills existing.
+A rule may name a crate that does not exist yet; an edge the rule forbids fails.
 Fix the code or change the rule deliberately with a reason, never to get green.
 
 ## Crate direction
@@ -69,12 +70,14 @@ Fix the code or change the rule deliberately with a reason, never to get green.
 - Exhaustive `match`, no catch-all `_` that hides a new variant. Validate at the edge, fail loud at
   startup.
 
-## SQLx offline cache (from the persistence task on)
+## SQLx offline cache
 
 - `query!` / `query_as!` only, checked at compile time against the committed `.sqlx/`.
 - After adding or changing a query run `rdt sqlx-prepare` (`cargo sqlx prepare --workspace`) against a
-  migrated database and commit the `.sqlx/` diff with the change. `SQLX_OFFLINE=true` builds without a
-  database (CI default).
+  migrated database and commit the `.sqlx/` diff with the change (`scripts/sqlx-prepare.sh` migrates
+  first and runs inside the network). Offline is the default everywhere: `.cargo/config.toml` sets
+  `SQLX_OFFLINE=true` for host cargo and the compose `rust` service defaults to it; only
+  `sqlx-prepare.sh` sets it to `false`. An explicit environment value wins over `[env]`.
 - Migrations live in `migrations/`, additive and numbered.
 
 ## Testing
@@ -94,7 +97,7 @@ Fix the code or change the rule deliberately with a reason, never to get green.
 | Symptom | Fix |
 |---|---|
 | clippy fails on unwrap, expect, index, `as` | Rewrite with `?`, `.get()`, `From` / `TryFrom`; do not `#[allow]`. |
-| `DATABASE_URL` must be set at build | `SQLX_OFFLINE=true`, or run through `cargo-in-network.sh`. |
+| `query!` fails with a database lookup error on the host | Offline is the default via `.cargo/config.toml`; check `SQLX_OFFLINE` is not set to `false` in your shell. |
 | Query change fails CI with sqlx drift | Run `rdt sqlx-prepare`, commit `.sqlx/`. |
 | `docker compose run` fails to attach in a hook | Use `./scripts/cargo-in-network.sh` (adds `-T`). |
 | arch-tests: "must not depend on internal crate" | Respect the matrix; move the code to the right crate. |

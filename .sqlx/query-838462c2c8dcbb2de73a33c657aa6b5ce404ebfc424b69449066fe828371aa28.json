@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sold_qty, sold_count, median_sold_price, min_price, median_price, avg_quantity FROM item_daily WHERE item_id = 1 AND day = '2026-11-30'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "sold_qty",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_qty"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sold_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "sold_count"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "median_sold_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "median_sold_price"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "min_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "min_price"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "median_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "median_price"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "avg_quantity",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_daily",
+            "name": "avg_quantity"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "838462c2c8dcbb2de73a33c657aa6b5ce404ebfc424b69449066fe828371aa28"
+}

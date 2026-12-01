@@ -1,0 +1,127 @@
+name: rauction
+
+# Production stack from published images. Independent of compose.yaml: no build
+# contexts, no tooling services; the frontend is the only service with a host port.
+#
+# Configuration comes from a `.env` next to this file (never committed). Required:
+# POSTGRES_PASSWORD, BNET_CLIENT_ID, BNET_CLIENT_SECRET. Optional: POSTGRES_USER,
+# POSTGRES_DB, the other BNET_*, SCAN_*, RETENTION_* and DEALS_* variables (defaults in
+# the README) and RAUCTION_VERSION to pin the image version (default: latest).
+
+# Rotated json-file logs for every service, so container logs cannot fill the disk.
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: 10m
+        max-file: "3"
+
+services:
+    postgres:
+        image: postgres:18-alpine
+        restart: unless-stopped
+        logging: *logging
+        # Docker's default 64 MB of shared memory is too small for parallel queries and big sorts.
+        shm_size: 256mb
+        # Only the database credentials reach this container, not the Blizzard secret.
+        environment:
+            POSTGRES_USER: ${POSTGRES_USER:-rauction}
+            POSTGRES_DB: ${POSTGRES_DB:-rauction}
+            POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+        # No published port: other services reach it as postgres:5432 on the compose network.
+        volumes:
+            # The 18+ image declares VOLUME /var/lib/postgresql and keeps PGDATA below it
+            # (/var/lib/postgresql/18/docker), so the named volume is mounted there.
+            - pgdata:/var/lib/postgresql
+        healthcheck:
+            test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rauction} -d $${POSTGRES_DB:-rauction}" ]
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    # Applies the migrations once and exits.
+    migrator:
+        image: ghcr.io/bentbr/rauction-migrator:${RAUCTION_VERSION:-latest}
+        logging: *logging
+        environment:
+            DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-rauction}
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: "no"
+
+    # The scan loop, the catalogue sync and pruning. Publishes no port.
+    scanner:
+        image: ghcr.io/bentbr/rauction-scanner:${RAUCTION_VERSION:-latest}
+        logging: *logging
+        env_file:
+            - path: .env
+              required: false
+        environment:
+            DATABASE_URL: *database_url
+            BNET_CLIENT_ID: ${BNET_CLIENT_ID:?set BNET_CLIENT_ID in .env}
+            BNET_CLIENT_SECRET: ${BNET_CLIENT_SECRET:?set BNET_CLIENT_SECRET in .env}
+            # The retention windows (days). The defaults repeat those of crates/config.
+            RETENTION_ITEM_STATS_DAYS: ${RETENTION_ITEM_STATS_DAYS:-8}
+            RETENTION_ENDED_LISTINGS_DAYS: ${RETENTION_ENDED_LISTINGS_DAYS:-30}
+            RETENTION_SCANS_DAYS: ${RETENTION_SCANS_DAYS:-90}
+            RETENTION_ITEM_DAILY_DAYS: ${RETENTION_ITEM_DAILY_DAYS:-400}
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        restart: unless-stopped
+        # Lets the current house finish after SIGTERM before Docker kills the container.
+        stop_grace_period: 120s
+
+    # The read-only HTTP API on port 8080. Not published: the frontend proxy reaches it
+    # as api:8080 on the compose network. Needs no Blizzard credential; the optional
+    # DEALS_*, AH_CUT_BPS, AH_CUT_NEUTRAL_BPS, API_CORS_ORIGINS and BNET_REGION /
+    # BNET_HOUSE_SETS values of the .env next to this file are passed on.
+    api:
+        image: ghcr.io/bentbr/rauction-api:${RAUCTION_VERSION:-latest}
+        logging: *logging
+        environment:
+            DATABASE_URL: *database_url
+            # Only non-secret settings reach the API; the Blizzard credentials stay with
+            # the scanner. The defaults repeat those of crates/config.
+            BNET_REGION: ${BNET_REGION:-eu}
+            # The health endpoint calls the scanner dead after twice this long without a check.
+            SCAN_INTERVAL_SECONDS: ${SCAN_INTERVAL_SECONDS:-600}
+            # Empty means the default sets of crates/config.
+            BNET_HOUSE_SETS: ${BNET_HOUSE_SETS:-}
+            # Empty: the frontend is served from the same origin (nginx proxies /api), so no
+            # CORS is needed. Set it only to call the API from another origin.
+            API_CORS_ORIGINS: ${API_CORS_ORIGINS:-}
+            API_DB_STATEMENT_TIMEOUT_MS: ${API_DB_STATEMENT_TIMEOUT_MS:-5000}
+            RUST_LOG: ${RUST_LOG:-info,sqlx::query=error}
+            DEALS_WINDOW_DAYS: ${DEALS_WINDOW_DAYS:-14}
+            DEALS_MIN_DAYS: ${DEALS_MIN_DAYS:-5}
+            DEALS_MIN_SOLD_PER_DAY: ${DEALS_MIN_SOLD_PER_DAY:-20}
+            DEALS_MIN_DISCOUNT_BPS: ${DEALS_MIN_DISCOUNT_BPS:-2500}
+            DEALS_MAX_SHARE_BPS: ${DEALS_MAX_SHARE_BPS:-2000}
+            AH_CUT_BPS: ${AH_CUT_BPS:-500}
+            AH_CUT_NEUTRAL_BPS: ${AH_CUT_NEUTRAL_BPS:-1500}
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        healthcheck:
+            test: [ "CMD", "/usr/local/bin/rauction-api", "--healthcheck" ]
+            interval: 15s
+            timeout: 5s
+            retries: 3
+            start_period: 10s
+        restart: unless-stopped
+
+    # The frontend: nginx serves the built app and proxies /api/ to the api service. The only
+    # published port; bind it to a reverse proxy (default loopback only, HTTP_BIND=0.0.0.0 opens it).
+    fe:
+        image: ghcr.io/bentbr/rauction-fe:${RAUCTION_VERSION:-latest}
+        logging: *logging
+        ports:
+            - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+        depends_on:
+            api:
+                condition: service_healthy
+        restart: unless-stopped
+
+volumes:
+    pgdata:

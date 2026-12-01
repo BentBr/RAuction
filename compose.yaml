@@ -1,5 +1,11 @@
 name: rauction
 
+# Every service joins the `rauction` network under the alias <service>.rauction.docker.
+# A service with an HTTP port also sets VIRTUAL_HOST and VIRTUAL_PORT so the
+# dinghy-http-proxy routes http://<name>.docker to it (see the README, "Local routing").
+# Reserved hostnames: rauction.docker (frontend) and api.rauction.docker (API, Swagger
+# under /api/docs).
+
 services:
     postgres:
         image: postgres:18-alpine
@@ -14,12 +20,18 @@ services:
         ports:
             - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
         volumes:
-            - pgdata:/var/lib/postgresql/data
+            # The 18+ image declares VOLUME /var/lib/postgresql and keeps PGDATA below it
+            # (/var/lib/postgresql/18/docker), so the named volume is mounted there.
+            - pgdata:/var/lib/postgresql
         healthcheck:
             test: [ "CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-rauction} -d $${POSTGRES_DB:-rauction}" ]
             interval: 5s
             timeout: 3s
             retries: 10
+        networks:
+            rauction:
+                aliases:
+                    - postgres.rauction.docker
 
     # Tooling: run cargo with the toolchain pinned in rust-toolchain.toml.
     # Use via scripts/cargo-in-network.sh (profile `tools`, not started by `up`).
@@ -27,9 +39,15 @@ services:
         profiles: [ "tools" ]
         image: rust:1-bookworm
         working_dir: /workspace
-        env_file: .env
+        # Optional so `docker compose config` works without a .env (CI).
+        env_file:
+            - path: .env
+              required: false
         environment:
-            SQLX_OFFLINE: ${SQLX_OFFLINE:-false}
+            # Derived from the Postgres variables so it can never drift from the
+            # password the database was initialised with. Overrides env_file.
+            DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres.rauction.docker:5432/${POSTGRES_DB:-rauction}
+            SQLX_OFFLINE: ${SQLX_OFFLINE:-true}
             RUSTUP_HOME: /usr/local/rustup
             CARGO_HOME: /usr/local/cargo
             CARGO_TARGET_DIR: /workspace/target
@@ -42,6 +60,144 @@ services:
         depends_on:
             postgres:
                 condition: service_healthy
+        networks:
+            rauction:
+                aliases:
+                    - rust.rauction.docker
+
+    # Applies migrations/ once and exits. Needs only the database URL, no other secret.
+    migrator:
+        build:
+            context: .
+            dockerfile: .docker/migrator.Dockerfile
+        environment:
+            DATABASE_URL: *database_url
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: "no"
+        networks:
+            rauction:
+                aliases:
+                    - migrator.rauction.docker
+
+    # The scan loop, the catalogue sync and pruning. Reads DATABASE_URL (from the
+    # shared anchor) and the BNET_* credentials from .env; publishes no port.
+    scanner:
+        build:
+            context: .
+            dockerfile: .docker/scanner.Dockerfile
+        # Optional so `docker compose config` works without a .env (CI).
+        env_file:
+            - path: .env
+              required: false
+        environment:
+            DATABASE_URL: *database_url
+            # The retention windows (days). The defaults repeat those of crates/config.
+            RETENTION_ITEM_STATS_DAYS: ${RETENTION_ITEM_STATS_DAYS:-8}
+            RETENTION_ENDED_LISTINGS_DAYS: ${RETENTION_ENDED_LISTINGS_DAYS:-30}
+            RETENTION_SCANS_DAYS: ${RETENTION_SCANS_DAYS:-90}
+            RETENTION_ITEM_DAILY_DAYS: ${RETENTION_ITEM_DAILY_DAYS:-400}
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        restart: unless-stopped
+        # Lets the current house finish after SIGTERM before Docker kills the container.
+        stop_grace_period: 120s
+        networks:
+            rauction:
+                aliases:
+                    - scanner.rauction.docker
+
+    # The read-only HTTP API (Swagger UI under /api/docs). Reads DATABASE_URL (from the
+    # shared anchor) and passes on the optional API_CORS_ORIGINS, DEALS_*, AH_CUT_BPS, AH_CUT_NEUTRAL_BPS and
+    # BNET_REGION / BNET_HOUSE_SETS values of .env; publishes no host port, dinghy routes
+    # api.rauction.docker to it.
+    api:
+        build:
+            context: .
+            dockerfile: .docker/api.Dockerfile
+        environment:
+            DATABASE_URL: *database_url
+            # Only non-secret settings reach the API; the Blizzard credentials stay with
+            # the scanner. The defaults repeat those of crates/config.
+            BNET_REGION: ${BNET_REGION:-eu}
+            # The health endpoint calls the scanner dead after twice this long without a check.
+            SCAN_INTERVAL_SECONDS: ${SCAN_INTERVAL_SECONDS:-600}
+            # Empty means the default sets of crates/config.
+            BNET_HOUSE_SETS: ${BNET_HOUSE_SETS:-}
+            # Empty: the frontend is served from the same origin (nginx proxies /api), so no
+            # CORS is needed. Set it only to call the API from another origin.
+            API_CORS_ORIGINS: ${API_CORS_ORIGINS:-}
+            API_DB_STATEMENT_TIMEOUT_MS: ${API_DB_STATEMENT_TIMEOUT_MS:-5000}
+            RUST_LOG: ${RUST_LOG:-info,sqlx::query=error}
+            DEALS_WINDOW_DAYS: ${DEALS_WINDOW_DAYS:-14}
+            DEALS_MIN_DAYS: ${DEALS_MIN_DAYS:-5}
+            DEALS_MIN_SOLD_PER_DAY: ${DEALS_MIN_SOLD_PER_DAY:-20}
+            DEALS_MIN_DISCOUNT_BPS: ${DEALS_MIN_DISCOUNT_BPS:-2500}
+            DEALS_MAX_SHARE_BPS: ${DEALS_MAX_SHARE_BPS:-2000}
+            AH_CUT_BPS: ${AH_CUT_BPS:-500}
+            AH_CUT_NEUTRAL_BPS: ${AH_CUT_NEUTRAL_BPS:-1500}
+            VIRTUAL_HOST: api.rauction.docker
+            VIRTUAL_PORT: "8080"
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        healthcheck:
+            test: [ "CMD", "/usr/local/bin/rauction-api", "--healthcheck" ]
+            interval: 15s
+            timeout: 5s
+            retries: 3
+            start_period: 10s
+        restart: unless-stopped
+        networks:
+            rauction:
+                aliases:
+                    - api.rauction.docker
+
+    # The frontend: the built single-page app served by nginx, which also proxies /api/ to
+    # the api service. dinghy routes rauction.docker to it; it is also published on
+    # loopback so it works without the proxy.
+    fe:
+        build:
+            context: .
+            dockerfile: .docker/fe/Dockerfile
+        ports:
+            - "127.0.0.1:${HTTP_PORT:-8080}:80"
+        environment:
+            VIRTUAL_HOST: rauction.docker
+            VIRTUAL_PORT: "80"
+        depends_on:
+            api:
+                condition: service_healthy
+        restart: unless-stopped
+        networks:
+            rauction:
+                aliases:
+                    - rauction.docker
+
+    # Tooling: pnpm, vitest, eslint and the rest of the frontend toolchain with the
+    # pinned Node image. Use via scripts/fe-in-container.sh (profile `tools`, not started
+    # by `up`). node_modules and the pnpm store live in named volumes, never on the host.
+    node:
+        profiles: [ "tools" ]
+        image: node:24.22.3-alpine
+        working_dir: /app
+        environment:
+            CI: "true"
+            PNPM_HOME: /pnpm
+            npm_config_store_dir: /pnpm/store
+            COREPACK_HOME: /pnpm/corepack
+            # Inside the network the API is api:8080 (used by the dev server proxy).
+            VITE_API_PROXY_TARGET: http://api:8080
+        volumes:
+            - ./fe:/app
+            - fe-node-modules:/app/node_modules
+            - fe-pnpm:/pnpm
+        networks:
+            rauction:
+                aliases:
+                    - node.rauction.docker
 
 volumes:
     pgdata:
@@ -49,3 +205,8 @@ volumes:
     cargo-registry:
     cargo-git:
     rustup:
+    fe-node-modules:
+    fe-pnpm:
+
+networks:
+    rauction:

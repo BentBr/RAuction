@@ -19,29 +19,49 @@ no_docker_compose = true
         "execution"  = "docker compose run --rm migrator"
 
     [commands.sqlx-prepare]
-        "description" = "Regenerate .sqlx/ offline query metadata (needs DATABASE_URL reachable from the host, e.g. localhost:5433; sqlx-cli is added with the persistence crate)"
+        "description" = "Regenerate .sqlx/ offline query metadata (inside the compose network)"
         "alias" = "sqlx-prepare"
-        "execution"  = "cargo sqlx prepare --workspace"
+        "execution"  = "./scripts/sqlx-prepare.sh"
 
     [commands.lint]
         "description" = "Run all linters (rust fmt, clippy, machete, file size)"
         "alias" = "lint"
-        "execution"  = "cargo fmt --all -- --check && cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery && cargo machete && ./scripts/check-file-size.sh"
+        "execution"  = "cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery && cargo machete && ./scripts/check-file-size.sh"
 
     [commands.test]
         "description" = "Run all tests (cargo, inside the compose network)"
         "alias" = "test"
         "execution"  = "./scripts/cargo-in-network.sh test --workspace"
 
+    [commands.coverage]
+        "description" = "Backend coverage report and 90 percent threshold (cargo-llvm-cov inside the compose network)"
+        "alias" = "coverage"
+        "execution"  = "./scripts/coverage.sh all"
+
     [commands.openapi]
-        "description" = "Dump the OpenAPI spec to fe/openapi.json (planned: the api and openapi crates do not exist yet)"
+        "description" = "Regenerate fe/openapi.json from the API annotations"
         "alias" = "openapi"
         "execution"  = "./scripts/openapi.sh write"
 
     [commands.openapi-check]
-        "description" = "Fail if the OpenAPI spec drifted from the committed one (planned: see openapi)"
+        "description" = "Fail when fe/openapi.json differs from the generated OpenAPI document"
         "alias" = "openapi-check"
         "execution"  = "./scripts/openapi.sh check"
+
+    [commands.fe-lint]
+        "description" = "Frontend format check, eslint, knip and typecheck (inside the node container)"
+        "alias" = "fe-lint"
+        "execution"  = "./scripts/fe-in-container.sh openapi-codegen && ./scripts/fe-in-container.sh format:check && ./scripts/fe-in-container.sh lint && ./scripts/fe-in-container.sh knip && ./scripts/fe-in-container.sh typecheck"
+
+    [commands.fe-test]
+        "description" = "Frontend tests (vitest inside the node container)"
+        "alias" = "fe-test"
+        "execution"  = "./scripts/fe-in-container.sh openapi-codegen && ./scripts/fe-in-container.sh test"
+
+    [commands.fe-coverage]
+        "description" = "Frontend coverage report and 90 percent threshold (vitest inside the node container)"
+        "alias" = "fe-coverage"
+        "execution"  = "./scripts/fe-in-container.sh openapi-codegen && ./scripts/fe-coverage.sh run"
 
 # Mandatory node
 [environments]

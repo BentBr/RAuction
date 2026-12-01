@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM listings WHERE (house_id, auction_id) IN (SELECT house_id, auction_id FROM listings WHERE ended_at IS NOT NULL AND ended_at < $1 ORDER BY ended_at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9078a82df2c83a6fce5eb2befac561e4eb560adfc206a94762e5ab21a55181e5"
+}

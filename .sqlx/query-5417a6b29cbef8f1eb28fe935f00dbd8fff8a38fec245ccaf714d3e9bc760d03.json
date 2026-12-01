@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT quantity, listing_count FROM item_stats",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "quantity",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "listing_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "listing_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5417a6b29cbef8f1eb28fe935f00dbd8fff8a38fec245ccaf714d3e9bc760d03"
+}

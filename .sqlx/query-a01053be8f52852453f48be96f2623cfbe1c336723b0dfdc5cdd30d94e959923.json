@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM items WHERE icon_url IS NULL AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $2) ORDER BY id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a01053be8f52852453f48be96f2623cfbe1c336723b0dfdc5cdd30d94e959923"
+}

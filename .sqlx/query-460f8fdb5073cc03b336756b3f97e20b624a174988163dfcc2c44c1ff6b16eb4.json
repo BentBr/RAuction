@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lookup_failed_at FROM items WHERE id = 7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "lookup_failed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "lookup_failed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "460f8fdb5073cc03b336756b3f97e20b624a174988163dfcc2c44c1ff6b16eb4"
+}

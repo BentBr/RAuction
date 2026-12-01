@@ -1,54 +1,64 @@
 ---
 name: crate-domain
-description: Use when touching the rauction-domain crate (planned, crates/domain) - core types (Copper, Bps, newtype IDs, TimeLeft, Variant, Listing), the Clock, the sold rule outcome_for_missing, deal scoring (DealParams, DealInput, Deal, score, rank), the AuctionSource and CatalogueSource traits, repository traits and view types. Symptoms - where does a trait or pure function belong, why domain has no I/O, how rounding and overflow behave.
+description: Use when touching the rauction-domain crate - core types (Copper, Bps, newtype IDs, TimeLeft, Variant, Listing), the Clock, the sold rule outcome_for_missing, the scan schedule next_check, deal scoring (DealParams, DealInput, Deal, score, rank), and the AuctionSource and CatalogueSource traits. Symptoms - where does a trait or pure function belong, why domain has no I/O, how rounding and overflow behave.
 paths:
   - "crates/domain/**"
 ---
 
-# crate-domain (`rauction-domain`, planned)
+# crate-domain (`rauction-domain`)
 
-Dependency root next to `config`: pure types, traits and logic. No I/O: no `tokio`, `sqlx`, `actix`, no
-HTTP (`utoipa` only as an optional feature). It depends on no internal crate; the matrix in
+Dependency root next to `config`: pure types, traits and logic. No I/O: no `tokio`, `sqlx`, `reqwest`,
+actix, no HTTP (`utoipa` only as an optional feature). It depends on no internal crate; the matrix in
 `crates/arch-tests/src/rules.rs` enforces this. Domain model: `project-concepts`. Lint and test
-regime: `rust-foundations`. Task text: plan Tasks 3, 4, 8, 10.
+regime: `rust-foundations`.
 
-## What lives here (names from the plan's Interfaces blocks)
+## What lives here
 
 | Area | Content |
 |---|---|
-| Money | `Copper(i64)`, `Bps` (`Bps::new(v)` is `None` above 10 000), `Copper::apply_bps` = floor(self * bps / 10 000), checked. |
-| IDs | `HouseId(i32)`, `ItemId(i32)`, `AuctionId(i64)`, `ScanId(i64)`. |
-| Listing | `TimeLeft` (`SHORT`, `MEDIUM`, `LONG`, `VERY_LONG`; `FromStr` / `Display`; `min_remaining_secs` 0, 1800, 7200, 43200), `Variant`, `Listing`, `SnapshotKind` (`items`, `commodities`). |
-| Variant key | `Variant::from_parts(bonus_lists, modifiers)`: sorted bonus lists `b:5,12742`, sorted modifier pairs `m:28=5238`, joined with `;`; `Variant::none()` is empty. |
-| Sold rule | `Outcome` (`SoldEst`, `Unknown`) and `outcome_for_missing(elapsed_secs, last_seen)`: sold when elapsed is strictly less than the bucket minimum. |
-| Clock | `Clock` trait, `SystemClock`, `FixedClock::set` (modelled on `my-family`'s `clock.rs`). |
-| Sources | `House`, `Snapshot` (`NotModified` or `Fresh { modified_at, listings, skipped }`), `SourceError` (`Http`, `Status`, `Decode`, `Auth`), `#[async_trait] AuctionSource` (`houses`, `snapshot`). |
-| Catalogue | `CatalogueItem`, `ItemClass`, `CatalogueSource` (`item_page`, `classes`, `icon_url`). |
-| Deals | `DealParams`, `DealInput`, `Deal`, `score`, `rank`. |
-| Views | read-side types (`ItemFilter`, `ItemSort`, `Page`, `ItemRow`, `ListingRow`, `HistoryPoint`, `HistoryRange`) for the persistence read queries. |
+| Money (`crates/domain/src/money.rs`) | `Copper(i64)`, `Bps` (`Bps::new(v)` is `None` above 10 000), `Copper::apply_bps` = floor(self * bps / 10 000), checked. |
+| IDs (`crates/domain/src/ids.rs`) | `HouseId(i32)`, `ItemId(i32)`, `AuctionId(i64)`, `ScanId(i64)`. |
+| Listing (`crates/domain/src/listing.rs`) | `TimeLeft` (`SHORT`, `MEDIUM`, `LONG`, `VERY_LONG`; `FromStr` / `Display`; `min_remaining_secs` 0, 1800, 7200, 43200), `SnapshotKind` (`items`, `commodities`), `Listing`. |
+| Variant key (`crates/domain/src/variant.rs`) | `Variant::from_parts(bonus_lists, modifiers)`: sorted bonus lists `b:5,12742`, sorted modifier pairs `m:28=5238`, joined with `;`; `Variant::none()` is empty; `from_stored` restores a stored key. |
+| Sold rule (`crates/domain/src/sold.rs`) | `Outcome` (`SoldEst`, `Unknown`) and `outcome_for_missing(elapsed_secs, last_seen)`. |
+| Clock (`crates/domain/src/clock.rs`) | `Clock` trait, `SystemClock` (the one reader of the wall clock), `FixedClock::set` for tests. |
+| Monotonic timer (`crates/domain/src/monotonic.rs`) | `MonotonicClock` (time since an origin, never backwards), `SystemMonotonic` (the one `Instant::now` reader), `StepMonotonic` (advances a fixed step per reading, for tests). |
+| Schedule (`crates/domain/src/schedule.rs`) | `Schedule` and `next_check`: when an endpoint is checked next. |
+| Rulesets (`crates/domain/src/rulesets.rs`) | `Faction` (`alliance`, `horde`, `neutral`), `HouseSet` (ruleset key and its three houses, `display_name`) and `assignments` (every configured house with its ruleset and faction). |
+| Failures (`crates/domain/src/failure.rs`) | `FailureKind` and the named texts the scanner stores (`STORAGE_FAILURE_PREFIX`, `NOT_MODIFIED_WITHOUT_SNAPSHOT`); every stored text has a category and a test fails when one has none. |
+| Sources (`crates/domain/src/source.rs`) | `House`, `Snapshot` (`NotModified` or `Fresh { modified_at, listings, skipped }`), `SourceError` (`Http`, `Status`, `Decode`, `Auth`), `#[async_trait] AuctionSource` (`houses`, `snapshot`). |
+| Catalogue (`crates/domain/src/catalogue.rs`) | `CatalogueItem`, `ItemClass`, `CatalogueSource` (`item_page`, `item`, `classes`, `icon_url`). |
+| Deals (`crates/domain/src/deals.rs`) | `DealParams`, `DealInput`, `Deal`, `score`, `rank`. |
+| Views (`crates/domain/src/views.rs`) | Plain data of the read queries: `ItemFilter`, `ItemSort`, `Page` (1 based, size at most `MAX_PAGE_SIZE` 100, `limit` / `offset` clamp), `ItemRow`, `ListingRow`, `HistoryRange`, `HistoryPoint`, `ScanRow`. No sqlx; persistence maps rows into them. |
 
 ## Rules
 
-- Everything pure and deterministic: no `now()`, no env, no randomness. Time arrives as a parameter or
-  through `Clock`.
-- Integer math only with checked operations; overflow returns `None`, never wraps or panics.
+- Everything is pure and deterministic: no `now()`, no env, no randomness. Time arrives as a parameter
+  or through `Clock`.
+- Integer math only, with checked operations; overflow returns `None`, never wraps or panics.
   Rounding floors (see `apply_bps`).
+- Sold rule: sold only when `0 <= elapsed < bucket minimum`; equal is unknown, and a negative elapsed
+  time (clock skew) is unknown, so it can never create a sale.
+- Schedule: with `expected = last_modified + period`, inside `expected +- window` the next check is
+  `now + retry`; before the window it is the earlier of `now + interval` and the window start; a window
+  already past moves `expected` forward by whole periods; without a `last_modified` the next check is
+  `now`.
 - Deal scoring (`score`): threshold = reference minus `min_discount`; walk `cheapest` (price ascending)
   while price is at or below the threshold (boundary inclusive), taking units until the cap
   `floor(sold_per_day * max_share)`; `buy_up_to` is the price of the last unit taken; profit =
-  quantity times `reference.apply_bps(10 000 - ah_cut)` minus cost. `None` for too few days, too low
+  quantity times `reference.apply_bps(10 000 - ah_cut)` minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). `None` for too few days, too low
   sold per day, no cheap listing, cap 0, no positive profit or overflow. `rank` sorts by expected
   profit descending, then item ID ascending.
-- Repository traits are `async` via `async-trait`; their Postgres implementations are in
-  `crate-persistence`. Add the trait method here first, then the implementation.
-- Typed `thiserror` errors per boundary; newtypes over bare integers; exhaustive matches.
-- Unknown `time_left` text is an error, never a default.
+- Repository-style I/O stays behind a trait here and is implemented elsewhere; add the trait method
+  first. Traits that cross threads are `async` via `async-trait` and `Send + Sync`.
+- Typed `thiserror` errors per boundary; newtypes over bare integers; exhaustive matches. An unknown
+  `time_left` text is an error, never a default.
 
 ## How to test
 
-Unit tests inline, no Docker: `cargo test -p rauction-domain`. Use the plan's example values (variant
-keys, `outcome_for_missing` boundary at 7200 s for LONG, deal examples with reference 1000). Pin time
-with `FixedClock`.
+Unit tests inline, no Docker: `cargo test -p rauction-domain`. Cover boundaries (the sold rule at
+7200 s for LONG, deal cap and threshold edges, schedule at the window edges, overflow). Pin time with
+`FixedClock`.
 
 ## Common mistakes
 

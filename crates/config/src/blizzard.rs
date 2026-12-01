@@ -23,9 +23,15 @@ pub struct BlizzardSettings {
     pub namespace_dynamic: String,
     #[serde(rename = "bnet_namespace_static", default = "default_namespace_static")]
     pub namespace_static: String,
+    /// Static namespace asked for an item the main one has no record of; empty
+    /// disables the fallback. Classic Era knows the vanilla items Forever lists
+    /// but its own search does not return.
+    #[serde(rename = "bnet_namespace_item_fallback", default = "default_namespace_item_fallback")]
+    pub namespace_item_fallback: String,
     #[serde(rename = "bnet_locale", default = "default_locale")]
     pub locale: String,
-    /// 1 `PvP`, 2 Normal, 3 Roleplay, 15 Roleplay `PvP`.
+    /// The ruleset ID in Blizzard's route path. Blizzard ignores it: every ruleset lists the
+    /// same houses. Which ruleset a house belongs to is `BNET_HOUSE_SETS`.
     #[serde(rename = "bnet_ruleset_id", default = "default_ruleset_id")]
     pub ruleset_id: i32,
 }
@@ -45,6 +51,9 @@ fn default_namespace_dynamic() -> String {
 fn default_namespace_static() -> String {
     "static-forever-eu".to_owned()
 }
+fn default_namespace_item_fallback() -> String {
+    "static-classic1x-eu".to_owned()
+}
 fn default_locale() -> String {
     "en_GB".to_owned()
 }
@@ -62,6 +71,7 @@ impl fmt::Debug for BlizzardSettings {
             .field("region", &self.region)
             .field("namespace_dynamic", &self.namespace_dynamic)
             .field("namespace_static", &self.namespace_static)
+            .field("namespace_item_fallback", &self.namespace_item_fallback)
             .field("locale", &self.locale)
             .field("ruleset_id", &self.ruleset_id)
             .finish()
@@ -106,6 +116,7 @@ mod tests {
         assert_eq!((b.region.as_str(), b.locale.as_str()), ("eu", "en_GB"));
         assert_eq!(b.namespace_dynamic, "dynamic-forever-eu");
         assert_eq!(b.namespace_static, "static-forever-eu");
+        assert_eq!(b.namespace_item_fallback, "static-classic1x-eu");
         assert_eq!(b.ruleset_id, 1);
     }
 
@@ -116,6 +127,22 @@ mod tests {
         assert_eq!(BlizzardSettings::from_map(&m).unwrap().ruleset_id, 15);
         m.insert("BNET_RULESET_ID".into(), "pvp".into());
         assert!(BlizzardSettings::from_map(&m).is_err());
+    }
+
+    #[test]
+    fn the_item_fallback_namespace_can_be_changed_or_switched_off() {
+        let mut m = creds();
+        m.insert("BNET_NAMESPACE_ITEM_FALLBACK".into(), "static-classic-eu".into());
+        assert_eq!(
+            BlizzardSettings::from_map(&m).unwrap().namespace_item_fallback,
+            "static-classic-eu"
+        );
+        m.insert("BNET_NAMESPACE_ITEM_FALLBACK".into(), String::new());
+        assert_eq!(
+            BlizzardSettings::from_map(&m).unwrap().namespace_item_fallback,
+            "",
+            "empty disables"
+        );
     }
 
     #[test]

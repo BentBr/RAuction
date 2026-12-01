@@ -1,0 +1,126 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.house_id, m.name, m.ruleset, m.faction, m.items_checked_at, m.items_modified_at, m.commodities_checked_at, m.commodities_modified_at, COALESCE((SELECT s.listing_count FROM scans s WHERE s.house_id = m.house_id AND s.kind = 'items' AND s.status = 'ok' ORDER BY s.source_modified_at DESC NULLS LAST LIMIT 1), 0) AS \"items_listing_count!\", COALESCE((SELECT s.listing_count FROM scans s WHERE s.house_id = m.house_id AND s.kind = 'commodities' AND s.status = 'ok' ORDER BY s.source_modified_at DESC NULLS LAST LIMIT 1), 0) AS \"commodities_listing_count!\" FROM markets m WHERE NOT $1::bool OR m.ruleset IS NOT NULL ORDER BY m.house_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "house_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "house_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ruleset",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "ruleset"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "faction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "faction"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "items_checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "items_checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "items_modified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "items_modified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "commodities_checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "commodities_checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "commodities_modified_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "markets",
+            "name": "commodities_modified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "items_listing_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "commodities_listing_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "bc95543d06cbbddca2e73c4e7a19dda211dd9534c9d99e8487b31afd4d483162"
+}

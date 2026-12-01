@@ -1,0 +1,50 @@
+{
+  "page": 1,
+  "pageSize": 1000,
+  "maxPageSize": 1000,
+  "pageCount": 1,
+  "results": [
+    {
+      "data": {
+        "id": 25,
+        "level": 2,
+        "required_level": 1,
+        "sell_price": 7,
+        "name": {"en_GB": "Worn Shortsword", "en_US": "Worn Shortsword", "de_DE": "Abgetragenes Kurzschwert"},
+        "item_subclass": {"name": {"en_GB": "Sword", "en_US": "Sword", "de_DE": "Schwert"}, "id": 7},
+        "is_equippable": true,
+        "purchase_quantity": 1,
+        "media": {"id": 25},
+        "item_class": {"name": {"en_GB": "Weapon", "en_US": "Weapon", "de_DE": "Waffe"}, "id": 2},
+        "quality": {"name": {"en_GB": "Common", "en_US": "Common", "de_DE": "Gewoehnlich"}, "type": "COMMON"}
+      }
+    },
+    {
+      "data": {
+        "id": 2589,
+        "level": 5,
+        "required_level": 0,
+        "sell_price": 13,
+        "name": {"en_GB": "Linen Cloth", "en_US": "Linen Cloth", "de_DE": "Leinenstoff"},
+        "item_subclass": {"name": {"en_US": "Cloth", "de_DE": "Stoff"}, "id": 5},
+        "is_equippable": false,
+        "purchase_quantity": 1,
+        "media": {"id": 2589},
+        "item_class": {"name": {"en_US": "Trade Goods", "de_DE": "Handwerkswaren"}, "id": 7},
+        "quality": {"name": {"en_US": "Common"}, "type": "COMMON"}
+      }
+    },
+    {
+      "data": {
+        "id": 99999,
+        "name": {"en_US": "Odd Thing"}
+      }
+    },
+    {
+      "data": {
+        "name": {"en_US": "Record without an id"},
+        "level": 1
+      }
+    }
+  ]
+}

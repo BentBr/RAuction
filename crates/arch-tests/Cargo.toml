@@ -3,11 +3,13 @@ name = "rauction-arch-tests"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 description = "Repository rules (crate boundaries, SQL location, CI hygiene) enforced as tests"
 
 [dependencies]
 cargo_metadata.workspace = true
 yaml-rust2.workspace = true
+serde_json.workspace = true
 proc-macro2 = { workspace = true, features = ["span-locations"] }
 syn.workspace = true
 

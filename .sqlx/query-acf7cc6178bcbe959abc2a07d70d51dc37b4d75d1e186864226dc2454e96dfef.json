@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO markets (house_id, name) SELECT * FROM UNNEST($1::int4[], $2::text[]) ON CONFLICT (house_id) DO UPDATE SET name = EXCLUDED.name",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acf7cc6178bcbe959abc2a07d70d51dc37b4d75d1e186864226dc2454e96dfef"
+}

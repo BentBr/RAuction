@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM scans WHERE id IN (SELECT id FROM scans WHERE started_at < $1 AND NOT EXISTS (SELECT 1 FROM item_stats WHERE item_stats.scan_id = scans.id) AND NOT EXISTS (SELECT 1 FROM sales_est WHERE sales_est.scan_id = scans.id) ORDER BY started_at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5bbad10bb74963bf2c15a2c3588aae6bfce738a40560fab9f925d0b75b0c6f9"
+}

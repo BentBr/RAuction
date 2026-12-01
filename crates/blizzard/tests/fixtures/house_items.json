@@ -1,0 +1,212 @@
+{
+  "_links": {
+    "self": {
+      "href": "https://eu.api.blizzard.com/data/wow/ruleset/1/auctions/110?namespace=dynamic-forever-eu"
+    }
+  },
+  "auctions": [
+    {
+      "id": 349846992,
+      "item": {
+        "id": 8274
+      },
+      "buyout": 15099,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349847586,
+      "item": {
+        "id": 2314
+      },
+      "buyout": 900,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349847596,
+      "item": {
+        "id": 8180
+      },
+      "buyout": 4401,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349847682,
+      "item": {
+        "id": 18653,
+        "context": 1,
+        "modifiers": [
+          {
+            "type": 28,
+            "value": 5238
+          }
+        ]
+      },
+      "buyout": 6998,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349847823,
+      "item": {
+        "id": 8180
+      },
+      "buyout": 4401,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349847925,
+      "item": {
+        "id": 15583,
+        "bonus_lists": [
+          12742
+        ]
+      },
+      "buyout": 6900,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349848059,
+      "item": {
+        "id": 8180
+      },
+      "buyout": 4401,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349848130,
+      "item": {
+        "id": 10051
+      },
+      "buyout": 18999,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349848314,
+      "item": {
+        "id": 8180
+      },
+      "buyout": 4401,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 349848339,
+      "item": {
+        "id": 10051
+      },
+      "buyout": 18999,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 350293586,
+      "item": {
+        "id": 2819,
+        "context": 1,
+        "bonus_lists": [
+          12743
+        ],
+        "modifiers": [
+          {
+            "type": 28,
+            "value": 5242
+          }
+        ]
+      },
+      "bid": 20000,
+      "buyout": 33815,
+      "quantity": 1,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 350525785,
+      "item": {
+        "id": 3211
+      },
+      "buyout": 388,
+      "quantity": 1,
+      "time_left": "MEDIUM"
+    },
+    {
+      "id": 350525789,
+      "item": {
+        "id": 15163,
+        "bonus_lists": [
+          12730
+        ]
+      },
+      "buyout": 6000,
+      "quantity": 1,
+      "time_left": "MEDIUM"
+    },
+    {
+      "id": 352612315,
+      "item": {
+        "id": 7456,
+        "bonus_lists": [
+          12741
+        ]
+      },
+      "buyout": 4180,
+      "quantity": 1,
+      "time_left": "LONG"
+    },
+    {
+      "id": 354489433,
+      "item": {
+        "id": 6512,
+        "bonus_lists": [
+          12760
+        ]
+      },
+      "bid": 350,
+      "quantity": 1,
+      "time_left": "LONG"
+    },
+    {
+      "id": 357889284,
+      "item": {
+        "id": 7441,
+        "bonus_lists": [
+          12719
+        ]
+      },
+      "buyout": 5900,
+      "quantity": 1,
+      "time_left": "VERY_LONG"
+    },
+    {
+      "id": 900000001,
+      "item": {
+        "id": 2589
+      },
+      "buyout": 1000,
+      "quantity": 3,
+      "time_left": "SHORT"
+    },
+    {
+      "id": 900000002,
+      "item": {
+        "id": 2592
+      },
+      "buyout": 5000,
+      "quantity": 0,
+      "time_left": "SHORT"
+    }
+  ],
+  "id": 110,
+  "name": "Alliance Auction House",
+  "commodities": {
+    "href": "https://eu.api.blizzard.com/data/wow/ruleset/1/auctions/110/commodities?namespace=dynamic-forever-eu"
+  },
+  "ruleset": {
+    "href": "https://eu.api.blizzard.com/data/wow/ruleset/1?namespace=dynamic-forever-eu"
+  }
+}

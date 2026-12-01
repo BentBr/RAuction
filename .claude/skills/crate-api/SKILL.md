@@ -1,66 +1,73 @@
 ---
 name: crate-api
-description: Use when adding or changing an HTTP endpoint in the rauction API (planned, crates/api) - the read-only /api/v1 routes, AppState, the ApiResponse envelope and ApiError model, query parameter validation, deal endpoint defaults from DealSettings, utoipa OpenAPI aggregation, the openapi crate and scripts/openapi.sh, and handler tests. Triggers - add an endpoint, new route, 400 versus 404, OpenAPI drift.
+description: Use when working on the rauction-api crate - the read-only actix-web HTTP API under /api/v1 - its routes, query validation, response envelope and error shape, the deal cache, the OpenAPI annotations, the container and healthcheck, and how its handler tests run.
 paths:
   - "crates/api/**"
-  - "crates/openapi/**"
 ---
 
-# crate-api (`rauction-api`, planned)
+# crate-api (`rauction-api`)
 
-Read-only actix-web 4 server under `/api/v1`, no authentication in v1 (the stack binds to localhost
-and sits behind Bent's reverse proxy). Depends on `config`, `domain`, `persistence`; never on `sqlx`.
-Domain: `project-concepts`; lints, tests: `rust-foundations`. Plan Task 11. The envelope and error
-type are copied from `my-family` (`crates/api/src/{response,error}.rs`), minus auth.
+The read-only actix-web server under `/api/v1`, with no authentication: the stack binds to localhost
+or sits behind a reverse proxy. It may depend on `config`, `domain` and `persistence`; never on
+`sqlx` (`crates/arch-tests/src/rules.rs`). It holds a `rauction_persistence::Db`, not a pool type.
+Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 
-## Routes (all GET)
+## Layout
 
-| Route | Notes |
+| Path | Content |
 |---|---|
-| `/health` | `{ version, database: "ok" }`. |
-| `/markets` | `[{ house_id, name, listing_count, last_checked_at, last_modified_at, empty }]`. |
-| `/categories` | classes with `subclasses`. |
-| `/markets/{house_id}/items` | filters `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only`; `sort` (name, price, quantity, sold per day), `desc`, `page`, `size`. |
-| `/markets/{house_id}/items/{item_id}` | item plus `variants`. |
-| `.../items/{item_id}/listings` | `variant`, `page`, `size`; cheapest first. |
-| `.../items/{item_id}/history` | `variant`, `range=day\|week\|month\|quarter\|all`. |
-| `/markets/{house_id}/deals` | optional `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days`, `min_days`; defaults from `DealSettings`. |
-| `/markets/{house_id}/scans` | recent scans with status. |
-
-## Structure (planned paths)
-
-`src/state.rs` (`AppState { pool, clock: Arc<dyn Clock>, deals: DealSettings }`), `src/response.rs`
-(`ApiResponse<T>`; the only file that builds `HttpResponse`), `src/error.rs` (`ApiError`, RFC 7807 style),
-`src/routes/` one file per resource, `src/dto/` wire types, `src/openapi_doc.rs`, `src/tracing_setup.rs`.
-`main` runs `ensure_installation` before binding to `API_BIND`.
+| `src/main.rs` | Binary: settings, `Db::connect`, `ensure_installation`, `HttpServer`. `--healthcheck` and `--get <path>` ask the API of the same container (no curl in the image). |
+| `src/lib.rs` | `build_app(state, cors_origins)` (shared by the binary and the tests), `openapi()`. One `/api/v1` scope, Swagger UI at `/api/docs/`, the document at `/api/openapi.json`, JSON 404 fallback, CORS only when origins are configured. |
+| `src/state.rs` | `AppState { db, clock, deals, deal_cache }`; `today()` is the UTC date of the injected clock; `require_market` (404). |
+| `src/error.rs`, `src/response.rs` | `ApiError` (`invalid_parameter` 400, `not_found` 404, `unavailable` 503 with `Unavailable` "not reachable" and `Timeout` "did not answer in time", `internal` 500; `Clone`, the storage cause is an `Arc`) and the envelope `{ data, meta? }`; every list has `meta { page, size, total }`. A `PersistenceError` that `is_unavailable()` (pool timeout or closed, lost connection, statement timeout) becomes 503, any other 500. Internal causes are logged, never returned. |
+| `src/query/` | One struct per query string with a `validate()` into domain values; the `Checked<Q>` extractor turns every parse or range failure into a 400 naming the parameter (a value that does not parse is found pair by pair). Text values (`search`, `quality`, `variant`) are at most 200 characters without control characters. Bounds are enforced and also declared with `#[param(minimum, maximum)]` so they are in the OpenAPI document. |
+| `src/routes/` | `rulesets.rs` (`/rulesets`, `/rulesets/{key}/items`, `.../items/{item_id}`) and `ruleset_deals.rs` (`/rulesets/{key}/deals`: the three markets' cached deals merged by `deal_order`, each with `faction` and `house_id`, optional `faction` filter) next to the market routes. One file per route group, each with a `configure` function; handlers stay thin. |
+| `src/dto/` | Wire types with `ToSchema`; prices are copper `i64`, times RFC 3339 UTC, sold figures are named `estimated_*`. A field that is always sent but may be `null` carries `#[schema(required = true)]` so generated clients read `T \| null`. A scan's `error` is a category (`FailureKind` of the domain), never the stored text. |
+| `src/deal_cache.rs` | Scored suggested buys per market and parameters. One computation per key; gates are keyed by parameters and scan, so a newer scan never joins an older computation; requests already waiting get its failure too, later ones compute again (the gate is detached when the computation ends); a gate entry is also removed by a drop guard when its last request ends, also when cancelled. |
+| `src/request_id.rs` | `RequestId` (extractor), the `request_id_middleware` (`middleware::from_fn`, wrapped outermost) that keeps a valid UUID from the incoming `X-Request-Id` or generates one and sets the response header on every response, and `RequestSpan`, the `TracingLogger` root span whose `request_id` field is that ID (a rejected request logs one info line, a failed one a warn line, inside the span). |
+| `src/probe.rs` | Tiny std HTTP client used by the healthcheck. |
+| `src/openapi_doc.rs` | The `ApiDoc` listing every path and schema. |
 
 ## Rules
 
-- Handlers return `Result<ApiResponse<T>, ApiError>`, stay thin, and call persistence read queries and
-  `domain::deals::{score, rank}`. No SQL, no business rules inline.
-- Bad input is 400: `size` above 100, `page` 0, unknown `sort` or `range`, `*_bps` above 10 000. An
-  unknown house is 404 with the envelope's error shape. Map each crate error to `ApiError` in one
-  `impl From`, not inline match ladders.
-- Time from `state.clock`, never the wall clock. Money stays copper in the wire types; ratios stay bps.
-- The sold figures are estimates; name fields accordingly in DTOs and docs.
-- Every route and schema carries `utoipa` annotations. After any route or type change run
-  `rdt openapi` (writes `fe/openapi.json`); CI fails on drift (`rdt openapi-check`,
-  `scripts/openapi.sh check`). Never hand-edit the generated files.
-- Known actix traps: two `web::scope("/api/v1")` on one `App` shadow each other (nest empty-path
-  sub-scopes); never hold an extra `HttpRequest` clone across `svc.call(req)`; `build_app` returns
-  `ServiceResponse<impl MessageBody>` with `+ use<>` captures under edition 2024.
+- Rulesets: the database (`markets.ruleset` / `faction`, written by the scanner) decides which rulesets exist and which houses belong to them; `require_ruleset(key)` is 404 for a key no stored market names. `AppState.house_sets` (set with `with_house_sets`) only names and orders: `ruleset_name`, `ruleset_position` (unknown keys sort last and show the key). The ruleset routes are empty or 404 until the scanner has run once after an upgrade. Users pick a ruleset; the market routes (listings, history, scans, and the per-market items and deals) stay for the faction's house. A ruleset item row always carries the three faction objects (`min_price` null when not listed there) plus `lowest_price` and `spread`; their query validation shares `query/items.rs::item_filter` with the market list.
+- Health: `GET /health` is always 200 while the process runs and reports `status` (`ok` or `degraded`), `db_ok`, `db_latency_us` (probe `read::ping`), `server_duration_us`, `scanner_ok`, `last_check_age_seconds`, `last_scan_age_seconds` (`read::scanner_activity`) and `request_id`. Durations come from the injected `MonotonicClock` (`AppState.monotonic`, `StepMonotonic` in tests: the handler reads it four times, so a step of 250 us gives 250 us for the probe and 750 us in total), ages from the injected `Clock`. The scanner is alive when the newest check is younger than twice `SCAN_INTERVAL_SECONDS` (`ApiSettings.scan_interval_seconds`, `AppState::with_scan_interval_seconds`).
+- A handler returns `Result<ApiResponse<T>, ApiError>`, stays thin, and calls persistence read queries
+  and `domain::deals::{score, rank}`. No SQL and no business rules inline.
+- Bad input is 400 (page below 1, size outside 1 to 100, unknown sort or range, a bps above 10 000,
+  `window_days` above 30, text above 200 characters), an unknown house is 404; never a 500.
+- Time only from the injected `Clock`. `list_items` and `item_variants` get `state.today()`.
+- Deal defaults come from `DealSettings`, not constants. The auction house cut is chosen by the market's stored faction (`state.require_market` returns it; `DealsRequest::params(&settings, faction)` applies `domain::ah_cut_for`): neutral takes `ah_cut_neutral_bps`, anything else `ah_cut_bps`; the ruleset route scores each of its three houses with its own faction. The cut is part of the cache key. The candidate query is slow on a large
+  market and grows with the window, so the ranked result is cached per (market, parameters) until the
+  market's newest `ok` scan changes (`read::newest_ok_scan`) or 5 minutes pass (injected clock), at
+  most 64 entries. Do not remove the cache.
+- The item detail carries the item-level sold per day (`read::item_row`); listings, history and detail 404
+  for an item `read::item_exists` does not know, and answer an empty list (the detail one priceless
+  variant) for a known one without rows.
+- `API_DB_STATEMENT_TIMEOUT_MS` (default 5000) is set where `main` builds the `Db`
+  (`Db::connect_with` with `ConnectOptions`); a cancelled statement is 503, not 500.
+- Every handler carries a `#[utoipa::path]` with a description that says what the figures mean; a
+  change to a route, DTO or query struct needs `rdt openapi` and the `fe/openapi.json` diff in the
+  same commit (CI runs `rdt openapi-check`).
+- Actix traps: two `web::scope("/api/v1")` on one `App` shadow each other (the route groups register
+  through `configure` on the one scope); `routes/mod.rs` has the one module-level
+  `#![expect(unreachable_pub)]` the route macros need.
 
 ## How to test
 
-Handler tests with a per-test database (same harness as persistence) and `FixedClock`: health is 200
-with the crate version; unknown house 404; each bad parameter 400; `class` filter returns only that
-class; deals for the plan's Task 4 data give quantity 10 and expected profit 3500; a house with zero
-listings is `empty: true`. Run `./scripts/cargo-in-network.sh test -p rauction-api`.
+Handler tests (`crates/api/tests`) run on a per-test Postgres database with a `FixedClock`, seeded
+through the persistence test fixtures (`#[path]` includes of `crates/persistence/tests/common`; the
+test file declares them at its root because the fixtures reach `crate::common`). `tests/support`
+builds the `AppState` (`support/http.rs` sends requests and returns status and JSON, `support/seed.rs`
+registers markets; a test file includes only the parts it uses, because unused helpers fail the
+clippy gate). No SQL under `crates/api`: statements a test needs live in the persistence fixtures.
+`tests/unavailable.rs` holds a table lock and a short statement timeout to prove the 503; `tests/cors.rs`
+checks that CORS is absent without configured origins. Run
+`./scripts/cargo-in-network.sh test -p rauction-api`. Unit tests (queries, cache, probe, errors) run
+without a database.
 
-## Common mistakes
+## Container
 
-| Symptom | Fix |
-|---|---|
-| FE types out of date | `rdt openapi`, commit both generated files. |
-| `HttpResponse::` outside `response.rs` | Return `ApiResponse` or `ApiError`. |
-| Deal defaults hard-coded | Read `DealSettings` from `AppState`. |
+`.docker/api.Dockerfile` follows the scanner image (pinned toolchain stage, cache mounts, non-root);
+the healthcheck is `rauction-api --healthcheck`. Compose service `api` has the alias and
+`VIRTUAL_HOST` `api.rauction.docker`, no host port, and receives only non-secret variables.

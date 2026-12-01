@@ -1,0 +1,33 @@
+[package]
+name = "rauction-scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "rauction_scanner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rauction-scanner"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+rauction-blizzard = { path = "../blizzard" }
+rauction-config = { path = "../config" }
+rauction-domain = { path = "../domain" }
+rauction-persistence = { path = "../persistence" }
+thiserror.workspace = true
+time.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+sqlx.workspace = true
+
+[lints]
+workspace = true

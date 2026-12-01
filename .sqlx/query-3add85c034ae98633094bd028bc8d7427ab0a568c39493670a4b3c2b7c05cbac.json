@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT auction_id FROM listings ORDER BY auction_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "auction_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "auction_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3add85c034ae98633094bd028bc8d7427ab0a568c39493670a4b3c2b7c05cbac"
+}

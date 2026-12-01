@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM item_daily WHERE ctid IN (SELECT ctid FROM item_daily WHERE day < $1 ORDER BY day LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c52ab140e45848565874e89ce78edab7e2e230539021cf8963f8abca285aafa6"
+}

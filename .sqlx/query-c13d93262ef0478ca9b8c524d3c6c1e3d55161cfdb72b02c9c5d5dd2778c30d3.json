@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listings (house_id, auction_id, kind, item_id, quantity, unit_price, time_left, first_seen_at, last_seen_at, ended_at, outcome) SELECT 1, g, 'items', 1, 1, 1, 'LONG', $3, $3, $3, 'unknown' FROM generate_series($1::bigint, $1::bigint + $2::bigint - 1) AS g",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c13d93262ef0478ca9b8c524d3c6c1e3d55161cfdb72b02c9c5d5dd2778c30d3"
+}

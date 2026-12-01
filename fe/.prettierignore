@@ -1,0 +1,7 @@
+dist
+coverage
+node_modules
+.pnpm-store
+src/api/schema.d.ts
+openapi.json
+pnpm-lock.yaml

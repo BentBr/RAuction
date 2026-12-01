@@ -1,91 +1,101 @@
 ---
 name: frontend-workflow
-description: Use when working in fe/ (planned) - building or debugging Vue 3 / Vuetify components, views, Pinia stores, the openapi-fetch client and vue-query hooks, i18n, Chart.js charts, URL-driven filters, money formatting, or Vitest tests; or when lint, typecheck or codegen misbehave. Covers the container-only tooling rule (never run pnpm or node on the host) and the strict-TS regime. Load before editing anything under fe/.
+description: Use when working on the rauction frontend (Vue 3 / Vuetify, strict TypeScript) - the container-only tooling rule (never run pnpm or node on the host), and the conventions for money display, estimated sold figures, i18n and URL-driven filters.
 paths:
   - "fe/**"
 ---
 
-# Frontend workflow (Vue 3 + Vuetify + strict TS, planned)
+# Frontend workflow (Vue 3 + Vuetify + strict TS)
 
-`fe/` does not exist yet; plan Tasks 12 to 15 build it, modelled on `my-family`'s `fe/`. Domain terms:
-`project-concepts`. Method: superpowers:systematic-debugging, superpowers:test-driven-development.
+Domain terms: `project-concepts`. Method: superpowers:systematic-debugging,
+superpowers:test-driven-development.
 
 ## Container-only tooling (non-negotiable)
 
-There is no host Node or pnpm (org policy). Every command runs in a container through
-`scripts/fe-in-container.sh <pnpm-script>` (planned, built with the frontend); never `pnpm`, `node`,
-`npx` or `vite` on the host. Scripts: `install`, `test`, `lint`, `format:check`, `typecheck`, `knip`,
-`build`. The compose `fe` service is nginx serving `dist/` and proxying `/api/` to `api:8080`,
-published on `127.0.0.1:${HTTP_PORT}`; the `node` service is the tooling container.
+There is no host Node or pnpm (org policy). Every frontend command runs in the compose `node` service
+(profile `tools`, pinned Node image, `node_modules` and the pnpm store in named volumes) through
+`./scripts/fe-in-container.sh <pnpm script>`; never `pnpm`, `node`, `npx` or `vite` on the host.
 
-## Stack and layers (`fe/src`, planned)
+| Command | Use |
+|---|---|
+| `./scripts/fe-in-container.sh install` | Install dependencies (`--frozen-lockfile` in CI) |
+| `./scripts/fe-in-container.sh openapi-codegen` | Generate `src/api/schema.d.ts` from `fe/openapi.json` (git-ignored; rerun after every contract change) |
+| `... test`, `... coverage` | vitest; coverage enforces 90 % for lines, statements, functions and branches |
+| `... format:check`, `lint`, `knip`, `typecheck`, `build` | The other gates (`rdt fe-lint`, `rdt fe-test`, `rdt fe-coverage` wrap them) |
+| `... exec vitest run tests/views/ScansView.test.ts` | One test file |
 
-Vue 3, Vuetify 4 (dark theme default), TypeScript, Vite, pnpm, Pinia, vue-router, vue-query,
-openapi-fetch, vue-i18n (English only for now), Chart.js with vue-chartjs, vitest. Not used: Playwright,
-vite-ssg, d3, `@unhead/vue`.
+The app runs as the `fe` compose service (nginx serving the build, `/api/` proxied to `api:8080`):
+`docker compose up -d --build fe`, then `http://rauction.docker` (dinghy) or `http://127.0.0.1:${HTTP_PORT:-8080}`.
 
-```
-api/          client.ts (openapi-fetch, base /api/v1), queryClient.ts, schema.d.ts (generated), hooks/
-components/   layout/ (AppShell, MarketPicker), common/ (MoneyText, ItemIcon), items/, item/, deals/
-views/        ScansView, ItemsView, ItemView, DealsView
-stores/       market.ts (houseId, setHouse; localStorage; defaults to first non-empty market)
-composables/  useItemQuery (filters, sort, page in the URL query string)
-utils/        money.ts, time.ts, chartData.ts
-plugins/      vuetify.ts        i18n/   index.ts, en/
-router/       /deals /items /items/:itemId /scans; / redirects to /deals
-```
+## Stack
 
-Small files, one job each. Layers import downward only: `components` may not import `views`;
-`stores`, `api`, `composables` may not import `views` or `components`; `utils` imports none of them
-(eslint-enforced, as in `my-family`).
+Vue 3, Vuetify (dark theme default, SVG icons from `@mdi/js`), TypeScript, Vite, pnpm, Pinia, vue-router,
+vue-query, openapi-fetch, vue-i18n (English only), vitest with happy-dom. Chart.js with vue-chartjs for the price charts
+(`plugins/charts.ts` registers only the parts in use). Not used: Playwright, d3.
+
+## Layout (`fe/src`, layers import downward only)
+
+- `api/`: `client.ts` (openapi-fetch, base URL empty because the generated paths carry `/api/v1`; a middleware turns every
+  non-2xx response into a typed `ApiError`), `errors.ts` (`ApiError`, `errorMessageKey`, retry rule), `queryClient.ts`,
+  `unwrap.ts`, `keepPrevious.ts` (`selectionKey` and `keepPreviousWhileSame`, see "Writing a page"), `types.ts` (aliases of generated schemas; the only place besides hooks that touches `schema`), `hooks/`
+  (one vue-query hook per call: `useRulesets`, `useScans`, `useHealth`), `rulesetListings.ts` (which rulesets have listings, their total).
+- `stores/`: Pinia for client state only. `ruleset.ts` holds the selected game ruleset key, persisted in `localStorage`
+  (`rauction.ruleset`; `reconcile` runs only on a loaded list: it keeps the key while the ruleset is listed with listings, else takes the first one that has some, so a loading or failed list never clears the stored choice). `theme.ts` holds `light` or `dark` (`rauction.theme`, first visit follows `prefers-color-scheme`); `useApplyTheme` puts it on Vuetify, the page background and the browser theme colour. `public/theme-init.js` (a synchronous same-origin script in the head, so the content security policy stays strict) paints the stored theme's `background` token before the first frame; a test keeps its colours equal to the tokens. `pageTitle.ts` holds a page's own document title.
+- `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is), `useDocumentTitle`, `useFactionLabel` (faction name and cities), `useSelectedRuleset` (the picked ruleset from store and query), `useRulesetQueryReset` (drops `RULESET_SCOPED_QUERY` keys, `page`, `faction` and `variant`, from the URL when the key changes; a list view with another ruleset-scoped filter adds its key there) and `useRulesetChoice` (what the picker calls: clears those keys first, then changes the ruleset, so no request pairs the new ruleset with the old page), `useFactionFilter` (`?faction=` of a ruleset's houses; default first non-empty or the view's `preferred` faction, junk or a missing house falls back; an explicit choice is always written, also when it is the default), `useItemFilters` (the item list filters in the URL, any change resets `page`), `useDealFilters` (`?faction=`, all houses when absent, and the optional thresholds `min_discount`, `min_sold`, `max_share`, `window_days`, `min_days` kept as typed so a bad value shows a field error and sends no request), `useItemVariant` (`?variant=`; the default is the plain item when any faction lists it, else the cheapest listed variant; every choice is written to the URL), `useHistoryRange` (`?range=`, default week), `useQueryPatch` (the one writer of the URL query: it replaces the query from the query as it will be, shared per router, so two components committing in the same moment both land; `usePagination`, `useFactionFilter`, `useItemVariant`, `useHistoryRange`, the filters and the ruleset reset all write through it), `useDebouncedCall` and `useDebouncedText` (commit 300 ms after the last keystroke, at once on `flush` (blur, Enter) and when the field goes away; a value equal to the current one is not committed; an outside change drops a pending commit; a cleared field reads as empty), `useMoneyText` (copper as text for chart axes), `useChartColors` (faction, text and grid colours of the active theme, so charts follow a theme change), `usePageTitle` (a page names its own document title, e.g. the item name).
+- `utils/`: `money.ts` (`formatMoney`, `toCopper`, `moneyParts` and `moneyText` with the unit letters passed in), `time.ts` and `locale.ts` (every date and time is formatted in the browser's locale through `dateFormat` and `relativeFormat`), `number.ts` (`formatCount`, `isItemId`), `digits.ts` (`sanitizeDigits`), `query.ts` (`parseOptionalInt` with `min`, `max`, `maxDigits` and `allowed`, `parseIntParam` as its fallback form, `parseBoolParam`, `parseChoiceParam`), `quality.ts` (`qualityVar`), `faction.ts` (`FACTIONS`, `parseFaction`), `duration.ts` (`formatMicrosAsMs`, `formatAge`), `safeStorage.ts`, `itemFilters.ts` (parse, serialise and validate the item list filters), `itemFigures.ts` (cheapest faction, totals), `history.ts` (`buildHistorySeries` merges the three factions' histories on their timestamps, gaps as `null`; `historyFormats` writes daily points in UTC), `variants.ts` (`mergeVariants`, `defaultVariant`, `resolveVariant`, `variantPrices`), `dealSettings.ts` (parse and validate the thresholds, percent to basis points, discount in tenths of a percent with integer arithmetic). `api/rulesetItemQuery.ts` turns the filters into the API query (`null` when a minimum is above its maximum, so no request is sent); `api/dealQuery.ts` does the same for the deals (`null` while a threshold is invalid), `api/dealRejection.ts` maps a 400 to the setting it names (range text at that field) or to the server text for another named parameter, and the list hooks build their options per selection (see "Writing a page").
+- `components/common/`: `CopperInput` (gold, silver and copper fields bound as copper, debounced, a non-integer is an error), `DigitsField` (a digits-only text field, debounced, rejected characters leave the visible input too), `RulesetGate` (wraps the four ruleset pages: until a ruleset is selected it shows loading, the load error with a retry, "no ruleset has data yet" or the select hint), `FactionToggle` (a labelled `role="group"`; choose one of the three houses; `all-label` adds an "all houses" button; a missing house is `aria-disabled`, focusable, with a tooltip and a visible note), `MoneyText` (dash for a non-finite number), `ItemIcon` (36 px, quality border, placeholder), `TimeText`,
+  `FactionChip` (faction name in its colour, cities as tooltip and `aria-label`), `QueryState` (loading, error with retry, empty and content in one wrapper; with `hasData` a failed refetch keeps the data and shows a compact warning with retry), `ApiErrorAlert` (used by `QueryState`: code to `errors.*` key; no retry for a 400 or 404, which a retry cannot fix). `components/layout/`: `AppShell`, `RulesetPicker` (one option per ruleset with listings), `ThemeSwitch`.
+- `components/items/` (filters, table, price cell) and `components/item/` (faction cards that follow the chosen variant, variant select, price history charts where the bar of the current UTC day is lighter and reads "today so far", listings) belong to `ItemsView` and `ItemView`; `components/deals/` (filters, settings panel, table with page totals) to `DealsView`. `views/`: one file per page (`ScansView` and `ItemView` with a faction toggle, `ItemsView` with server-side filters and sort, `HealthView`; `DealsView` with the faction and threshold filters). `router/index.ts`: `/deals`, `/items`,
+  `/items/:itemId`, `/scans`, `/health`, `/` redirects to `/deals`.
+- `design-system/`: `theme.ts` is the only place with colours (dark and light theme tokens incl. `quality-*`, `money-*` and `faction-*`); components use theme
+  colours or `rgb(var(--v-theme-...))` (lint rule `local/no-raw-color`). `i18n/en/*.ts`: messages by area.
+
+## Writing a page
+
+Every new page touches these places, in this order:
+
+1. **Hook** in `api/hooks/` (typed result, errors propagate). A list hook calls `useQuery(() => ({ ... }))` with a key `[name, selection, paging]`, where
+   `selection = selectionKey(...)` of everything but page and size (ruleset or market, filters, sort, variant), and
+   `placeholderData: keepPreviousWhileSame(selection)`: the old rows stay only while the page or its size change. Build the options in the
+   function (not once): TanStack reuses a placeholder whose function did not change, which would show old rows across a selection change made during a request.
+2. **View** in `views/` that wraps its data in `QueryState` (`error`, `pending`, `fetching`, `empty`, `empty-text`, `@retry="refetch()"`).
+   It is the one way to show loading, error with retry and empty states; the empty text never shows next to an error.
+3. **Route** in `router/index.ts` with `meta.titleKey` (an `nav.*` i18n key: it sets the document title).
+4. **Navigation entry** in the `links` of `components/layout/AppShell.vue` (a `<nav>` of real links).
+5. **i18n** messages in a new area file `i18n/en/<area>.ts`, registered in `i18n/en/index.ts`. Areas are merged shallowly, so
+   top-level keys must be unique across areas (`tests/i18n.test.ts` fails on a duplicate).
+6. **URL state**: page and size through `usePagination`; other filters through the helpers in `utils/query.ts`. A typed field commits through `useDebouncedText` or `DigitsField`, never per keystroke. A value in the URL is valid or dropped, never cut into another value. A page past the end shows `common.noRowsOnPage`, not the empty-list text.
+7. **Tests** in `tests/` mirroring the folder: mock `@/api/client` with `vi.hoisted`, mount with `mountApp`
+   (`tests/helpers/mount.ts`), fixtures in `tests/helpers/fixtures.ts`; await URL changes with `vi.waitFor`. Cover the loading,
+   error (with retry) and empty states and that a changed selection does not show the old rows. Data table slots are `#item.<column>`.
+
+Enum-to-text maps fed by a contract enum (`scans.errorKinds`, `errors`, `faction`, `item.history.ranges`) are typed `satisfies Record<ContractEnum, string>`, so `typecheck` fails when the contract and the texts drift.
+
+Layout: data tables use the `card-table` class with `mobile-breakpoint="md"` (rows become cards on narrow screens), the page itself never scrolls sideways (no `overflow-x: hidden` on `html`); check at
+390 px. Text that explains a status must be reachable without hover (visible, or `.visually-hidden`).
 
 ## Rules
 
-- Call the API through hooks in `src/api/hooks/` (`useItems`, `useCategories`, `useItem`,
-  `useListings`, `useHistory`, `useDeals`), never the raw client in a component. Errors propagate to the
-  central query client handler; never swallow them.
-- `schema.d.ts` and `fe/openapi.json` are generated: after any backend route change run `rdt openapi`;
-  `rdt openapi-check` fails on drift. Never hand-edit them. Do not import `@/api/schema*` outside
-  `src/api/`.
-- i18n always: no hard-coded template text (lint rule); add keys under `src/i18n/en/`.
-- Money is a copper number everywhere; display only through `formatMoney` / `<MoneyText :copper>`:
-  `12g 34s 56c`, leading zero units omitted, `0c` for zero, `-` prefix for negatives. Chart axes show
-  gold with two decimals.
-- Filters, sort, page, variant and range live in the URL query string so views are bookmarkable
-  (`?search=&class=&subclass=&quality=&level_min=&level_max=&price_min=&price_max=&listed=1&sort=&desc=&page=`).
-  Changing a filter resets `page` to 1; junk values (`page=abc`) fall back to defaults. Price filters are
-  typed in gold and sent in copper. Search input is debounced 300 ms.
-- Items list: server-side paging and sorting (`v-data-table-server`, 50 rows). Items missing from the
-  catalogue show as `Item #<id>` without icon or category and must not crash. "Listed now only" is on by
-  default.
-- Item view: default range `week`, default variant the one with most listed quantity, picker hidden with
-  one variant, "no history yet" text instead of an empty chart, listings paged 25 rows. Sold bars are
-  labelled "estimated" in legend and tooltip.
-- Deals view: sliders for discount (5 to 90 %, step 5, sent as `min_discount_bps`) and minimum sold per day
-  (1 to 500), debounced, kept in the URL. A fixed note says sold figures are estimates and that fewer than
-  `min_days` days of data hide an item. Rows link to the item view.
-- `ItemIcon`: 36 px, quality-coloured border, placeholder when the URL is null or empty; icons load
-  directly from Blizzard's render host.
-
-## Strict-TS regime
-
-`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`.
-`no-explicit-any` and `no-non-null-assertion` are errors; `import type` for types; `knip` fails on dead
-exports and dependencies. Prettier matches `.editorconfig`. Files: soft 300 / hard 500 lines.
-
-## Tests (vitest, `fe/tests/*.test.ts`)
-
-Cover: `formatMoney` and `MoneyText` cases, market store selection, `useItemQuery` parsing, the chart data
-helpers, `CategoryTree` events, and the views with a mocked client (rows, empty state, error alert).
-Run `./scripts/fe-in-container.sh test`. Verify UI changes in a real browser against the running stack,
-confirming the console has no errors.
+- Strict TypeScript: `no-explicit-any` and `no-non-null-assertion` are errors, `import type` for types.
+- Call the API through hooks, not the raw client in a component. Errors propagate to the view, which shows them with
+  `QueryState` (`ApiErrorAlert` maps the error code to text); never swallow them.
+- Generated API types and the OpenAPI document are never edited by hand.
+- i18n always: no hard-coded user-facing text.
+- Money is a copper number everywhere and is displayed only through one formatter:
+  `12g 34s 56c`, leading zero units omitted, `0c` for zero, `-` prefix for negatives.
+- Sold figures are always labelled "estimated".
+- Filters, sort, page, variant and range live in the URL query string so views are bookmarkable;
+  changing a filter resets the page, and junk values fall back to defaults.
+- Items missing from the catalogue show as `Item #<id>` without icon or category and must not crash.
+- Files: soft 300 / hard 500 lines, one job each. Never copy code, abstract it.
 
 ## Common mistakes
 
 | Symptom | Fix |
 |---|---|
-| `pnpm: command not found` or wrong `node_modules` | You ran it on the host; use the container script. |
-| Types stale after a backend change | `rdt openapi`. |
+| `pnpm: command not found` or wrong `node_modules` | You ran it on the host; use the container. |
+| `Cannot find module '@/api/schema'` | Run `openapi-codegen`; the file is generated and git-ignored. |
+| Type errors after an API change | `fe/openapi.json` changed: rerun `openapi-codegen`, then fix the call sites. |
 | `any` or `!` rejected | Narrow the type or use a guard. |
-| Lint error on template text | Use `t('...')` and add the key. |
-| Chart shows copper | Convert to gold in `chartData.ts` (`15000` copper is `1.5`). |
+| Chart axis shows copper | Format prices with `useMoneyText` (gold, silver, copper text), never as a bare number. |
+| Chart colours stay after a theme change | Read them from `useChartColors`, not from constants. |

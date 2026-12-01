@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT listing_count FROM scans",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "listing_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "scans",
+            "name": "listing_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c7d75b2bd3944652e904ba485b9f11c4f45e864a6d1ff528e5330a5162d9852d"
+}

@@ -1,0 +1,2830 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "rauction API",
+    "description": "Read-only JSON API over the WoW Forever auction house scans. Prices are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a Blackwater (neutral) house each: pick a ruleset (`/rulesets`) and compare its three factions in the ruleset routes; listings and history stay per market. Every success body is `{ data, meta? }`; every list is paged (`page` from 1, `size` 1 to 100, default 50) and carries `meta.total`; every error is `{ error: { code, message, param? } }`.",
+    "license": {
+      "name": "BUSL-1.1",
+      "identifier": "BUSL-1.1"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/v1/categories": {
+      "get": {
+        "tags": [
+          "categories"
+        ],
+        "summary": "The item classes with their subclasses, by ID.",
+        "description": "The `id` of a class and of a subclass are the values of the `class` and `subclass`\nfilters of the item list.",
+        "operationId": "list_categories",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of item classes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A paging value is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/health": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "API version, timings, database reachability and scanner state.",
+        "description": "Always answers 200 while the API process is up, so a container healthcheck means \"the API\nruns\" and a status page can render; the state is in the body. `status` is `degraded` when\nthe database probe failed or the scanner looks dead. The probe and the scanner-state read are\neach cut off after one second: a slow or unreachable database gives `db_ok` false, still 200. The scanner counts as alive when some\nmarket's endpoint was successfully checked (found unchanged or stored; a failed check does\nnot count, so during a Blizzard outage the age grows) less than twice `SCAN_INTERVAL_SECONDS` ago; before the\nfirst check there is no data, both ages are `null` and `scanner_ok` is false. Timings are\ninteger microseconds measured inside the API.",
+        "operationId": "health",
+        "responses": {
+          "200": {
+            "description": "The API is up; the body says how its parts are doing",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The ID of this request, the same as `request_id` in the body: a valid UUID sent in the request header is kept, otherwise a new one is generated. Every response of the API carries this header."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets": {
+      "get": {
+        "tags": [
+          "markets"
+        ],
+        "summary": "The auction houses of this installation's ruleset, with their scan state.",
+        "description": "Per market: the listing counts of the newest stored scan of each kind (items and\ncommodities) and when each kind was last checked and last modified at the source.\n`empty` is true for a market with no listings; clients usually hide those. Ordered by\nhouse ID.",
+        "operationId": "list_markets",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of markets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A paging value is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/deals": {
+      "get": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Suggested buys of a market, most profitable first.",
+        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings. The result is cached per market and parameters until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.",
+        "operationId": "list_deals",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "min_discount_bps",
+            "in": "query",
+            "description": "Cheap listings are at or below the reference price minus this share, in basis\npoints (0 to 10000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_sold_per_day",
+            "in": "query",
+            "description": "Minimum estimated units sold per day (0 to 1000000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 1000000,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_share_bps",
+            "in": "query",
+            "description": "The quantity to buy is capped at this share of the estimated sold per day, in basis\npoints (0 to 10000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "window_days",
+            "in": "query",
+            "description": "Complete UTC days the reference price and the sold estimate look back (1 to 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 30,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "min_days",
+            "in": "query",
+            "description": "Days of history an item needs (1 to 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 30,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of suggested buys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DealListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed or out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/items": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "The items of a market, one row per item.",
+        "description": "A row shows the lowest price of the item's cheapest variant, but its quantity is the\nunits listed over ALL variants and its estimated sold per day is summed over all\nvariants and floored once; per-variant figures come from the item's own route. Prices\nand quantities are those of the newest scan. Sold per day counts the last 14 complete\nUTC days and is 0 when no complete day exists yet; every sold figure is an estimate.\nAn item without a catalogue name is called `Item #<id>`. By default only items with an\nactive listing are returned (`listed_only=false` adds unsold catalogue items).",
+        "operationId": "list",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive part of the item name. At most 200 characters are accepted (more is\na 400) and the first 100 characters of the trimmed term are matched; control\ncharacters are rejected. A bare number or `Item #<number>` also matches that item ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "description": "Item class ID (see `/categories`).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "subclass",
+            "in": "query",
+            "description": "Item subclass ID.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "description": "Quality such as `COMMON` or `EPIC`, case-insensitive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level_min",
+            "in": "query",
+            "description": "Lowest required level (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "level_max",
+            "in": "query",
+            "description": "Highest required level (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "price_min",
+            "in": "query",
+            "description": "Lowest price in copper (inclusive) of the item's cheapest variant.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "price_max",
+            "in": "query",
+            "description": "Highest price in copper (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "listed_only",
+            "in": "query",
+            "description": "Only items with an active listing (default `true`); `false` also lists catalogue\nitems nobody sells, without a price.",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort column (default `name`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SortColumn"
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "description": "Descending order (default `false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed or out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/items/{item_id}": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "One item with its variants.",
+        "description": "The variants are the listed ones, cheapest first, each with its own lowest price,\nquantity and estimated sold per day (the last 14 complete UTC days; 0 when the house has\nno complete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`\nspan all variants, the last one defined as in the item list. An item\nthat is in the catalogue but not listed has one priceless variant. Sold figures are\nestimates.",
+        "operationId": "detail",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Blizzard item ID.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item and its variants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDetailBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A path value is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/items/{item_id}/history": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "The price history of one item and variant, oldest point first.",
+        "description": "`day` (24 hours) and `week` give one point per scan; `month` (30 days), `quarter`\n(90 days) and `all` give one point per UTC day at midnight; `all` is every stored day, so it\nreaches back no further than the daily retention (`RETENTION_ITEM_DAILY_DAYS`, 400 days by default). Only daily points carry\n`estimated_sold` (the estimated units sold that day); it is an estimate. The series is\nbounded by its range and is not paged; a known item with no points gives an empty list,\nan unknown item is 404.",
+        "operationId": "item_history",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Blizzard item ID.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "Variant key; empty or absent is the plain item.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "description": "How far back to look (default `week`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RangeParam"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The points of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/items/{item_id}/listings": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "The active listings of one item and variant, cheapest unit price first.",
+        "description": "Without `variant` the plain item is meant; use the keys of the item's `variants` for the\nothers. An item that is known in the market (catalogue entry, listing or daily statistics) but has\nno active listing of the variant gives an empty page with total 0; an unknown item is 404.",
+        "operationId": "list_listings",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Blizzard item ID.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "Variant key (`b:5,12742`, `m:28=5238`, both joined with `;`); empty or absent is the\nplain item. Keys are the `variant` values of the item's `variants`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of listings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListingListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed or out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/scans": {
+      "get": {
+        "tags": [
+          "markets"
+        ],
+        "summary": "The scan log of a market: every stored scan of either kind and any status, newest first.",
+        "operationId": "list_scans",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of scans",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rulesets": {
+      "get": {
+        "tags": [
+          "rulesets"
+        ],
+        "summary": "The game rulesets with their three auction houses each.",
+        "description": "Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one\nHorde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal\nroutes of a ruleset compare its three factions. Every ruleset the scanner has stored is\nlisted: the configuration only names and orders them (configured rulesets first in configuration\norder, then the others by key, shown by their key). Per market: the listing counts\nof the newest stored scan of each kind and when each kind was last checked and last\nmodified at the source; `empty` is true for a market with no listings.",
+        "operationId": "list_rulesets",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of rulesets",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesetListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A paging value is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rulesets/{key}/deals": {
+      "get": {
+        "tags": [
+          "deals"
+        ],
+        "summary": "Suggested buys of the three markets of a ruleset, merged and ranked, most profitable first.",
+        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.",
+        "operationId": "list_ruleset_deals",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ruleset (see `/rulesets`), such as `pvp`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "faction",
+            "in": "query",
+            "description": "Only the suggested buys of this faction's house (default: all three).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/FactionDto"
+            }
+          },
+          {
+            "name": "min_discount_bps",
+            "in": "query",
+            "description": "Cheap listings are at or below the reference price minus this share, in basis\npoints (0 to 10000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "min_sold_per_day",
+            "in": "query",
+            "description": "Minimum estimated units sold per day (0 to 1000000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 1000000,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "max_share_bps",
+            "in": "query",
+            "description": "The quantity to buy is capped at this share of the estimated sold per day, in basis\npoints (0 to 10000).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 10000,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "window_days",
+            "in": "query",
+            "description": "Complete UTC days the reference price and the sold estimate look back (1 to 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 30,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "min_days",
+            "in": "query",
+            "description": "Days of history an item needs (1 to 30).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 30,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of suggested buys",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesetDealListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed or out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown ruleset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rulesets/{key}/items": {
+      "get": {
+        "tags": [
+          "rulesets"
+        ],
+        "summary": "The items of a ruleset, one row per item with the figures of all three factions.",
+        "description": "Each row carries the catalogue fields and three objects, `alliance`, `horde` and\n`neutral`, always present: the faction's house, the lowest price over all variants of the\nitem listed there (`null` when it is not listed), the units listed over all variants (0\nwhen not listed) and the estimated sold per day of that house (the last 14 complete UTC\ndays, floored once, 0 without data; estimated, not observed). Each faction object is the\nrow the market's own item list would show for the item. `lowest_price` is the lowest of\nthe three prices and `spread` the highest minus the lowest over the factions that list the\nitem (`null` when fewer than two do): the price difference between factions in copper.\nThe price filters apply to `lowest_price`; `listed_only` (default) means listed by at least\none faction. `sort=spread` and `sort=price_alliance|price_horde|price_neutral` sort by\nthose figures, missing values last in either direction; `sort=sold_per_day` uses the sum\nof the three factions' estimates (the slowest sort). Items without a catalogue name are\ncalled `Item #<id>`. Listings and history stay per market: ask the faction's house.",
+        "operationId": "list_items",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ruleset (see `/rulesets`), such as `pvp`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "description": "Case-insensitive part of the item name. At most 200 characters are accepted (more is\na 400) and the first 100 characters of the trimmed term are matched; control\ncharacters are rejected. A bare number or `Item #<number>` also matches that item ID.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "class",
+            "in": "query",
+            "description": "Item class ID (see `/categories`).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "subclass",
+            "in": "query",
+            "description": "Item subclass ID.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "quality",
+            "in": "query",
+            "description": "Quality such as `COMMON` or `EPIC`, case-insensitive.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "level_min",
+            "in": "query",
+            "description": "Lowest required level (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "level_max",
+            "in": "query",
+            "description": "Highest required level (inclusive).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "price_min",
+            "in": "query",
+            "description": "Lowest price in copper (inclusive) of the item's lowest price across the three\nfactions.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "price_max",
+            "in": "query",
+            "description": "Highest price in copper (inclusive) of the item's lowest price across the three\nfactions.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "listed_only",
+            "in": "query",
+            "description": "Only items listed by at least one faction (default `true`); `false` also lists\ncatalogue items nobody sells, without a price.",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": true
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sort column (default `name`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/RulesetSortColumn"
+            }
+          },
+          {
+            "name": "desc",
+            "in": "query",
+            "description": "Descending order (default `false`).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Page, counting from 1 (default 1).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "Rows per page, 1 to 100 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of items",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesetItemListBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed or out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown ruleset",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/rulesets/{key}/items/{item_id}": {
+      "get": {
+        "tags": [
+          "rulesets"
+        ],
+        "summary": "One item of a ruleset with its three factions and their variants.",
+        "description": "The same fields as an item list row, and per faction also the variants listed in that\nfaction's house, cheapest first, each with its own lowest price, quantity and estimated\nsold per day. An item that is in the catalogue but listed by nobody has no price and one\npriceless variant per faction. An item is known when any of the ruleset's houses has a\ncatalogue row, a listing or a daily row for it.",
+        "operationId": "item_detail",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ruleset (see `/rulesets`), such as `pvp`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Blizzard item ID.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item with its factions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RulesetItemDetailBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A path value is malformed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown ruleset or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CategoryDto": {
+        "type": "object",
+        "description": "An item class with its subclasses.",
+        "required": [
+          "id",
+          "name",
+          "subclasses"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          },
+          "subclasses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubclassDto"
+            }
+          }
+        }
+      },
+      "CategoryListBody": {
+        "type": "object",
+        "description": "Envelope of the category list.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CategoryDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "DealDto": {
+        "type": "object",
+        "description": "A suggested buy: cheap listings of an item (and variant) worth buying to resell.",
+        "required": [
+          "item_id",
+          "name",
+          "quality",
+          "icon_url",
+          "variant",
+          "buy_up_to",
+          "quantity",
+          "cost",
+          "expected_profit",
+          "reference_price",
+          "estimated_sold_per_day",
+          "days"
+        ],
+        "properties": {
+          "buy_up_to": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The highest unit price to pay, in copper: the price of the last unit taken."
+          },
+          "cost": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the units cost together, in copper."
+          },
+          "days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days with data in the window.",
+            "minimum": 0
+          },
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Estimated units sold per day over the window (floored). Sales are estimated.",
+            "minimum": 0
+          },
+          "expected_profit": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated profit in copper: `quantity` times (reference price minus the auction\nhouse cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an\nAlliance or Horde house. Based on estimated sales, not a guarantee."
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string",
+            "description": "The catalogue name, or `Item #<id>` when the catalogue does not know the item."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Units to buy: the cheap units, capped at a share of the estimated sold per day.",
+            "minimum": 0
+          },
+          "reference_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The median of the daily median prices over the window, in copper."
+          },
+          "variant": {
+            "type": "string",
+            "description": "Variant key; empty for the plain item."
+          }
+        }
+      },
+      "DealListBody": {
+        "type": "object",
+        "description": "Envelope of the suggested buys.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DealDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "ErrorBody": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/ErrorCode"
+          },
+          "message": {
+            "type": "string",
+            "description": "A readable English message, safe to show."
+          },
+          "param": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The offending parameter of an `invalid_parameter` error."
+          }
+        }
+      },
+      "ErrorCode": {
+        "type": "string",
+        "description": "Stable machine-readable error kind.",
+        "enum": [
+          "invalid_parameter",
+          "not_found",
+          "unavailable",
+          "internal"
+        ]
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "The wire shape of every error response.",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorBody"
+          }
+        }
+      },
+      "FactionDetailDto": {
+        "type": "object",
+        "description": "One item's figures in the house of one faction, with its variants there.",
+        "required": [
+          "house_id",
+          "min_price",
+          "quantity",
+          "estimated_sold_per_day",
+          "variants"
+        ],
+        "properties": {
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold per day in this house over all variants, as in the item list."
+          },
+          "house_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The faction's auction house; `null` when the scanner has no stored market for it."
+          },
+          "min_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest unit price over all variants in this house, in copper; `null` when not\nlisted there."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units listed over all variants in this house."
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantDto"
+            },
+            "description": "The variants listed in this house, cheapest first, each with its own figures; an item\nnobody lists there has one priceless entry."
+          }
+        }
+      },
+      "FactionDto": {
+        "type": "string",
+        "description": "The faction an auction house serves within its ruleset.",
+        "enum": [
+          "alliance",
+          "horde",
+          "neutral"
+        ]
+      },
+      "FactionFiguresDto": {
+        "type": "object",
+        "description": "One item's figures in the house of one faction.\n\nThe figures come from that house's newest successful scan of each kind, however old it is:\na house whose scans stopped keeps showing its last data. A house that was never scanned\nreads like an item that is not listed (`min_price` null, `quantity` 0); the `/rulesets`\nmarkets carry the per-house `last_checked_at` and `last_modified_at` that tell the two apart.",
+        "required": [
+          "house_id",
+          "min_price",
+          "quantity",
+          "estimated_sold_per_day"
+        ],
+        "properties": {
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold per day in this house over all variants (the units sold in the last\n14 complete UTC days divided by the days among them on which the house has any data,\nfloored once); 0 without data. Sales are estimated."
+          },
+          "house_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The faction's auction house; `null` when the scanner has no stored market for it."
+          },
+          "min_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest unit price over all variants of the item currently listed in this house,\nin copper; `null` when the item is not listed there."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units listed over all variants in this house; 0 when it is not listed there."
+          }
+        }
+      },
+      "HealthBody": {
+        "type": "object",
+        "description": "Envelope of the health body.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/HealthDto"
+          }
+        }
+      },
+      "HealthDto": {
+        "type": "object",
+        "description": "Liveness of the API, its database and the scanner.",
+        "required": [
+          "status",
+          "version",
+          "db_ok",
+          "db_latency_us",
+          "server_duration_us",
+          "scanner_ok",
+          "last_check_age_seconds",
+          "last_scan_age_seconds",
+          "request_id"
+        ],
+        "properties": {
+          "db_latency_us": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Round trip of the probe query in microseconds (also measured when it failed)."
+          },
+          "db_ok": {
+            "type": "boolean",
+            "description": "`true` when the database answered the probe query."
+          },
+          "last_check_age_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since any market's endpoint was last successfully checked (found unchanged or\nstored; a failed check does not count, so during a Blizzard outage this keeps growing\nalthough the scanner runs); `null` when there is no data yet or the database failed."
+          },
+          "last_scan_age_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since the newest successful scan started; `null` when there is none yet or the\ndatabase failed."
+          },
+          "request_id": {
+            "type": "string",
+            "description": "The ID of this request, the same as the `X-Request-Id` response header (a valid UUID\nsent in that request header is kept, otherwise a new one is generated)."
+          },
+          "scanner_ok": {
+            "type": "boolean",
+            "description": "`true` when the newest successful check of any market (`last_check_age_seconds`) is younger than\ntwice `SCAN_INTERVAL_SECONDS`. `false` when there is no data yet or the database failed."
+          },
+          "server_duration_us": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Duration of the whole health handler in microseconds, including the probe. It excludes\nthe network, proxies and everything before the handler."
+          },
+          "status": {
+            "$ref": "#/components/schemas/HealthStatus",
+            "description": "`ok`, or `degraded` when the database probe failed or the scanner looks dead (see\n`scanner_ok`). The endpoint answers 200 either way while the process is up."
+          },
+          "version": {
+            "type": "string",
+            "description": "The API version."
+          }
+        }
+      },
+      "HealthStatus": {
+        "type": "string",
+        "description": "Overall state of the API and what it depends on.",
+        "enum": [
+          "ok",
+          "degraded"
+        ]
+      },
+      "HistoryBody": {
+        "type": "object",
+        "description": "Envelope of the price history.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HistoryPointDto"
+            }
+          }
+        }
+      },
+      "HistoryPointDto": {
+        "type": "object",
+        "description": "One point of the price history.",
+        "required": [
+          "at",
+          "min_price",
+          "median_price",
+          "quantity",
+          "estimated_sold"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time of the scan, or midnight UTC of the day for daily ranges."
+          },
+          "estimated_sold": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Estimated units sold that day; `null` for per-scan ranges (`day`, `week`). Sales are\nestimated, not observed."
+          },
+          "median_price": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "min_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The lowest unit price in copper."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units listed (the day's average for daily ranges)."
+          }
+        }
+      },
+      "ItemDetailBody": {
+        "type": "object",
+        "description": "Envelope of one item with its variants.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ItemDetailDto"
+          }
+        }
+      },
+      "ItemDetailDto": {
+        "type": "object",
+        "description": "An item with its variants.",
+        "required": [
+          "item_id",
+          "name",
+          "quality",
+          "class_id",
+          "subclass_id",
+          "icon_url",
+          "min_price",
+          "quantity",
+          "estimated_sold_per_day",
+          "variants"
+        ],
+        "properties": {
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold per day over ALL variants, the same figure as the item list's\nrow: the units sold over the last 14 complete UTC days divided by the number of\nthose days on which the house has any data, floored once (so it can be higher than\nthe sum of the floored variant figures). 0 when the house has no complete day yet.\nSales are estimated."
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest unit price over all variants, in copper; `null` when nobody sells it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units listed over all variants."
+          },
+          "subclass_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VariantDto"
+            },
+            "description": "The variants, cheapest first; items nobody sells have one priceless entry."
+          }
+        }
+      },
+      "ItemDto": {
+        "type": "object",
+        "description": "One row of the item list: an item with figures over all its variants.",
+        "required": [
+          "item_id",
+          "name",
+          "quality",
+          "class_id",
+          "subclass_id",
+          "icon_url",
+          "cheapest_variant",
+          "min_price",
+          "quantity",
+          "estimated_sold_per_day"
+        ],
+        "properties": {
+          "cheapest_variant": {
+            "type": "string",
+            "description": "The variant holding the lowest price; empty for the plain item."
+          },
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold per day over ALL variants: the units sold over the last 14\ncomplete UTC days, divided by the number of those days on which the house has any\ndata (not the days this item was listed), floored once. It can be higher than the\nsum of the floored variant figures. Today's partial day never counts, so a house\nwith no complete day of data reports 0. Sales are estimated, not observed."
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "min_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest unit price over all variants, in copper; `null` when nobody sells it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The catalogue name, or `Item #<id>` when the catalogue does not know the item."
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`COMMON`, `UNCOMMON`, `RARE`, `EPIC`, ... as the catalogue spells it."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units listed over ALL variants of the item, not only the cheapest one."
+          },
+          "subclass_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ItemListBody": {
+        "type": "object",
+        "description": "Envelope of the item list.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "KindStatusDto": {
+        "type": "object",
+        "description": "Scan state of one kind of auctions (items or commodities) of a market.",
+        "required": [
+          "listing_count",
+          "last_checked_at",
+          "last_modified_at"
+        ],
+        "properties": {
+          "last_checked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the scanner last asked the source for this kind, also when nothing changed."
+          },
+          "last_modified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the source last published new data of this kind."
+          },
+          "listing_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Listings in the newest stored scan of this kind (0 when there is none)."
+          }
+        }
+      },
+      "ListingDto": {
+        "type": "object",
+        "description": "One active listing.",
+        "required": [
+          "unit_price",
+          "quantity",
+          "bid",
+          "time_left",
+          "first_seen_at"
+        ],
+        "properties": {
+          "bid": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The current bid in copper, when the auction has one."
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "time_left": {
+            "type": "string",
+            "description": "`SHORT` (under 30 minutes), `MEDIUM` (to 2 hours), `LONG` (to 12 hours) or `VERY_LONG`."
+          },
+          "unit_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Price per unit in copper."
+          }
+        }
+      },
+      "ListingListBody": {
+        "type": "object",
+        "description": "Envelope of the active listings.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ListingDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "MarketDto": {
+        "type": "object",
+        "description": "One auction house of the installation.",
+        "required": [
+          "house_id",
+          "name",
+          "ruleset",
+          "faction",
+          "items",
+          "commodities",
+          "empty"
+        ],
+        "properties": {
+          "commodities": {
+            "$ref": "#/components/schemas/KindStatusDto",
+            "description": "Commodity auctions (stackable goods sold by unit price)."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "`true` when the market has no listings of either kind."
+          },
+          "faction": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FactionDto",
+                "description": "The faction of the house within its ruleset; `null` together with `ruleset`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "house_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "items": {
+            "$ref": "#/components/schemas/KindStatusDto",
+            "description": "Item auctions (gear and other single items)."
+          },
+          "name": {
+            "type": "string"
+          },
+          "ruleset": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The key of the ruleset the house belongs to (see `/rulesets`); `null` for a house no\nconfigured set names."
+          }
+        }
+      },
+      "MarketListBody": {
+        "type": "object",
+        "description": "Envelope of the market list.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MarketDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "PageMeta": {
+        "type": "object",
+        "description": "Paging block of every list response.",
+        "required": [
+          "page",
+          "size",
+          "total"
+        ],
+        "properties": {
+          "page": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The page, counting from 1.",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Rows per page requested (1 to 100).",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Rows matching over all pages."
+          }
+        }
+      },
+      "RangeParam": {
+        "type": "string",
+        "description": "How far back the price history reaches.",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "quarter",
+          "all"
+        ]
+      },
+      "RulesetDealDto": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/DealDto"
+          },
+          {
+            "type": "object",
+            "required": [
+              "faction",
+              "house_id"
+            ],
+            "properties": {
+              "faction": {
+                "$ref": "#/components/schemas/FactionDto",
+                "description": "The faction whose house has the cheap listings."
+              },
+              "house_id": {
+                "type": "integer",
+                "format": "int32",
+                "description": "That faction's auction house."
+              }
+            }
+          }
+        ],
+        "description": "A suggested buy of one of the ruleset's markets."
+      },
+      "RulesetDealListBody": {
+        "type": "object",
+        "description": "Envelope of the ruleset's suggested buys.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RulesetDealDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RulesetDto": {
+        "type": "object",
+        "description": "One game ruleset with its three auction houses.",
+        "required": [
+          "key",
+          "name",
+          "markets"
+        ],
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "The key to use in the ruleset routes, such as `pvp`."
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RulesetMarketDto"
+            },
+            "description": "The ruleset's houses in the order alliance, horde, neutral. A house the scanner has\nnot stored yet is missing."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name to show: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given."
+          }
+        }
+      },
+      "RulesetItemDetailBody": {
+        "type": "object",
+        "description": "Envelope of one ruleset item.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/RulesetItemDetailDto"
+          }
+        }
+      },
+      "RulesetItemDetailDto": {
+        "type": "object",
+        "description": "An item of a ruleset with its three factions and their variants.",
+        "required": [
+          "item_id",
+          "name",
+          "quality",
+          "class_id",
+          "subclass_id",
+          "icon_url",
+          "lowest_price",
+          "spread",
+          "alliance",
+          "horde",
+          "neutral"
+        ],
+        "properties": {
+          "alliance": {
+            "$ref": "#/components/schemas/FactionDetailDto"
+          },
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "horde": {
+            "$ref": "#/components/schemas/FactionDetailDto"
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowest_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest `min_price` of the three factions, in copper; `null` when nobody lists it."
+          },
+          "name": {
+            "type": "string"
+          },
+          "neutral": {
+            "$ref": "#/components/schemas/FactionDetailDto"
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "spread": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The highest `min_price` minus the lowest over the factions that list the item, in\ncopper; `null` when fewer than two do."
+          },
+          "subclass_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RulesetItemDto": {
+        "type": "object",
+        "description": "One row of a ruleset's item list: an item with the figures of its three factions.\n\nEach faction object is the item list row of that faction's market (lowest price over all\nvariants, units over all variants, item-level estimated sold per day) and always present.",
+        "required": [
+          "item_id",
+          "name",
+          "quality",
+          "class_id",
+          "subclass_id",
+          "icon_url",
+          "lowest_price",
+          "spread",
+          "alliance",
+          "horde",
+          "neutral"
+        ],
+        "properties": {
+          "alliance": {
+            "$ref": "#/components/schemas/FactionFiguresDto"
+          },
+          "class_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "horde": {
+            "$ref": "#/components/schemas/FactionFiguresDto"
+          },
+          "icon_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "item_id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowest_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest `min_price` of the three factions, in copper; `null` when nobody lists it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The catalogue name, or `Item #<id>` when the catalogue does not know the item."
+          },
+          "neutral": {
+            "$ref": "#/components/schemas/FactionFiguresDto"
+          },
+          "quality": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`COMMON`, `UNCOMMON`, `RARE`, `EPIC`, ... as the catalogue spells it."
+          },
+          "spread": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The highest `min_price` minus the lowest, in copper, over the factions that list the\nitem; `null` when fewer than two do."
+          },
+          "subclass_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "RulesetItemListBody": {
+        "type": "object",
+        "description": "Envelope of the ruleset item list.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RulesetItemDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RulesetListBody": {
+        "type": "object",
+        "description": "Envelope of the ruleset list.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RulesetDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "RulesetMarketDto": {
+        "type": "object",
+        "description": "One auction house of a ruleset.",
+        "required": [
+          "house_id",
+          "faction",
+          "name",
+          "items",
+          "commodities",
+          "empty"
+        ],
+        "properties": {
+          "commodities": {
+            "$ref": "#/components/schemas/KindStatusDto",
+            "description": "Commodity auctions (stackable goods sold by unit price)."
+          },
+          "empty": {
+            "type": "boolean",
+            "description": "`true` when the market has no listings of either kind."
+          },
+          "faction": {
+            "$ref": "#/components/schemas/FactionDto"
+          },
+          "house_id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Blizzard's numbered auction house; the key of the market routes (listings, history,\nscans)."
+          },
+          "items": {
+            "$ref": "#/components/schemas/KindStatusDto",
+            "description": "Item auctions (gear and other single items)."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "RulesetSortColumn": {
+        "type": "string",
+        "description": "Column the ruleset item list is sorted by.",
+        "enum": [
+          "name",
+          "price",
+          "price_alliance",
+          "price_horde",
+          "price_neutral",
+          "quantity",
+          "sold_per_day",
+          "spread"
+        ]
+      },
+      "ScanDto": {
+        "type": "object",
+        "description": "One stored scan of a market.",
+        "required": [
+          "id",
+          "kind",
+          "started_at",
+          "source_modified_at",
+          "listing_count",
+          "skipped_count",
+          "status",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ScanErrorKind",
+                "description": "The category of the failure of a `failed` scan; `null` for scans that did not fail.\nThe stored error text is never returned."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`items` or `commodities`."
+          },
+          "listing_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "skipped_count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Auctions skipped (bid-only or quantity 0)."
+          },
+          "source_modified_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the source published the scanned snapshot; `null` for a failed scan."
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, `failed` or `rejected` (a snapshot far smaller than the previous one)."
+          }
+        }
+      },
+      "ScanErrorKind": {
+        "type": "string",
+        "description": "Why a scan failed. The full text stays in the database and the scanner log.",
+        "enum": [
+          "source_unavailable",
+          "source_status",
+          "source_decode",
+          "source_auth",
+          "storage",
+          "no_snapshot",
+          "unknown"
+        ]
+      },
+      "ScanListBody": {
+        "type": "object",
+        "description": "Envelope of the scan log.",
+        "required": [
+          "data",
+          "meta"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScanDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/PageMeta"
+          }
+        }
+      },
+      "SortColumn": {
+        "type": "string",
+        "description": "Column the item list is sorted by.",
+        "enum": [
+          "name",
+          "price",
+          "quantity",
+          "sold_per_day"
+        ]
+      },
+      "SubclassDto": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "VariantDto": {
+        "type": "object",
+        "description": "One variant of an item (the same item ID with different suffix or bonus data).",
+        "required": [
+          "variant",
+          "min_price",
+          "quantity",
+          "estimated_sold_per_day"
+        ],
+        "properties": {
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold per day of this variant alone: the units sold over the last 14\ncomplete UTC days divided by the number of those days on which the house has any\ndata (not the days this variant was listed), floored. 0 when the house has no\ncomplete day yet. Sales are estimated, not observed."
+          },
+          "min_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The lowest unit price of this variant in copper; `null` when nobody sells it."
+          },
+          "quantity": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Units listed of this variant."
+          },
+          "variant": {
+            "type": "string",
+            "description": "Variant key: sorted bonus lists as `b:5,12742`, modifiers as `m:28=5238`, joined\nwith `;`; empty for the plain item."
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "health",
+      "description": "Liveness"
+    },
+    {
+      "name": "markets",
+      "description": "Auction houses and their scan log"
+    },
+    {
+      "name": "rulesets",
+      "description": "Game rulesets with the three factions compared side by side"
+    },
+    {
+      "name": "categories",
+      "description": "Item classes"
+    },
+    {
+      "name": "items",
+      "description": "Items, listings and price history of a market"
+    },
+    {
+      "name": "deals",
+      "description": "Suggested buys of a market or a ruleset"
+    }
+  ]
+}

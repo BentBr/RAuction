@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sales_est WHERE id IN (SELECT id FROM sales_est WHERE at < $1 ORDER BY at, id LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de711815bb7bdb1886dd831861377d1853206b8ec5acb7c47f054bd3f6549ccd"
+}

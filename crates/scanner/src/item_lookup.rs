@@ -1,0 +1,139 @@
+//! Single item lookups: items that auctions list but the catalogue search does not
+//! return, and names that came from the fallback namespace and are due a re-check.
+
+#![expect(
+    clippy::redundant_pub_crate,
+    reason = "the unreachable_pub lint forbids a bare pub here, so pub(crate) is the only fit"
+)]
+
+use std::collections::HashSet;
+use std::time::Duration;
+
+use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
+use rauction_persistence::Db;
+use rauction_persistence::catalogue::{
+    items_due_for_name_check, items_to_resolve, record_lookup_failed, record_name_checked,
+    upsert_resolved_item,
+};
+use time::OffsetDateTime;
+use tracing::warn;
+
+use crate::error::ScannerError;
+use crate::shutdown::Shutdown;
+
+/// Item IDs are fetched from the database in batches of this size.
+const BATCH: usize = 200;
+/// An item no source knows is asked for again after this long.
+const RETRY_AFTER: time::Duration = time::Duration::days(7);
+
+/// The time before which a failed lookup is due again. The same value bounds the
+/// discovery window of the name and icon passes (this period plus a day).
+pub(crate) fn retry_before(now: OffsetDateTime) -> OffsetDateTime {
+    now.checked_sub(RETRY_AFTER).unwrap_or(OffsetDateTime::UNIX_EPOCH)
+}
+
+/// Which items a pass looks up.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Pass {
+    /// Items without a catalogue row that were listed within the discovery window (the retry
+    /// period plus a day), and every placeholder due for a retry, listed or not.
+    Missing,
+    /// Items named through the fallback namespace, checked longer ago than this
+    /// many days.
+    Recheck { days: u16 },
+}
+
+/// What one pass over the items did.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Resolved {
+    /// Items a source knew, now stored with their data.
+    pub(crate) found: u64,
+    /// Items no source knew: placeholders until the retry period is over for
+    /// [`Pass::Missing`], an unchanged name with a new check time for [`Pass::Recheck`].
+    pub(crate) unresolved: u64,
+}
+
+/// Look up the items of `pass` one by one, `pause` apart.
+///
+/// The catalogue namespace is asked first and the fallback second (inside
+/// [`CatalogueSource::item`]). A found item is stored with the namespace that
+/// named it, so a catalogue hit switches a fallback item to the catalogue. For
+/// [`Pass::Missing`] an item that no source knows becomes a placeholder with the
+/// failure time, so the icon lookup still runs for it and it is asked for again
+/// only after seven days; for [`Pass::Recheck`] it keeps its name and only the
+/// check time moves. A transient failure is skipped for this run and leaves no
+/// trace, so the next sync tries again. A stop request ends the pass early.
+pub(crate) async fn run_pass(
+    db: &Db,
+    source: &dyn CatalogueSource,
+    clock: &dyn Clock,
+    pause: Duration,
+    stop: &Shutdown,
+    pass: Pass,
+) -> Result<Resolved, ScannerError> {
+    let mut skipped: HashSet<ItemId> = HashSet::new();
+    let mut resolved = Resolved::default();
+    loop {
+        let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
+        let batch: Vec<ItemId> = due(db, clock.now(), pass, limit)
+            .await?
+            .into_iter()
+            .filter(|id| !skipped.contains(id))
+            .collect();
+        if batch.is_empty() {
+            return Ok(resolved);
+        }
+        for id in batch {
+            if stop.is_requested() {
+                return Ok(resolved);
+            }
+            tokio::time::sleep(pause).await;
+            match source.item(id).await {
+                Ok(Some(item)) => {
+                    upsert_resolved_item(db, &item, clock.now()).await?;
+                    resolved.found = resolved.found.saturating_add(1);
+                }
+                Ok(None) => {
+                    not_found(db, pass, id, clock.now()).await?;
+                    resolved.unresolved = resolved.unresolved.saturating_add(1);
+                }
+                Err(SourceError::Auth) => return Err(SourceError::Auth.into()),
+                Err(e) => {
+                    warn!(item = %id, error = %e, "item lookup failed, retrying at the next sync");
+                    skipped.insert(id);
+                }
+            }
+        }
+    }
+}
+
+async fn due(
+    db: &Db,
+    now: OffsetDateTime,
+    pass: Pass,
+    limit: i64,
+) -> Result<Vec<ItemId>, ScannerError> {
+    let ids = match pass {
+        Pass::Missing => items_to_resolve(db, retry_before(now), limit).await?,
+        Pass::Recheck { days } => {
+            let checked_before = now
+                .checked_sub(time::Duration::days(i64::from(days)))
+                .unwrap_or(OffsetDateTime::UNIX_EPOCH);
+            items_due_for_name_check(db, checked_before, limit).await?
+        }
+    };
+    Ok(ids)
+}
+
+async fn not_found(
+    db: &Db,
+    pass: Pass,
+    id: ItemId,
+    now: OffsetDateTime,
+) -> Result<(), ScannerError> {
+    match pass {
+        Pass::Missing => record_lookup_failed(db, id, now).await?,
+        Pass::Recheck { .. } => record_name_checked(db, id, now).await?,
+    }
+    Ok(())
+}

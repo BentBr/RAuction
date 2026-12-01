@@ -1,34 +1,42 @@
 ---
 name: project-concepts
-description: Use when working anywhere in the rauction repo and you need the lay of the land - one installation per region and ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
+description: Use when working anywhere in the rauction repo and you need the lay of the land - one installation per region scanning every ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
 ---
 
 # rauction: project concepts
 
-Source of truth: `.claude/specs/2026-11-30-rauction-design.md` and the plan
-`.claude/plans/2026-11-30-rauction.md`. Most code is planned, not built; this skill states the
-decisions. For build and test mechanics load `rust-foundations` or `frontend-workflow`, then the
+This skill states the domain decisions. For build and test mechanics load `rust-foundations` or `frontend-workflow`, then the
 `crate-*` skill of the crate you touch.
 
 ## What it is
 
-Scans the WoW Forever auction house (official Blizzard game, EU PvP ruleset first) on a schedule,
+Scans the WoW Forever auction house (official Blizzard game; every configured ruleset of the region) on a schedule,
 keeps price and volume history per item, estimates sold quantity, suggests buys. Read-only: no
 buying, posting or cancelling. No accounts, no login, no Redis, no email, no object storage, no
 worker crate, no alerts. Other WoW versions are out of scope.
 
 ## Installation, markets, rulesets
 
-- One installation and one database serve exactly one region and one ruleset
-  (`BNET_REGION`, `BNET_RULESET_ID`: EU 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP). A second
-  ruleset or region is a second compose project with its own `.env` and database.
-- The one-row `installation` table stores that pair; scanner and API refuse to start on mismatch.
-- A market is one auction house of the ruleset. Every auction row is keyed by house ID. Item auctions
+- One installation and one database serve one region (`BNET_REGION`) and scan ALL configured rulesets
+  of it. Blizzard lists fifteen numbered auction houses that are really five game rulesets with one
+  Alliance, one Horde and one Blackwater (neutral) house each, and ignores the ruleset in its route
+  path (`BNET_RULESET_ID` is only that path value; every ruleset lists the same houses and returns
+  identical auctions). `BNET_HOUSE_SETS` says which three houses (alliance, horde, neutral) belong to
+  which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125`
+  (`110,113,116` PvP is confirmed, `111,114,117` Normal likely, the two roleplay sets are not confirmed
+  which is which, `112,115,118` is empty). A second region is a second compose project with its own
+  `.env` and database.
+- The one-row `installation` table stores the region; scanner and API refuse to start on a different
+  region. The ruleset is not stored.
+- A market is one auction house. The scanner gives every configured market its `ruleset` key and `faction`
+  (`alliance`, `horde`, `neutral`) at start and on every house-index refresh; a house no set names has neither
+  and is not scanned. Users pick a ruleset, never a numbered house, and compare its three factions side by
+  side. Every auction row is keyed by house ID. Item auctions
   and commodity auctions of a house are fetched separately but belong to the same market. Several
-  houses share a name ("Alliance", "Horde", "Blackwater"); what tells them apart is still unknown.
+  houses share a name ("Alliance", "Horde", "Blackwater"); the ruleset and faction tell them apart.
   Empty houses are kept but hidden in the UI.
 
-## Blizzard Forever API (undocumented, found by the community, confirmed 2026-11-30)
+## Blizzard Forever API (undocumented, found by the community)
 
 - Token: `POST https://oauth.battle.net/token`, client credentials, valid 24 h.
 - Namespaces: `dynamic-forever-eu` (auctions) and `static-forever-eu` (items). Rulesets replace realms.
@@ -39,20 +47,30 @@ worker crate, no alerts. Other WoW versions are out of scope.
   unit_price, time_left}`. `time_left` is SHORT, MEDIUM, LONG or VERY_LONG.
 - A big house is about 200 000 item auctions (21 MB) plus 140 000 commodity auctions (12 MB); the PvP
   ruleset is roughly 1.5 million listings per snapshot. `Last-Modified` is sent and `If-Modified-Since`
-  answers 304. `HEAD` is not supported. Gzip works. Refresh is about hourly (measurement pending).
+  answers 304. `HEAD` is not supported. Gzip works. Refresh is about hourly.
 - Items: `GET /data/wow/search/item` (1000 per page, keyset by ID), item classes under
   `/data/wow/item-class/`, icons from `/data/wow/media/item/{id}` (render.worldofwarcraft.com URL).
-  `/data/wow/item/{id}` 404s for some items, so search is the catalogue source.
+  `/data/wow/item/{id}` 404s for some items, so search is the catalogue source. Search misses about
+  40 % of the item IDs that auctions list (scattered through the ID range); the Forever namespace has
+  no record of them (item route 404, exact `id` search empty) but the media route has their icon, and
+  the Classic Era namespace (`static-classic1x-eu`) knows nearly all of them, so single lookups fall
+  back to it. IDs no source knows get an empty placeholder row, retried after 7 days.
 
 ## Scanner decisions
 
-- Every `SCAN_INTERVAL_SECONDS` (600) per market and kind: get token, request with `If-Modified-Since`;
-  on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
+- Per market and kind, every `SCAN_INTERVAL_SECONDS` (600) outside the hot window and every
+  `SCAN_RETRY_SECONDS` (60) inside the `SCAN_WINDOW_SECONDS` (600) around the expected publication
+  (`SCAN_EXPECTED_PERIOD_SECONDS`, 3600 after the last `Last-Modified`): get token, request with
+  `If-Modified-Since`; on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
   and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on.
 - Guards: bid-only auctions and quantity 0 are skipped and counted; a snapshot with under half the
-  previous listings (previous at least 1000) is rejected and writes nothing; a `Last-Modified` already
+  previous listings (previous at least 1000), or an empty one after a non-empty one, is rejected and
+  writes nothing until a second newer snapshot confirms it; a `Last-Modified` already
   stored is never stored twice. Item unit price is the stack buyout divided by quantity, floored.
-- Catalogue sync at start and daily; icon lookups at most `ITEM_LOOKUPS_PER_SECOND`; prune once a day.
+- Catalogue sync at start and daily, in its own task: search pages, single lookups for listed items the
+  search missed, a re-check of names that came from the fallback namespace every
+  `ITEM_FALLBACK_RECHECK_DAYS`, icons; lookups at most `ITEM_LOOKUPS_PER_SECOND` items per second. Prune runs once per UTC day in its
+  own task in bounded batches, after the first scan round, never inside the scan loop.
 
 ## Item variants
 
@@ -71,29 +89,50 @@ listings never count, so the estimate is low by design; a scanner outage cannot 
 
 ## Suggested buys
 
-Per item (and variant) in a market, defaults from `DEALS_*` and `AH_CUT_BPS`, overridable per request:
+Per item (and variant) in a market, thresholds default from `DEALS_*` and can be overridden per request; the cut comes from `AH_CUT_BPS` (5 %) or, for a neutral house, `AH_CUT_NEUTRAL_BPS` (15 %):
 reference price = median of daily median prices over 14 days (needs 5 days of data); sold per day =
 average estimated sold quantity in the window (needs 20); cheap listings are at or below reference
 minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = quantity times
-(reference minus the 5 % cut minus buy price), skipped when not positive. Sorted by expected profit.
+(reference minus the market's cut minus buy price), skipped when not positive. Sorted by expected profit.
 
 ## Storage and retention
 
 Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 30 days),
-`item_stats` (30 days), `item_daily` (always), `sales_est` (30 days), `items`, `item_classes`.
-Windows are configurable; the scanner prunes daily.
+`item_stats` (8 days), `item_daily` (400 days), `sales_est` (8 days, with `item_stats`), `items`, `item_classes`.
+Windows are configurable; the scanner prunes daily, in batches.
 
 ## API and frontend
 
-Read-only JSON under `/api/v1`: `/health`, `/markets`, `/categories`, `/markets/{id}/items`,
-`.../items/{item_id}`, `.../listings`, `.../history`, `/markets/{id}/deals`, `/markets/{id}/scans`.
-Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper.
+Read-only JSON under `/api/v1` (`rauction-api`): `/health` (always 200: `status` ok or degraded, timings in
+integer microseconds, scanner state, request ID), `/rulesets` (the configured rulesets with their three
+markets), `/rulesets/{key}/items` (one row per item with `alliance`, `horde` and `neutral` figures, `lowest_price`
+and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants per faction), `/rulesets/{key}/deals` (the
+three markets' suggested buys merged, each with `faction` and `house_id`), `/markets` (listing counts and times
+per kind, `empty`, `ruleset`, `faction`), `/categories`, `/markets/{id}/items`, `.../items/{item_id}` (with
+variants), `.../listings`, `.../history`, `/markets/{id}/deals` and `/markets/{id}/scans` (listings, history and
+scans stay per market). Success is `{ data, meta? }` with
+`meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
+`{ error: { code, message, param? } }`. The item list has one row per item: the cheapest variant's
+price but quantity and sold per day over all variants. Sold per day in lists divides the units of the last 14 complete UTC days by the days among them on which the house has any data (deals use the item's own days). Suggested buys are scored in the API from
+`deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
+Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
+`fe/openapi.json`. Frontend pages: Deals (the suggested buys of a ruleset), Items (the item list with its filters), Item
+(one item with its variants, listings and history), Scans (the scan log of a market) and Health (the
+`/health` figures). A ruleset picker in the header lets the user choose a game ruleset and shows its three houses. Prices render as
+gold, silver, copper. The frontend is served by nginx, which also proxies `/api/` to the API.
 
 ## Compose services
 
-Built: `postgres` (18-alpine, volume `pgdata`, published on loopback) and the `rust` tooling service
-(profile `tools`). Planned: `migrator` (runs once), `scanner`, `api`, `fe` (nginx, proxies `/api`),
-`node` tooling. Config: `.env` from `.env.example`; only `rauction-config` reads it.
+`postgres` (18-alpine, volume `pgdata`, published on loopback), the `rust` tooling service (profile
+`tools`), `migrator` (runs once), `scanner` and `api` (port 8080, no host port, no Blizzard secret), `fe` (nginx with the built
+frontend, port 80, published on `127.0.0.1:${HTTP_PORT:-8080}`) and the tooling service `node` (profile `tools`, runs pnpm). Config: `.env` from `.env.example`; only
+`rauction-config` reads it.
+
+Local routing: every service joins the `rauction` network as `<service>.rauction.docker`
+(`DATABASE_URL` uses `postgres.rauction.docker`). A service with an HTTP port sets `VIRTUAL_HOST` and
+`VIRTUAL_PORT` for the dinghy-http-proxy. Reserved names: `rauction.docker` (frontend, `http://rauction.docker`) and
+`api.rauction.docker` (API, Swagger under `/api/docs`). Setup and troubleshooting: README, "Local
+routing".
 
 ## Engineering principles
 

@@ -15,6 +15,27 @@ permissions:
     contents: read
 
 jobs:
+    # Dispatched runs (release pull requests) never attach their check runs to the
+    # pull request, so the required `ci-gate` context is posted as a commit status:
+    # pending here, success or failure by the ci-gate job at the end. Only this job
+    # and ci-gate hold `statuses: write`; ci-gate waits for this job, so the final
+    # status always lands after the pending one.
+    gate-pending:
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            statuses: write
+        steps:
+            - name: Set ci-gate status to pending
+              env:
+                  GH_TOKEN: ${{ github.token }}
+              run: |
+                  gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+                      -f state=pending -f context=ci-gate \
+                      -f description="CI is running" \
+                      -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+
     # Conventional Commits on every commit of the PR, plus the branch name.
     commits:
         if: ${{ github.event_name == 'pull_request' }}
@@ -23,6 +44,7 @@ jobs:
         steps:
             - uses: actions/checkout@v7
               with:
+                  persist-credentials: false
                   fetch-depth: 0
             - name: Validate Conventional Commits
               env:
@@ -77,6 +99,8 @@ jobs:
         timeout-minutes: 5
         steps:
             - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
             - run: ./scripts/check-file-size.sh
 
     # Repo rules (crates/arch-tests): crate boundaries, SQL location, workflow
@@ -86,8 +110,12 @@ jobs:
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
-            - uses: Swatinem/rust-cache@v2
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - run: cargo test -p rauction-arch-tests
 
     clippy:
@@ -95,29 +123,155 @@ jobs:
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
               with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
                   components: clippy
-            - uses: Swatinem/rust-cache@v2
-            - run: cargo +nightly clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - run: cargo clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
 
     fmt:
         runs-on: ubuntu-latest
         timeout-minutes: 10
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
               with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
                   components: rustfmt
             - run: cargo fmt --all -- --check
+
+    # The committed OpenAPI document must match what the annotations generate
+    # (scripts/openapi.sh is the single source for CI and `rdt openapi-check`).
+    openapi:
+        runs-on: ubuntu-latest
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - run: ./scripts/openapi.sh check
+
+    # Frontend checks. Every command runs in the node container of compose.yaml through
+    # scripts/fe-in-container.sh (the same entry point as local runs); the API types are
+    # generated from fe/openapi.json first.
+    fe:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                check: [format:check, lint, knip, typecheck, test, build]
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Install dependencies
+              run: ./scripts/fe-in-container.sh install --frozen-lockfile
+            - name: Generate the API types
+              run: ./scripts/fe-in-container.sh openapi-codegen
+            - name: ${{ matrix.check }}
+              run: ./scripts/fe-in-container.sh ${{ matrix.check }}
+
+    # The frontend image builds (codegen, vite build, nginx) and its nginx configuration is valid.
+    # Nothing is pushed; the publish workflow builds the same Dockerfile at release time.
+    fe-image:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - name: Build the image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  file: .docker/fe/Dockerfile
+                  push: false
+                  load: true
+                  tags: rauction-fe:ci
+                  cache-from: type=gha,scope=fe
+                  cache-to: type=gha,mode=max,scope=fe
+            - name: Check the nginx configuration
+              run: docker run --rm --entrypoint nginx rauction-fe:ci -t
+
+    # The migrator, scanner and api images build with `--locked` from the committed lockfile and
+    # `.sqlx`. Nothing is pushed; the publish workflow builds the same Dockerfiles at release time.
+    backend-images:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        strategy:
+            fail-fast: false
+            matrix:
+                image: [migrator, scanner, api]
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+            - name: Build the ${{ matrix.image }} image
+              uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+              with:
+                  context: .
+                  file: .docker/${{ matrix.image }}.Dockerfile
+                  push: false
+                  cache-from: type=gha,scope=${{ matrix.image }}
+                  cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+    # Frontend coverage: vitest enforces 90 percent for lines, statements, functions and
+    # branches (fe/vitest.config.ts). Read-only token: nothing here publishes.
+    fe-coverage:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Install dependencies
+              run: ./scripts/fe-in-container.sh install --frozen-lockfile
+            - name: Generate the API types
+              run: ./scripts/fe-in-container.sh openapi-codegen
+            - name: Run coverage and enforce the threshold
+              run: ./scripts/fe-coverage.sh run
+            - name: Append coverage summary to the step summary
+              run: |
+                  {
+                      echo "## Frontend coverage"
+                      echo ""
+                      echo '```'
+                      jq -r '.total | to_entries[] | "\(.key): \(.value.pct)%"' fe/coverage/coverage-summary.json
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+            - name: Export the reports and the coverage badge JSON
+              run: ./scripts/fe-coverage.sh export
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: fe-coverage
+                  path: coverage/fe
+                  retention-days: 14
 
     deny-machete:
         runs-on: ubuntu-latest
         timeout-minutes: 20
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
-            - uses: Swatinem/rust-cache@v2
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - name: Cache cargo bin
               uses: actions/cache@v6
               with:
@@ -158,10 +312,148 @@ jobs:
             DATABASE_URL: postgres://rauction:rauction@localhost:5432/rauction
         steps:
             - uses: actions/checkout@v7
-            - uses: dtolnay/rust-toolchain@nightly
-            - uses: Swatinem/rust-cache@v2
-            # The migrator step is added together with the migrator crate.
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - name: Apply migrations
+              run: cargo run -p rauction-migrator
             - run: cargo test --workspace --all-targets
+
+    # Backend line coverage. The exclusion regex and the 90 percent threshold live in
+    # scripts/coverage.sh, the single source for CI and `rdt coverage`.
+    coverage:
+        runs-on: ubuntu-latest
+        timeout-minutes: 40
+        permissions:
+            contents: read
+        services:
+            postgres:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_USER: rauction
+                    POSTGRES_PASSWORD: rauction
+                    POSTGRES_DB: rauction
+                ports: ["5432:5432"]
+                options: >-
+                    --health-cmd "pg_isready -U rauction"
+                    --health-interval 5s --health-timeout 3s --health-retries 10
+        env:
+            DATABASE_URL: postgres://rauction:rauction@localhost:5432/rauction
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+              with:
+                  toolchain: nightly-2026-05-01
+                  components: llvm-tools-preview
+            - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+            - name: Cache cargo bin
+              uses: actions/cache@v6
+              with:
+                  path: ~/.cargo/bin
+                  key: ${{ runner.os }}-cargo-bin-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+                  restore-keys: |
+                      ${{ runner.os }}-cargo-bin-
+            - name: Install cargo-llvm-cov
+              run: |
+                  if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
+                      cargo install cargo-llvm-cov --locked
+                  fi
+            - name: Apply migrations
+              run: cargo run -p rauction-migrator
+            - name: Run coverage (profdata, LCOV and JSON)
+              run: |
+                  ./scripts/coverage.sh profile
+                  ./scripts/coverage.sh lcov
+                  ./scripts/coverage.sh json
+            - name: Append coverage summary to the step summary
+              run: |
+                  {
+                      echo "## Rust coverage"
+                      echo ""
+                      echo '```'
+                      ./scripts/coverage.sh summary
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+            - name: Enforce coverage threshold
+              run: ./scripts/coverage.sh check
+            - name: Write the coverage badge JSON
+              run: |
+                  PCT=$(jq -r '.data[0].totals.lines.percent | tostring | .[0:5]' coverage/rust.json)
+                  COLOR=$(awk -v p="$PCT" 'BEGIN{
+                      if (p+0 >= 90) print "brightgreen";
+                      else if (p+0 >= 80) print "green";
+                      else if (p+0 >= 70) print "yellowgreen";
+                      else if (p+0 >= 60) print "yellow";
+                      else if (p+0 >= 50) print "orange";
+                      else print "red";
+                  }')
+                  printf '{"schemaVersion":1,"label":"BE coverage","message":"%s%%","color":"%s"}\n' "$PCT" "$COLOR" > coverage/coverage.json
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: rust-coverage
+                  path: |
+                      coverage/rust.lcov
+                      coverage/rust.json
+                      coverage/coverage.json
+                  retention-days: 14
+
+    # Publishes the badge JSONs (backend and frontend) to gh-pages. A separate job so that the write token never
+    # meets the jobs that build and run project code or third-party actions: this job runs
+    # first-party actions only. Only on push to main: no gh-pages churn during PR runs and
+    # no cross-fork token issues.
+    coverage-publish:
+        needs: [coverage, fe-coverage]
+        # Two quick pushes to main must not race on the gh-pages push.
+        concurrency:
+            group: coverage-publish
+            cancel-in-progress: false
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v8
+              with:
+                  name: rust-coverage
+                  path: coverage
+            - uses: actions/download-artifact@v8
+              with:
+                  name: fe-coverage
+                  path: fe-coverage
+            - name: Publish coverage badges to gh-pages
+              env:
+                  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  REPO: ${{ github.repository }}
+              run: |
+                  PCT=$(jq -r '.message' coverage/coverage.json)
+                  FE_PCT=$(jq -r '.message' fe-coverage/coverage-fe.json)
+                  # Clone gh-pages (or initialize it when it does not exist yet).
+                  cd /tmp
+                  rm -rf pages
+                  if git clone --branch gh-pages --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" pages 2>/dev/null; then
+                      cd pages
+                  else
+                      mkdir pages && cd pages
+                      git init -b gh-pages
+                      git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+                  fi
+                  git config user.name 'github-actions[bot]'
+                  git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+                  cp "$GITHUB_WORKSPACE/coverage/coverage.json" coverage.json
+                  cp "$GITHUB_WORKSPACE/fe-coverage/coverage-fe.json" coverage-fe.json
+                  git add coverage.json coverage-fe.json
+                  if git diff --staged --quiet; then
+                      echo "coverage unchanged, skipping push"
+                  else
+                      git commit -m "chore(coverage): update badges to BE ${PCT}, FE ${FE_PCT}"
+                      git push origin gh-pages
+                  fi
 
     # Infrastructure validation: yamllint, actionlint, hadolint, compose config.
     infra:
@@ -169,8 +461,10 @@ jobs:
         timeout-minutes: 10
         steps:
             - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
             - name: yamllint
-              run: docker run --rm -v "$PWD:/w" -w /w cytopia/yamllint:1.26 -c .yamllint.yaml .github compose.yaml
+              run: docker run --rm -v "$PWD:/w" -w /w cytopia/yamllint:1.26 -c .yamllint.yaml .github compose.yaml compose.prod.yaml
             - name: actionlint
               run: docker run --rm -v "$PWD:/w" -w /w rhysd/actionlint:1.7.7
             - name: hadolint
@@ -185,4 +479,79 @@ jobs:
               env:
                   # Dummy values only; real ones live in the git-ignored .env.
                   POSTGRES_PASSWORD: ci
-              run: docker compose config -q
+              run: |
+                  docker compose config -q
+                  docker compose --profile tools config -q
+            - name: docker compose config (production)
+              env:
+                  # Dummy values only; real ones live in the .env on the server.
+                  POSTGRES_PASSWORD: x
+                  BNET_CLIENT_ID: x
+                  BNET_CLIENT_SECRET: x
+              run: docker compose -f compose.prod.yaml config -q
+
+    # The single required check on main. It fails unless every job it needs succeeded;
+    # a skip counts only where the workflow intends it: `commits` outside pull requests
+    # and `gate-pending` outside dispatched runs. coverage-publish is left out on
+    # purpose: it runs on pushes to main only, after the merge. On pull_request and push
+    # runs this job's own check run satisfies the rule; on dispatched runs (release
+    # pull requests) it also posts the `ci-gate` commit status on the dispatched commit.
+    ci-gate:
+        needs:
+            - gate-pending
+            - commits
+            - file-size
+            - arch
+            - clippy
+            - fmt
+            - openapi
+            - fe
+            - fe-image
+            - backend-images
+            - fe-coverage
+            - deny-machete
+            - test
+            - coverage
+            - infra
+        if: ${{ always() }}
+        runs-on: ubuntu-latest
+        timeout-minutes: 5
+        permissions:
+            statuses: write
+        steps:
+            - name: Require every needed job to succeed
+              id: enforce
+              env:
+                  NEEDS: ${{ toJSON(needs) }}
+                  EVENT_NAME: ${{ github.event_name }}
+              run: |
+                  bad="$(jq -r --arg event "$EVENT_NAME" '
+                      to_entries[]
+                      | select(.value.result != "success")
+                      | select((.value.result == "skipped"
+                          and ((.key == "commits" and $event != "pull_request")
+                              or (.key == "gate-pending" and $event != "workflow_dispatch"))) | not)
+                      | "\(.key): \(.value.result)"' <<< "$NEEDS")"
+                  if [[ -n "$bad" ]]; then
+                      echo "::error::Jobs that did not succeed:"
+                      echo "$bad"
+                      exit 1
+                  fi
+                  echo "All required jobs succeeded"
+            - name: Report ci-gate commit status
+              if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  ENFORCE_OUTCOME: ${{ steps.enforce.outcome }}
+              run: |
+                  if [[ "$ENFORCE_OUTCOME" == "success" ]]; then
+                      state=success
+                      description="All CI checks passed"
+                  else
+                      state=failure
+                      description="CI checks failed"
+                  fi
+                  gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+                      -f state="$state" -f context=ci-gate \
+                      -f description="$description" \
+                      -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

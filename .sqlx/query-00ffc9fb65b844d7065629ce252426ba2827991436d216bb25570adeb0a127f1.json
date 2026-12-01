@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT unit_price, quantity, bid, time_left, first_seen_at FROM listings WHERE house_id = $1 AND item_id = $2 AND variant = $3 AND ended_at IS NULL ORDER BY unit_price, auction_id LIMIT $4 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "unit_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "unit_price"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quantity",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "bid"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "time_left",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "time_left"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "first_seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "first_seen_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "00ffc9fb65b844d7065629ce252426ba2827991436d216bb25570adeb0a127f1"
+}

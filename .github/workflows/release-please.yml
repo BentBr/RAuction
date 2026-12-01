@@ -1,0 +1,62 @@
+name: Release Please
+
+on:
+    push:
+        branches:
+            - main
+
+permissions:
+    contents: read
+
+jobs:
+    release-please:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        permissions:
+            contents: write
+            pull-requests: write
+            # `actions: write` lets the job dispatch ci.yml onto the release PR branch.
+            actions: write
+        outputs:
+            release_created: ${{ steps.release.outputs.release_created }}
+            version: ${{ steps.release.outputs.version }}
+        steps:
+            - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+              id: release
+              with:
+                  config-file: release-please-config.json
+                  manifest-file: .release-please-manifest.json
+
+            # release-please pushes its release PR via GITHUB_TOKEN, and (by
+            # GitHub's anti-recursion rule) GITHUB_TOKEN pushes do not trigger
+            # `pull_request` CI, so the release PR would never get checks on its
+            # own. An API-triggered `workflow_dispatch` is the documented
+            # exception: dispatch ci.yml onto the PR branch so CI runs against
+            # the actual PR contents.
+            - name: Dispatch CI for the release PR
+              if: ${{ steps.release.outputs.prs_created == 'true' && steps.release.outputs.release_created != 'true' }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  PRS_OUTPUT: ${{ steps.release.outputs.prs }}
+              run: |
+                  branch=$(jq -r '.[0].headBranchName // empty' <<< "$PRS_OUTPUT")
+                  if [[ -z "$branch" ]]; then
+                      echo "no release PR branch in prs output; skipping"
+                      exit 0
+                  fi
+                  gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
+                  echo "dispatched ci.yml on $branch"
+
+    # When release-please cuts a release (on merge of its PR), build and push the
+    # images to GHCR tagged with the new version. This runs inline in the same
+    # workflow run: a `release`-triggered workflow would never fire because
+    # release-please publishes the release via GITHUB_TOKEN.
+    publish-images:
+        needs: release-please
+        if: ${{ needs.release-please.outputs.release_created == 'true' }}
+        permissions:
+            contents: read
+            packages: write
+        uses: ./.github/workflows/docker-publish.yml
+        with:
+            version: ${{ needs.release-please.outputs.version }}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT source_modified_at AS \"modified_at!\", listing_count FROM scans WHERE house_id = $1 AND kind = $2 AND status = 'ok' ORDER BY source_modified_at DESC, id DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "modified_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "scans",
+            "name": "source_modified_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "listing_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "scans",
+            "name": "listing_count"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "b121e805df04a0cb9950bbb2fdba0a7a1232f144bb4d3e432d49ec317becf758"
+}

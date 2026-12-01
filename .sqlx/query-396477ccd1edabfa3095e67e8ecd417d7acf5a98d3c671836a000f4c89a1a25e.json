@@ -1,0 +1,74 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min_price, median_price, quantity, listing_count, at FROM item_stats WHERE item_id = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "min_price"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "median_price",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "median_price"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "quantity",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "listing_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "listing_count"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "item_stats",
+            "name": "at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "396477ccd1edabfa3095e67e8ecd417d7acf5a98d3c671836a000f4c89a1a25e"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE markets SET items_modified_at = CASE WHEN $2::text = 'items' THEN $3 ELSE items_modified_at END, items_checked_at = CASE WHEN $2::text = 'items' THEN $4 ELSE items_checked_at END, commodities_modified_at = CASE WHEN $2::text = 'commodities' THEN $3 ELSE commodities_modified_at END, commodities_checked_at = CASE WHEN $2::text = 'commodities' THEN $4 ELSE commodities_checked_at END WHERE house_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1540a3df6549aba3280253966505836a81aa7aa691f3216bbd0786323ce01f25"
+}

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM items WHERE id = $2) OR EXISTS (SELECT 1 FROM listings WHERE house_id = $1 AND item_id = $2) OR EXISTS (SELECT 1 FROM item_daily WHERE house_id = $1 AND item_id = $2) AS \"known!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "known!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fa6861540c88c001590c813b9dfc2c8a4e8375c86e9488dbbc8a33db41e20bae"
+}

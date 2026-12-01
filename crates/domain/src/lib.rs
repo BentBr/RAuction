@@ -1,0 +1,33 @@
+//! Pure domain core of rauction: money, IDs, listings, the variant key, the
+//! sold rule, the clock and the source traits. No I/O, no internal crate
+//! dependencies (enforced by `crates/arch-tests`).
+
+pub mod catalogue;
+pub mod clock;
+pub mod deals;
+pub mod failure;
+pub mod ids;
+pub mod listing;
+pub mod money;
+pub mod monotonic;
+pub mod ruleset_views;
+pub mod rulesets;
+pub mod schedule;
+pub mod sold;
+pub mod source;
+pub mod variant;
+pub mod views;
+
+pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass, NameSource, ResolvedItem};
+pub use clock::{Clock, FixedClock, SystemClock};
+pub use deals::{Deal, DealInput, DealParams, ah_cut_for, deal_order, rank, score};
+pub use failure::{FailureKind, NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX};
+pub use ids::{AuctionId, HouseId, ItemId, ScanId};
+pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};
+pub use money::{Bps, Copper};
+pub use monotonic::{MonotonicClock, StepMonotonic, SystemMonotonic};
+pub use rulesets::{Faction, HouseAssignment, HouseSet, ParseFactionError, assignments};
+pub use schedule::{Schedule, next_check};
+pub use sold::{Outcome, outcome_for_missing};
+pub use source::{AuctionSource, House, Snapshot, SourceError};
+pub use variant::Variant;

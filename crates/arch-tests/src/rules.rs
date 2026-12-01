@@ -14,11 +14,12 @@ pub struct Rule {
     pub exceptions: &'static [(&'static str, &'static str)],
 }
 
-/// The dependency matrix, the "May depend on" column of the design spec's
-/// crate table. A crate may be listed before it exists in the workspace.
+/// The dependency matrix: which internal crates each crate may depend on. A
+/// crate may be listed before it exists in the workspace.
 ///
 /// External groups: WEB = actix-web, actix-cors, tracing-actix-web, utoipa-swagger-ui ·
 /// DB = sqlx, tokio-postgres, postgres, diesel, sea-orm · OPENAPI = utoipa.
+/// `rauction-domain` additionally forbids the HTTP client `reqwest` (I/O stays behind traits).
 ///
 /// `persistence` is the only crate allowed a normal DB dependency; `migrator`
 /// is the one documented exception. Dev-dependencies are unrestricted.
@@ -56,6 +57,7 @@ pub const RULES: &[Rule] = &[
             "sea-orm",
             "utoipa",
             "tokio",
+            "reqwest",
         ],
         optional_ok: &["utoipa"],
         exceptions: &[],

@@ -1,0 +1,17 @@
+[package]
+name = "rauction-openapi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "rauction-openapi"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+rauction-api = { path = "../api" }
+
+[lints]
+workspace = true

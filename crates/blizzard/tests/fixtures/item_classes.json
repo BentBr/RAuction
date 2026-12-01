@@ -1,0 +1,8 @@
+{
+  "_links": {"self": {"href": "https://eu.api.blizzard.com/data/wow/item-class/index?namespace=static-forever-eu"}},
+  "item_classes": [
+    {"key": {"href": "https://eu.api.blizzard.com/data/wow/item-class/0?namespace=static-forever-eu"}, "name": "Consumable", "id": 0},
+    {"key": {"href": "https://eu.api.blizzard.com/data/wow/item-class/2?namespace=static-forever-eu"}, "name": "Weapon", "id": 2},
+    {"key": {"href": "https://eu.api.blizzard.com/data/wow/item-class/7?namespace=static-forever-eu"}, "name": "Trade Goods", "id": 7}
+  ]
+}

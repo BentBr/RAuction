@@ -4,5 +4,16 @@
 target/
 node_modules/
 fe/dist/
+fe/coverage/
+fe/.pnpm-store/
+fe/src/api/schema.d.ts
 .claude/settings.local.json
 .claude/worktrees/
+
+# local working notes
+.claude/plans/
+.claude/specs/
+
+# coverage reports
+coverage/
+.playwright-mcp/

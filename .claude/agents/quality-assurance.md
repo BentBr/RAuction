@@ -23,7 +23,7 @@ write report files. Never open a file whose name starts with `.env`.
 - **Money and time:** copper `i64` and basis points, no floats; time through `Clock`, environment
   through `rauction-config`.
 - **Repo rules:** no new exception in `crates/arch-tests/src/rules.rs` without a stated reason; no SQL or
-  sqlx outside `crates/persistence`; the dependency matrix still matches the spec's crate table.
+  sqlx outside `crates/persistence`; the dependency matrix still matches the crates' real dependencies.
 - **API conventions:** read-only routes under `/api/v1`, errors through `ApiError`, success through the
   `ApiResponse` envelope; OpenAPI spec regenerated when routes or types changed.
 - **Sold estimate:** never presented as a fact in code, API names or UI text.
@@ -32,6 +32,8 @@ write report files. Never open a file whose name starts with `.env`.
   `docker compose config` results were given and clean.
 - **Docs:** when a convention changed, `CLAUDE.md`, the README tables or the relevant skill changed with
   it.
+- **Wording:** no mention of plans, specs, design documents, task numbers or review rounds in code
+  comments, commit messages, README, `CLAUDE.md`, agents or skills.
 - **Hygiene:** no secrets (check the staged diff), no debug leftovers, no commented-out code;
   Conventional Commit subjects; no AI attribution trailers.
 

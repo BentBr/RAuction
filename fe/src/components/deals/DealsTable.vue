@@ -1,0 +1,117 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import type { RulesetDeal } from '@/api/types'
+import FactionChip from '@/components/common/FactionChip.vue'
+import MoneyText from '@/components/common/MoneyText.vue'
+import ItemName from '@/components/items/ItemName.vue'
+import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
+import { NO_VALUE } from '@/utils/duration'
+import { discountTenths, formatTenths } from '@/utils/dealSettings'
+import { formatCount } from '@/utils/number'
+
+/** One page of suggested buys in the order the server ranks them (best first), with the page totals below. */
+const props = defineProps<{ deals: RulesetDeal[]; total: number }>()
+const { t } = useI18n()
+const { page, size, setPage, setSize } = usePagination()
+
+const headers = computed(() => [
+    { key: 'name', title: t('deals.columns.item'), sortable: false },
+    { key: 'faction', title: t('deals.columns.faction'), sortable: false },
+    { key: 'buy_up_to', title: t('deals.columns.buyUpTo'), sortable: false },
+    { key: 'quantity', title: t('deals.columns.quantity'), sortable: false, align: 'end' as const },
+    { key: 'cost', title: t('deals.columns.cost'), sortable: false },
+    { key: 'reference_price', title: t('deals.columns.usual'), sortable: false },
+    { key: 'expected_profit', title: t('deals.columns.profit'), sortable: false },
+    { key: 'discount', title: t('deals.columns.discount'), sortable: false, align: 'end' as const },
+    { key: 'estimated_sold_per_day', title: t('deals.columns.sold'), sortable: false, align: 'end' as const },
+    { key: 'days', title: t('deals.columns.days'), sortable: false, align: 'end' as const },
+])
+
+const totalCost = computed(() => props.deals.reduce((sum, deal) => sum + deal.cost, 0))
+const totalProfit = computed(() => props.deals.reduce((sum, deal) => sum + deal.expected_profit, 0))
+
+function discountText(deal: RulesetDeal): string {
+    const tenths = discountTenths(deal.buy_up_to, deal.reference_price)
+    return tenths === null ? NO_VALUE : t('deals.percent', { value: formatTenths(tenths) })
+}
+
+/** One row per item, variant and house. */
+function rowKey(deal: RulesetDeal): string {
+    return `${String(deal.house_id)}:${String(deal.item_id)}:${deal.variant}`
+}
+</script>
+
+<template>
+    <v-data-table-server
+        class="card-table"
+        :headers="headers"
+        :items="deals"
+        :items-length="total"
+        :page="page"
+        :items-per-page="size"
+        :items-per-page-options="[...PAGE_SIZES]"
+        :no-data-text="t('common.noRowsOnPage')"
+        :item-value="rowKey"
+        mobile-breakpoint="md"
+        @update:page="setPage"
+        @update:items-per-page="setSize"
+    >
+        <template #item.name="{ item }">
+            <ItemName
+                :item-id="item.item_id"
+                :name="item.name"
+                :quality="item.quality"
+                :icon-url="item.icon_url"
+                :variant="item.variant"
+                :faction="item.faction"
+            />
+        </template>
+        <template #item.faction="{ item }">
+            <FactionChip :faction="item.faction" size="small" />
+        </template>
+        <template #item.buy_up_to="{ item }">
+            <MoneyText :copper="item.buy_up_to" />
+        </template>
+        <template #item.quantity="{ item }">
+            <span class="tabular">{{ formatCount(item.quantity) }}</span>
+        </template>
+        <template #item.cost="{ item }">
+            <MoneyText :copper="item.cost" />
+        </template>
+        <template #item.reference_price="{ item }">
+            <MoneyText :copper="item.reference_price" />
+        </template>
+        <template #item.expected_profit="{ item }">
+            <MoneyText :copper="item.expected_profit" class="deal-profit font-weight-bold" />
+        </template>
+        <template #item.discount="{ item }">
+            <span class="tabular nowrap">{{ discountText(item) }}</span>
+        </template>
+        <template #item.estimated_sold_per_day="{ item }">
+            <span class="tabular">{{ formatCount(item.estimated_sold_per_day) }}</span>
+            <span class="visually-hidden">{{ t('deals.estimated') }}</span>
+        </template>
+        <template #item.days="{ item }">
+            <span class="tabular">{{ formatCount(item.days) }}</span>
+        </template>
+        <template #bottom>
+            <p v-if="deals.length > 0" class="deals-total text-body-2 px-4 pt-3">
+                <i18n-t keypath="deals.pageTotal" scope="global">
+                    <template #cost><MoneyText :copper="totalCost" /></template>
+                    <template #profit
+                        ><MoneyText :copper="totalProfit" class="deal-profit font-weight-bold"
+                    /></template>
+                </i18n-t>
+            </p>
+            <v-data-table-footer :items-per-page-options="[...PAGE_SIZES]" />
+        </template>
+    </v-data-table-server>
+</template>
+
+<style scoped>
+.deal-profit :deep(span) {
+    color: rgb(var(--v-theme-success));
+}
+</style>

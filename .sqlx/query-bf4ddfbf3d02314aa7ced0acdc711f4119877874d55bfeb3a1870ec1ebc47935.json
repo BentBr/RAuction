@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sales_est (scan_id, house_id, item_id, quantity, unit_price, at) VALUES ($1, 1, 1, 1, 100, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf4ddfbf3d02314aa7ced0acdc711f4119877874d55bfeb3a1870ec1ebc47935"
+}

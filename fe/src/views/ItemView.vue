@@ -1,0 +1,99 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useRulesetItem } from '@/api/hooks/rulesetItems'
+import { ApiError } from '@/api/errors'
+import QueryState from '@/components/common/QueryState.vue'
+import RulesetGate from '@/components/common/RulesetGate.vue'
+import FactionCards from '@/components/item/FactionCards.vue'
+import ItemHeader from '@/components/item/ItemHeader.vue'
+import ListingsPanel from '@/components/item/ListingsPanel.vue'
+import PriceHistory from '@/components/item/PriceHistory.vue'
+import VariantSelect from '@/components/item/VariantSelect.vue'
+import { useItemVariant } from '@/composables/useItemVariant'
+import { usePageTitle } from '@/composables/usePageTitle'
+import { useRulesetStore } from '@/stores/ruleset'
+import { FACTIONS } from '@/utils/faction'
+import { cheapestOfPrices } from '@/utils/itemFigures'
+import { isItemId } from '@/utils/number'
+import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
+import { useRoute } from 'vue-router'
+
+const { t } = useI18n()
+const route = useRoute()
+const store = useRulesetStore()
+
+const itemId = computed(() => Number(route.params['itemId']))
+const query = useRulesetItem(() => store.rulesetKey, itemId)
+const item = computed(() => query.data.value)
+// An id the API cannot take is an item no ruleset knows.
+const unknown = computed(
+    () => !isItemId(itemId.value) || (query.error.value instanceof ApiError && query.error.value.status === 404),
+)
+
+usePageTitle(() => item.value?.name ?? null)
+
+const variantLists = computed(() => FACTIONS.map((faction) => item.value?.[faction].variants ?? []))
+const variants = computed(() => mergeVariants(variantLists.value))
+const { variant, setVariant } = useItemVariant(variants, () => defaultVariant(variantLists.value))
+
+const houses = computed(() => ({
+    alliance: item.value?.alliance.house_id ?? null,
+    horde: item.value?.horde.house_id ?? null,
+    neutral: item.value?.neutral.house_id ?? null,
+}))
+
+// The listings are those of the chosen variant: whether a house lists it, and where it is cheapest.
+const prices = computed(() => {
+    const current = item.value
+    return current === undefined
+        ? null
+        : variantPrices({ alliance: current.alliance, horde: current.horde, neutral: current.neutral }, variant.value)
+})
+const listingHouses = computed(() =>
+    FACTIONS.flatMap((faction) => {
+        const houseId = item.value?.[faction].house_id ?? null
+        return houseId === null ? [] : [{ faction, houseId, empty: (prices.value?.[faction] ?? null) === null }]
+    }),
+)
+const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrices(prices.value)[0] ?? null)))
+</script>
+
+<template>
+    <section>
+        <RulesetGate>
+            <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')">
+                <template #append>
+                    <v-btn :to="{ name: 'items' }">{{ t('item.backToList') }}</v-btn>
+                </template>
+            </v-alert>
+            <QueryState
+                v-else
+                :error="query.error.value"
+                :pending="query.isPending.value"
+                :fetching="query.isFetching.value"
+                :has-data="item !== undefined"
+                @retry="query.refetch()"
+            >
+                <template v-if="item">
+                    <ItemHeader :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
+                    <FactionCards :item="item" :variant="variants.length > 1 ? variant : null" />
+                    <VariantSelect
+                        v-if="variants.length > 1"
+                        :variants="variants"
+                        :model-value="variant"
+                        @update:model-value="setVariant"
+                    />
+                    <PriceHistory :item-id="item.item_id" :variant="variant" :houses="houses" />
+                    <ListingsPanel
+                        :item-id="item.item_id"
+                        :variant="variant"
+                        :houses="listingHouses"
+                        :cheapest="cheapest"
+                    />
+                </template>
+            </QueryState>
+        </RulesetGate>
+    </section>
+</template>

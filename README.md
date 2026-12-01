@@ -1,22 +1,143 @@
 # rauction
 
+[![CI](https://github.com/BentBr/RAuction/actions/workflows/ci.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+[![Release Please](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml)
+[![Latest release](https://img.shields.io/github/v/release/BentBr/RAuction?display_name=tag&sort=semver&label=release)](https://github.com/BentBr/RAuction/releases/latest)
+[![License: BUSL-1.1](https://img.shields.io/badge/license-BUSL--1.1-blue.svg)](LICENSE)
+[![Rust nightly](https://img.shields.io/badge/rust-nightly-orange.svg)](rust-toolchain.toml)
+[![BE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+[![FE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage-fe.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
-the auction houses of one region and ruleset through Blizzard's Game Data API, keeps price and
-volume history, and suggests buys. Design: `.claude/specs/2026-11-30-rauction-design.md`.
+the auction houses of one region through Blizzard's Game Data API, keeps price and volume history, and
+suggests buys. Blizzard lists fifteen numbered houses that are really five game rulesets with an Alliance,
+a Horde and a Blackwater (neutral) house each; users pick a ruleset and compare the three factions side by
+side.
+
+**License:** [BUSL-1.1](./LICENSE) · **Plain-English:** [LICENSING.md](./LICENSING.md)
 
 ## Quick start
 
 1. Copy `.env.example` to `.env` and fill in the placeholders (see Configuration). `.env` is
    git-ignored; never commit it.
-2. `docker compose up -d postgres` starts the database (the full stack follows with the other
-   crates).
-3. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
+2. `docker compose up -d postgres` starts the database; `docker compose up -d --build scanner api`
+   starts the scanner and the API (after the migrator).
+3. `docker compose up -d --build fe` builds the frontend and serves it at `http://rauction.docker`
+   (needs the local routing below) and at `http://127.0.0.1:${HTTP_PORT:-8080}`.
+4. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
 
 Everything runs in Docker. Do not install Rust, Node or a database to run project code.
 
-## License
+## Local routing
 
-No license has been chosen yet. The crates are private (`publish = false`).
+Every compose service joins the `rauction` network under the alias `<service>.rauction.docker`
+(`rauction.docker` for the frontend, `postgres.rauction.docker`, `migrator.rauction.docker`,
+`scanner.rauction.docker`, `api.rauction.docker`, `rust.rauction.docker`, `node.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
+uses `postgres.rauction.docker`. A service with an HTTP port also sets `VIRTUAL_HOST` and
+`VIRTUAL_PORT`, so the browser reaches it as `http://<name>.docker` without a published port.
+
+How it works: the [dinghy-http-proxy](https://github.com/codekitchen/dinghy-http-proxy) container
+watches the Docker socket, joins the networks of containers that set `VIRTUAL_HOST` and proxies port 80
+to them by hostname. It also runs a small DNS server on UDP port 19322 that answers every `*.docker`
+name with `127.0.0.1`. macOS sends `.docker` lookups there because of the `/etc/resolver/docker` file.
+
+One-time setup on the host (macOS), once per machine:
+
+```bash
+# The proxy and DNS container (restarts with Docker)
+docker run -d --restart=always \
+   -v /var/run/docker.sock:/tmp/docker.sock:ro \
+   -v ~/.dinghy/certs:/etc/nginx/certs \
+   -p 80:80 -p 443:443 -p 19322:19322/udp \
+   -e CONTAINER_NAME=http-proxy \
+   --name http-proxy \
+   codekitchen/dinghy-http-proxy
+
+# Send *.docker lookups to it
+sudo mkdir -pv /etc/resolver
+sudo bash -c 'echo "nameserver 127.0.0.1" > /etc/resolver/docker'
+sudo bash -c 'echo "port 19322" >> /etc/resolver/docker'
+```
+
+Reserved hostnames:
+
+| Hostname | Service |
+| --- | --- |
+| `rauction.docker` | Frontend (`http://rauction.docker`): nginx serves the app and proxies `/api/` to the API |
+| `api.rauction.docker` | API (`/api/v1`), Swagger UI under `/api/docs`, OpenAPI JSON under `/api/openapi.json` |
+| `postgres.rauction.docker` | Postgres (network alias only, no HTTP) |
+| `migrator.rauction.docker`, `scanner.rauction.docker`, `rust.rauction.docker`, `node.rauction.docker` | Network aliases only, no HTTP |
+
+The frontend and the API names are reserved for those services. Services without an HTTP port are
+reachable by their network alias only, inside the compose network.
+
+When a name does not resolve, check in this order:
+
+1. `docker ps --filter name=http-proxy`: the proxy container is running (`docker start http-proxy`).
+2. `cat /etc/resolver/docker` shows `nameserver 127.0.0.1` and `port 19322`.
+3. `dscacheutil -q host -a name rauction.docker` answers `127.0.0.1` (macOS caches DNS; `sudo killall -HUP mDNSResponder` clears it).
+4. The service is up (`docker compose ps`) and sets `VIRTUAL_HOST` and `VIRTUAL_PORT`.
+5. Port 80 on the host is free: another web server on it hides the proxy.
+
+Inside the compose network the aliases need none of this. CI uses a Postgres service container and does
+not depend on the proxy.
+
+## Production
+
+`compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
+`ghcr.io/bentbr/rauction-scanner`, `ghcr.io/bentbr/rauction-api` and `ghcr.io/bentbr/rauction-fe`)
+next to Postgres. It is independent of `compose.yaml`: no builds, no tooling services. The only
+published port is the frontend, on `${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}` (put a TLS-terminating
+reverse proxy in front of it, or set `HTTP_BIND=0.0.0.0`). The `api` service is not published: the
+`fe` service (nginx) proxies `/api/` to it as `api:8080` on the compose network, and it
+gets only the non-secret settings (never the Blizzard credentials). Put a `.env` next to it (see Configuration; at least
+`POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
+
+GHCR packages are private by default, so the first pull on a server needs `docker login ghcr.io` with
+a token the operator provides (a personal access token with `read:packages`; never store it in the
+repository). The `latest` tag exists only after the first release has published the images; before
+that, pin a version that exists.
+
+```bash
+# Pull the images and start the stack (the migrator runs first, then the scanner and the API)
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+
+# Pin a version (default: latest)
+RAUCTION_VERSION=0.1.0 docker compose -f compose.prod.yaml up -d
+# or set RAUCTION_VERSION=0.1.0 in .env
+
+# Logs and status
+docker compose -f compose.prod.yaml ps
+docker compose -f compose.prod.yaml logs -f scanner
+
+# Update: pull the new images and recreate the changed services
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+Every service logs through Docker's `json-file` driver rotated at 10 MB and 3 files, and Postgres gets 256 MB of shared memory (`shm_size`). Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
+stop scanner` lets the current house finish before it exits. Check the file with
+`POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
+(dummy values; CI runs the same check).
+
+### Disk usage
+
+The database is the only thing that grows. `item_daily` keeps growing up to `RETENTION_ITEM_DAILY_DAYS`
+(400 days by default): one row per item, variant, house and day, so in the long run it is likely the
+largest table. `item_stats` and the sales estimates (`sales_est`) are bounded by
+`RETENTION_ITEM_STATS_DAYS` (8 days), except that the newest successful scan of each house and kind keeps its
+statistics however old it is, because the item lists read the current prices from it. `listings` holds every
+active auction plus the ended ones kept for `RETENTION_ENDED_LISTINGS_DAYS`, and `scans` is kept for
+`RETENTION_SCANS_DAYS`. The scanner prunes once per UTC day in bounded batches, so a freshly lowered window frees
+rows over the next days, and Postgres reuses that space without handing it back to the disk. Check the
+table sizes after the first days and again after the first prune:
+
+```bash
+docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt+"'
+```
+
+Shorter windows are the lever: `RETENTION_ENDED_LISTINGS_DAYS` and `RETENTION_SCANS_DAYS` first.
 
 ## Configuration
 
@@ -26,10 +147,10 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `POSTGRES_USER` | `rauction` | Postgres user |
-| `POSTGRES_PASSWORD` | none (required) | Postgres password (secret) |
+| `POSTGRES_PASSWORD` | none (required) | Postgres password (secret). Must be URL-safe (letters, digits, `-`, `_`) because compose embeds it in `DATABASE_URL` |
 | `POSTGRES_DB` | `rauction` | Postgres database name |
 | `POSTGRES_HOST_PORT` | `5433` | Host loopback port for Postgres |
-| `DATABASE_URL` | none (required) | Connection URL, `postgres://<user>:<password>@postgres:5432/<db>` (secret) |
+| `DATABASE_URL` | derived by compose | Built from the `POSTGRES_*` variables for every container (it overrides any value in `.env`), so it need not be set |
 | `BNET_CLIENT_ID` | none (required) | Battle.net API client id |
 | `BNET_CLIENT_SECRET` | none (required) | Battle.net API client secret (secret) |
 | `BNET_OAUTH_URL` | `https://oauth.battle.net/token` | OAuth token endpoint |
@@ -37,27 +158,142 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `BNET_REGION` | `eu` | Region |
 | `BNET_NAMESPACE_DYNAMIC` | `dynamic-forever-eu` | Dynamic namespace (auctions) |
 | `BNET_NAMESPACE_STATIC` | `static-forever-eu` | Static namespace (items) |
+| `BNET_NAMESPACE_ITEM_FALLBACK` | `static-classic1x-eu` | Static namespace asked for an item the main one has no record of (empty disables) |
 | `BNET_LOCALE` | `en_GB` | Locale for item names |
-| `BNET_RULESET_ID` | `1` | Realm ruleset: 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP |
-| `SCAN_INTERVAL_SECONDS` | `600` | Seconds between scans (above 0) |
-| `ITEM_LOOKUPS_PER_SECOND` | `10` | Item metadata lookups per second (above 0) |
-| `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics |
-| `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings |
-| `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records |
-| `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (above 0) |
-| `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (above 0) |
+| `BNET_RULESET_ID` | `1` | The ruleset ID in Blizzard's route path (`/data/wow/ruleset/{id}/auctions/`) and nothing else. Blizzard ignores it: every ruleset lists the same fifteen houses and returns identical auctions through each. Which ruleset a house belongs to is `BNET_HOUSE_SETS` |
+| `BNET_HOUSE_SETS` | `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125` | The auction houses to scan, as `key:alliance,horde,neutral` entries separated by `;`. Blizzard lists fifteen numbered houses that are really five game rulesets with one Alliance, one Horde and one Blackwater (neutral) house each, and does not say which set is which ruleset. Keys are lowercase `[a-z0-9-]+` and unique, each set has exactly three positive house IDs, and no ID appears twice. Shown as `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given. A house Blizzard lists that no set names is not scanned. `110,113,116` is PvP (confirmed by several sources), `111,114,117` is Normal (likely), `119,120,121` and `123,124,125` are the two roleplay rulesets and which is which is not confirmed; `112,115,118` is empty. To check a mapping, compare a price in game with the per-faction numbers the API shows for that ruleset |
+| `SCAN_INTERVAL_SECONDS` | `600` | Seconds between checks of an endpoint outside the hot window (above 0). The API reads it too: its health endpoint calls the scanner dead when no market was checked for twice this long |
+| `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0) |
+| `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
+| `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
+| `ITEM_LOOKUPS_PER_SECOND` | `10` | Items looked up per second (1 to 1000). Counts items, not requests: an item the main namespace does not know costs a second request in the fallback namespace |
+| `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
+| `RETENTION_ITEM_STATS_DAYS` | `8` | Days to keep per-item statistics and estimated sales (at least 8, because the week history reads the 7 days before today plus today; at most `RETENTION_SCANS_DAYS`) |
+| `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
+| `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
+| `RETENTION_ITEM_DAILY_DAYS` | `400` | Days to keep the daily per-item summaries behind the month, quarter and all-time charts and the deal windows (at least 31, because deal windows reach 30 days). The `all` history range reaches back no further than this |
+| `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (1 to 30) |
+| `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (1 to 30, at most `DEALS_WINDOW_DAYS`) |
 | `DEALS_MIN_SOLD_PER_DAY` | `20` | Minimum estimated sales per day |
 | `DEALS_MIN_DISCOUNT_BPS` | `2500` | Minimum discount in basis points (max 10000) |
 | `DEALS_MAX_SHARE_BPS` | `2000` | Maximum share of daily volume a buy may take, basis points (max 10000) |
-| `AH_CUT_BPS` | `500` | Auction house cut in basis points (max 10000) |
+| `AH_CUT_BPS` | `500` | Auction house cut in basis points (max 10000) for Alliance and Horde houses, and for a market without a faction |
+| `AH_CUT_NEUTRAL_BPS` | `1500` | Auction house cut in basis points (max 10000) for the neutral (Blackwater) houses |
 | `API_BIND` | `0.0.0.0:8080` | API listen address |
+| `API_CORS_ORIGINS` | empty | Comma separated browser origins allowed to call the API from another origin; empty allows none, which is right locally and in production because the frontend is served from the same origin and nginx proxies `/api`. Entries must look like `http://host[:port]` |
+| `API_DB_STATEMENT_TIMEOUT_MS` | `5000` | Milliseconds after which the database cancels a statement of the API (1 to 600000), so a slow query cannot hold a connection indefinitely; the request answers 503 |
+| `RUST_LOG` | `info,sqlx::query=error` | Log filter of the API and of the scanner (compose passes it to the API; the scanner reads it from `.env`) |
 | `HTTP_PORT` | `8080` | Published HTTP port |
+| `HTTP_BIND` | `127.0.0.1` | Address the production frontend port is bound to (`compose.prod.yaml` only); `0.0.0.0` opens it to the network, the default suits a reverse proxy on the same host |
+| `RAUCTION_VERSION` | `latest` | Image tag of the published images (`compose.prod.yaml` only), for example `0.1.0` |
+
+## Scanner
+
+`docker compose up -d --build scanner` runs the migrator, then the scanner service (restarts unless
+stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. What it does:
+
+- Scans every auction house named in `BNET_HOUSE_SETS` (all rulesets of the region), item and commodity
+  auctions separately. A house of Blizzard's index that no set names is not scanned and is logged once at
+  start; a configured house the index lacks is logged as a warning and skipped. At start and on every
+  refresh of the house index each configured market gets its ruleset and faction (a house removed from
+  the configuration loses them). Blizzard publishes each about
+  once an hour, so the scanner checks every `SCAN_INTERVAL_SECONDS` until shortly before the
+  expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
+  around it. A check that finds nothing new is a cheap
+  `If-Modified-Since` request.
+- Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
+  every item without a row that was listed in the last 8 days and the search misses (the main static
+  namespace first, then `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder,
+  outside every real category, that is asked for again after 7 days whether it is still listed or not), a
+  re-check of fallback names, and icons for items without one that are listed or were seen in those 8 days
+  (not for the rest of the catalogue).
+  Each stored item records where its name came from (`items.name_source`, `catalogue` or `fallback`)
+  and when it was last checked. Items named by the fallback are looked up again after
+  `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, the main namespace first: a main hit switches the item to
+  Forever's name, a fallback hit updates the name, and a miss in both keeps the stored name and only
+  moves the check time. The search pass always stores `catalogue`, so an item Forever starts listing
+  takes Forever's name. Switching the fallback off (empty `BNET_NAMESPACE_ITEM_FALLBACK`) does not
+  remove names already stored. The source was not recorded before this existed, so items stored
+  earlier count as `catalogue` and are never re-checked; to give them a correct source, clear
+  `items` and let the next catalogue sync refill it.
+- Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
+- `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
+- Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
+  check time. They never contain the client secret, the token or the database URL.
+
+## API
+
+`docker compose up -d --build api` runs the read-only HTTP API (after the migrator). Locally it is
+`http://api.rauction.docker` (Swagger UI under `/api/docs`, the OpenAPI JSON under
+`/api/openapi.json`); inside the compose network `http://api:8080`. It checks the installation
+(`BNET_REGION`) against the database at start and refuses to run on a mismatch.
+Only `GET` is served. The image carries no curl: `docker compose exec api rauction-api --get
+/api/v1/markets` asks the running API and prints the body.
+
+All routes are under `/api/v1`. Prices are integer copper, timestamps RFC 3339 in UTC, and every sold
+figure is an estimate. A success body is `{ "data": ..., "meta"?: { "page", "size", "total" } }`; every
+list is paged (`page` from 1, `size` 1 to 100, default 50). An error body is
+`{ "error": { "code", "message", "param"? } }` with `code` one of `invalid_parameter` (400, `param` names
+the value), `not_found` (404), `unavailable` (503: the database cannot be reached, or did not answer in time because a statement ran past
+`API_DB_STATEMENT_TIMEOUT_MS`) or `internal` (500, no internal text).
+
+| Route | Returns |
+| --- | --- |
+| `/health` | Always 200 while the API process is up (so the container healthcheck means "the API runs"): `{ status: "ok" \| "degraded", version, db_ok, db_latency_us, server_duration_us, scanner_ok, last_check_age_seconds, last_scan_age_seconds, request_id }`. Durations are integer microseconds measured in the API (`db_latency_us` is the round trip of a probe query, `server_duration_us` the whole handler). The scanner counts as alive (`scanner_ok`) when some market was successfully checked (found unchanged or stored; a failed check does not count, so during a Blizzard outage the age grows although the scanner runs) less than twice `SCAN_INTERVAL_SECONDS` ago; the ages are the seconds since the newest successful check of any market and since the newest successful scan, both `null` before there is data or when the database failed (then `scanner_ok` is false). `status` is `degraded` when `db_ok` or `scanner_ok` is false. The probe and the scanner-state read are each cut off after one second (a slow or unreachable database gives `db_ok` false, still 200); `db_ok` reflects the probe alone, so when only the scanner-state read fails `db_ok` stays true, the ages are `null` and the status is `degraded` |
+| `/rulesets` | The configured game rulesets in configuration order, each `{ key, name, markets }` with its houses by faction (`alliance`, `horde`, `neutral`): `house_id`, `faction`, `name`, per kind (items, commodities) the listing count, last checked and last modified time, and `empty` |
+| `/rulesets/{key}/items` | One row per item with the three factions side by side: `alliance`, `horde` and `neutral` objects `{ house_id, min_price, quantity, estimated_sold_per_day }` (always present, `min_price` null when not listed there; the figures of that market's own item list), plus `lowest_price` and `spread` (highest minus lowest faction price in copper, null with fewer than two listing factions). Query as the market list, plus `sort` `price` (lowest), `price_alliance`, `price_horde`, `price_neutral`, `spread`; the price filters apply to `lowest_price`. Each faction's figures come from that house's newest successful scan, however old it is; a house that was never scanned reads like "not listed" (null price, quantity 0), and `/rulesets` carries each house's `last_checked_at` and `last_modified_at` to tell the two apart |
+| `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity and estimated sold per day) |
+| `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals, each house scored with its own cut; reuses the per-market cache |
+| `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
+| `/categories` | Item classes with their subclasses |
+| `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions). Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
+| `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
+| `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
+| `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`; `all` is every stored day, so it reaches back `RETENTION_ITEM_DAILY_DAYS` at most) |
+| `/markets/{house_id}/deals` | Suggested buys, most profitable first; the expected profit subtracts the market's auction house cut (`AH_CUT_NEUTRAL_BPS` for a neutral house, `AH_CUT_BPS` otherwise). Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*` |
+| `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `no_snapshot`, `storage`, `unknown`) or `null`, never the stored text |
+
+An unknown `house_id` is 404, and so is a ruleset `key` no stored market names. The database decides which rulesets exist and which houses belong to them (`markets.ruleset` and `markets.faction`, written by the scanner from its `BNET_HOUSE_SETS`); the API's own `BNET_HOUSE_SETS` only gives the rulesets their display names and their order in `/rulesets` (configured keys first in configuration order, then the others by key, shown by their key). After an upgrade the ruleset routes are empty or 404 until the scanner has started and run once, because only then do the markets carry their ruleset and faction. An item is known in a market when it has a catalogue entry (placeholders
+count) or any listing or daily row there; the detail, listings and history routes all answer 404 for an
+item that is not known, and a known item without rows gives an empty result (the detail then has one
+priceless variant). Every response carries an `X-Request-Id` header: the incoming header value when it is a valid UUID (kept in lowercase hyphenated form), otherwise a new UUID per request; the health body repeats it and every log line of the request carries it as `request_id`. A malformed or out of range value is 400 and names the parameter, never 500; `search`,
+`quality` and `variant` take at most 200 characters without control characters (the first 100 characters
+of a `search` are matched). An item row shows the lowest price of its cheapest variant,
+but its quantity and its estimated sold per day span all variants; per-variant figures are in the
+item's `variants`. Estimated sold per day is the units sold over the last 14 complete UTC days divided by the number of
+those days on which the house has any data (so an item listed on 2 of 14 days is averaged over 14, not 2),
+rounded down; it is 0 when the house has no complete day yet. An item without a catalogue name is called `Item #<id>`. Suggested buys take
+a few hundred milliseconds to find on a large market, so the scored result is cached in memory per
+market and parameters until the market's newest scan changes, the UTC date changes or 5 minutes pass; identical concurrent
+requests share one computation.
+
+`fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
+`rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
+
+## Frontend
+
+The frontend (`fe/`) is a Vue 3, Vuetify and TypeScript single-page app: pages Deals (suggested buys with a faction filter and optional thresholds), Items, Item, Scans (one auction house of the selected ruleset at a time, chosen by faction) and Health (API,
+database and scanner state), a ruleset picker in the header, prices as gold, silver and copper, sold figures
+labelled as estimated. Node, pnpm and every other tool run in the compose `node` service (profile
+`tools`) through `./scripts/fe-in-container.sh <pnpm script>`, never on the host:
+
+```bash
+./scripts/fe-in-container.sh install           # install dependencies (node_modules lives in a volume)
+./scripts/fe-in-container.sh openapi-codegen   # generate src/api/schema.d.ts from fe/openapi.json (git-ignored)
+./scripts/fe-in-container.sh test              # vitest
+./scripts/fe-in-container.sh lint              # also: format:check, knip, typecheck, build, coverage
+```
+
+Run `openapi-codegen` after `install` and after every change of `fe/openapi.json`. The frontend image
+(`.docker/fe/Dockerfile`) builds the app and serves it with nginx (`.docker/fe/nginx.conf`: single-page
+fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`).
+Coverage must stay at 90 % for lines, statements, functions and branches (`./scripts/fe-coverage.sh run`).
 
 ## Tests
 
 Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example
 `./scripts/cargo-in-network.sh test -p rauction-config`. The wrapper runs cargo in the compose
-`rust` service, which sits in the same network as Postgres (`postgres:5432` inside the network;
+`rust` service, which sits in the same network as Postgres (`postgres.rauction.docker:5432` inside the network;
 published on `127.0.0.1:${POSTGRES_HOST_PORT:-5433}` for the host). The repository rules in
 `crates/arch-tests` (crate boundaries, SQL only in persistence, workflow timeouts, this README)
 run with `cargo test -p rauction-arch-tests`.
@@ -70,25 +306,48 @@ run with `cargo test -p rauction-arch-tests`.
 | --- | --- |
 | `rdt start` | Build and start the whole stack (`docker compose up -d --build`) |
 | `rdt stop` | Stop the stack, volumes are kept |
-| `rdt migrate` | Apply pending database migrations (the migrator service arrives with the persistence crate) |
+| `rdt migrate` | Apply pending database migrations (`docker compose run --rm migrator`) |
 | `rdt sqlx-prepare` | Regenerate `.sqlx/` offline query metadata |
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
-| `rdt openapi` | Write `fe/openapi.json` (planned: needs the api and openapi crates) |
-| `rdt openapi-check` | Fail when the OpenAPI spec drifted (planned, see `rdt openapi`) |
+| `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
+| `rdt openapi` | Regenerate `fe/openapi.json` from the API annotations (`./scripts/openapi.sh write`) |
+| `rdt openapi-check` | Fail when `fe/openapi.json` differs from the generated document (`./scripts/openapi.sh check`) |
+| `rdt fe-lint` | Frontend format check, eslint, knip and typecheck in the node container |
+| `rdt fe-test` | Frontend tests (vitest) in the node container |
+| `rdt fe-coverage` | Frontend coverage with the 90 % threshold (`./scripts/fe-coverage.sh run`) |
 
 ## Scripts
 
 | Script | What it does |
 | --- | --- |
 | `./scripts/cargo-in-network.sh` | Run a cargo command in the compose `rust` service next to Postgres |
+| `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
+| `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
+| `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
+| `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
+| `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |
 
 ## Gates
 
 - `.githooks/commit-msg`: Conventional Commits.
 - `.githooks/pre-push`: rustfmt, clippy (pedantic and nursery denied), arch tests, workspace
-  tests in Docker, cargo-machete, file size. Never skip it with `--no-verify`.
+  tests in Docker, cargo-machete, file size, and the frontend checks (format, lint, knip, typecheck,
+  tests) in the node container. Never skip it with `--no-verify`.
+  Host `cargo` is used only on machines carrying the IT dev-machine marker file
+  (`/Library/Application Support/ClaudeCode/dev-machine` on macOS, `/etc/claude-code/dev-machine` on
+  Linux); the hook only tests that the file exists. Without it, rustfmt, clippy, the arch tests and
+  cargo-machete (pinned, installed into the `rust` service's target volume on first use) run in the
+  compose `rust` service with the same flags. `RAUCTION_HOOK_DOCKER=1` forces the container path on a
+  marked machine.
 - CI (`.github/workflows/ci.yml`): the same gates plus cargo-deny, commit and branch name checks
-  and infrastructure validation (yamllint, actionlint, hadolint, `docker compose config`).
+  the OpenAPI drift check, `backend-images` (builds the migrator, scanner and api Dockerfiles without pushing, so a broken `--locked` build fails on the pull request; `fe-image` does the same for the frontend), the frontend jobs (format, lint, knip, typecheck, tests, build, coverage with a
+  90 % gate; the types are generated from `fe/openapi.json` first) and infrastructure validation (yamllint, actionlint, hadolint,
+  `docker compose config`).
+  The final `ci-gate` job needs every job above (except `coverage-publish`, which runs on `main` only)
+  and is the single check the `main` branch rule requires. Release pull requests are opened by
+  release-please with the default token and trigger no `pull_request` run, so `release-please.yml`
+  dispatches `ci.yml` on the release branch; a dispatched run posts `ci-gate` as a commit status
+  (pending first, then success or failure) on that commit.
