@@ -1,0 +1,88 @@
+import { flushPromises } from '@vue/test-utils'
+import type { Mock } from 'vitest'
+
+import { ApiError } from '@/api/errors'
+import type { HistoryPoint, Listing, RulesetItemDetail } from '@/api/types'
+import ItemView from '@/views/ItemView.vue'
+
+import { factionDetail, rulesetItemDetail } from './fixtures'
+import { mountApp } from './mount'
+
+export const ITEM = '/api/v1/rulesets/{key}/items/{item_id}'
+export const HISTORY = '/api/v1/markets/{house_id}/items/{item_id}/history'
+export const LISTINGS = '/api/v1/markets/{house_id}/items/{item_id}/listings'
+export const ALLIANCE = 110
+export const HORDE = 113
+export const NEUTRAL = 116
+
+export interface Setup {
+    item?: RulesetItemDetail | ApiError
+    history?: Record<number, HistoryPoint[] | ApiError>
+    listings?: Record<number, Listing[] | ApiError>
+    listingsTotal?: number
+}
+
+/** The item page of a faction-wide item that every faction lists. */
+export const THREE = rulesetItemDetail(
+    42,
+    {
+        alliance: factionDetail(150000),
+        horde: factionDetail(90000, undefined, { house_id: HORDE }),
+        neutral: factionDetail(120000, undefined, { house_id: NEUTRAL }),
+    },
+    { name: 'Thunderfury', quality: 'LEGENDARY' },
+)
+
+/** The `vue-chartjs` module with stand-ins that render the data they are given, for `vi.mock`. */
+export async function chartStubs() {
+    const { defineComponent, h } = await import('vue')
+    const chart = (name: string) =>
+        defineComponent({
+            name: `${name}-stub`,
+            props: ['data', 'options'],
+            setup: (props) => () =>
+                h('div', { class: `chart chart-${name}`, 'data-chart': JSON.stringify(props.data) }),
+        })
+    return { Line: chart('line'), Bar: chart('bar') }
+}
+
+/** Answer and inspect the calls of the item page against the mocked client `get`. */
+export function itemPage(get: Mock) {
+    function respond(setup: Setup): void {
+        get.mockImplementation((path: string, options: { params: { path: { house_id?: number } } }) => {
+            const house = options.params.path.house_id ?? 0
+            if (path === ITEM) {
+                return setup.item instanceof ApiError
+                    ? Promise.reject(setup.item)
+                    : Promise.resolve({ data: { data: setup.item } })
+            }
+            if (path === HISTORY) {
+                const history = setup.history?.[house] ?? []
+                return history instanceof ApiError
+                    ? Promise.reject(history)
+                    : Promise.resolve({ data: { data: history } })
+            }
+            if (path === LISTINGS) {
+                const rows = setup.listings?.[house] ?? []
+                if (rows instanceof ApiError) return Promise.reject(rows)
+                return Promise.resolve({
+                    data: { data: rows, meta: { page: 1, size: 50, total: setup.listingsTotal ?? rows.length } },
+                })
+            }
+            return Promise.reject(new Error(`unexpected ${path}`))
+        })
+    }
+
+    function callsTo(path: string): { params: { path: Record<string, number>; query: Record<string, unknown> } }[] {
+        return get.mock.calls.filter(([p]) => p === path).map(([, options]) => options)
+    }
+
+    async function mountItem(route = '/items/42', rulesetKey: string | null = 'pvp') {
+        if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
+        const result = await mountApp(ItemView, { route })
+        await flushPromises()
+        return result
+    }
+
+    return { respond, callsTo, mountItem }
+}
