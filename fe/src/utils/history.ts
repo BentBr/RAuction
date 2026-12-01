@@ -1,4 +1,5 @@
 import { FACTIONS, type FactionKey } from './faction'
+import { dateFormat } from './locale'
 
 /** The part of a history point the chart reads. */
 export interface HistoryPointLike {
@@ -78,8 +79,8 @@ export function summarizePrices(prices: readonly (number | null)[]): { lowest: n
 export function historyFormats(withTime: boolean): { tooltip: Intl.DateTimeFormat; axis: Intl.DateTimeFormat } {
     return withTime
         ? {
-              tooltip: new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
-              axis: new Intl.DateTimeFormat(undefined, {
+              tooltip: dateFormat({ dateStyle: 'medium', timeStyle: 'short' }),
+              axis: dateFormat({
                   day: 'numeric',
                   month: 'short',
                   hour: '2-digit',
@@ -87,7 +88,7 @@ export function historyFormats(withTime: boolean): { tooltip: Intl.DateTimeForma
               }),
           }
         : {
-              tooltip: new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }),
-              axis: new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+              tooltip: dateFormat({ dateStyle: 'medium', timeZone: 'UTC' }),
+              axis: dateFormat({ day: 'numeric', month: 'short', timeZone: 'UTC' }),
           }
 }
