@@ -10,10 +10,12 @@ import { useNow } from '@/composables/useNow'
 import ferrisIcon from '@/assets/brand/ferris.svg'
 import vueIcon from '@/assets/brand/vue.svg'
 
-/** The footer of every page: copyright with the company link, and what the app is built with. */
-const { t } = useI18n()
-/** `now` is the current time in ms; the app clock when not given. */
+/**
+ * The footer of every page: copyright with the company link, and what the app is built with. `now`
+ * is the current time in ms; the app clock when not given.
+ */
 const props = defineProps<{ now?: number }>()
+const { t } = useI18n()
 const now = useNow(() => props.now)
 const year = computed(() => new Date(now.value).getFullYear())
 // Names, the same in every language.

@@ -5,9 +5,10 @@ import { useI18n } from 'vue-i18n'
 
 import { readStorage, writeStorage } from '@/utils/safeStorage'
 
+const emit = defineEmits<{ dismissed: [] }>()
+
 /** A short introduction above the suggested buys; closing it is remembered in this browser. */
 const DISMISSED_KEY = 'rauction.dealsIntroDismissed'
-const emit = defineEmits<{ dismissed: [] }>()
 const { t } = useI18n()
 const headingId = useId()
 const dismissed = ref(readStorage(DISMISSED_KEY) === 'true')

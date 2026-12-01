@@ -6,9 +6,6 @@ import { useNow } from '@/composables/useNow'
 import { useSelectedRuleset } from '@/composables/useSelectedRuleset'
 import { formatClock, formatFullDateTime, hoursAndMinutes, type Zone } from '@/utils/time'
 
-/** An update that is late by no more than this is still expected, not overdue. */
-const OVERDUE_AFTER_MS = 5 * 60_000
-
 /**
  * When the selected ruleset was last scanned and when its next update is expected, in the viewer's
  * time zone, with a relative hint that follows the clock. Nothing while the rulesets load or failed
@@ -20,6 +17,9 @@ const props = defineProps<{
     /** Language and time zone of the times; the browser's when not given. */
     zone?: Zone
 }>()
+
+/** An update that is late by no more than this is still expected, not overdue. */
+const OVERDUE_AFTER_MS = 5 * 60_000
 const { t } = useI18n()
 const { ruleset } = useSelectedRuleset()
 const now = useNow(() => props.now)

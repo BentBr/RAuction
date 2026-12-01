@@ -42,13 +42,13 @@ const spoken = computed(() => parts.value.map(({ unit, count }) => t(`tooltip.am
 }
 .coin {
     display: inline-block;
-    width: 0.75em;
-    height: 0.75em;
+    width: 0.8em;
+    height: 0.8em;
     margin-left: 2px;
     vertical-align: -0.05em;
     border-radius: 50%;
     background: rgb(var(--coin));
-    box-shadow: inset 0 0 0 1px rgba(var(--v-theme-tooltip-surface), 0.55);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, rgb(var(--coin)) 55%, rgb(var(--v-theme-tooltip-surface)));
 }
 .coin--gold {
     --coin: var(--v-theme-tooltip-coin-gold);

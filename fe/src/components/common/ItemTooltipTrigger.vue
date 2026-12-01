@@ -91,7 +91,13 @@ onBeforeUnmount(() => {
     width: 320px;
     max-width: calc(100vw - 16px);
     /* A tall tooltip scrolls inside the card instead of running off the window. */
-    --tooltip-max-height: calc(100vh - 24px);
+    --tooltip-viewport: 100vh;
+    --tooltip-max-height: calc(var(--tooltip-viewport) - 24px);
     filter: drop-shadow(0 4px 12px rgba(var(--v-theme-tooltip-surface), 0.6));
+}
+@supports (height: 100dvh) {
+    .tooltip-card {
+        --tooltip-viewport: 100dvh;
+    }
 }
 </style>

@@ -40,6 +40,13 @@ describe('CoinAmount', () => {
         expect(wrapper.get('.coin-amount__visual').attributes('aria-hidden')).toBe('true')
     })
 
+    it('draws each coin about 0.8em wide with a darker ring and a 2px gap to its number', () => {
+        expect(source).toMatch(/\.coin \{[^}]*width: 0\.8em/)
+        expect(source).toMatch(/\.coin \{[^}]*height: 0\.8em/)
+        expect(source).toMatch(/\.coin \{[^}]*margin-left: 2px/)
+        expect(source).toMatch(/\.coin \{[^}]*box-shadow: inset 0 0 0 1\.5px color-mix\(/)
+    })
+
     it('takes its colours from the theme tokens', () => {
         expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
         expect(source).toContain('--v-theme-tooltip-coin-gold')

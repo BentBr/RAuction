@@ -215,7 +215,9 @@ describe('ItemTooltipTrigger', () => {
     })
 
     it('limits the card to the window height and scrolls inside it', () => {
-        expect(source).toContain('--tooltip-max-height: calc(100vh')
+        expect(source).toContain('--tooltip-viewport: 100vh')
+        expect(source).toMatch(/@supports \(height: 100dvh\) \{[^}]*--tooltip-viewport: 100dvh/)
+        expect(source).toContain('--tooltip-max-height: calc(var(--tooltip-viewport) - 24px)')
         expect(panelSource).toMatch(/max-height: var\(--tooltip-max-height/)
         expect(panelSource).toMatch(/overflow-y: auto/)
     })
