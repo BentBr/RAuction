@@ -48,6 +48,16 @@ jobs:
                     - image: fe
                       file: .docker/fe/Dockerfile
         steps:
+            # An empty or malformed version must stop the run: without it only `latest`
+            # would be pushed and the release would have no versioned images.
+            - name: Require a semver version
+              env:
+                  VERSION: ${{ inputs.version }}
+              run: |
+                  if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]; then
+                      echo "::error::version '$VERSION' is not a semver such as 0.1.2; refusing to publish"
+                      exit 1
+                  fi
             - uses: actions/checkout@v7
               with:
                   persist-credentials: false
