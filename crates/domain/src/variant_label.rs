@@ -13,7 +13,10 @@ const CONTENT_TUNING_MODIFIER: i32 = 28;
 
 const TABLE_TEXT: &str = include_str!("../data/variant_names.tsv");
 
-/// An item stat whose meaning is verified against the public item stat enumeration.
+/// An item stat whose id is verified.
+///
+/// The reference to re-check the ids against is the `ItemModType` enumeration of `TrinityCore`
+/// (`src/server/game/Entities/Item/ItemTemplate.h`, `ITEM_MOD_AGILITY = 3` and so on).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Stat {
     Agility,
@@ -36,6 +39,27 @@ pub enum Stat {
 }
 
 impl Stat {
+    /// Every named stat, in id order.
+    pub const ALL: [Self; 17] = [
+        Self::Agility,
+        Self::Strength,
+        Self::Intellect,
+        Self::Spirit,
+        Self::Stamina,
+        Self::DefenseRating,
+        Self::AttackPower,
+        Self::SpellHealing,
+        Self::SpellDamage,
+        Self::ManaRegeneration,
+        Self::SpellPower,
+        Self::HealthRegeneration,
+        Self::FireResistance,
+        Self::FrostResistance,
+        Self::ShadowResistance,
+        Self::NatureResistance,
+        Self::ArcaneResistance,
+    ];
+
     /// The stat of a game stat id; `None` for an id that is not verified.
     #[must_use]
     pub const fn from_id(id: u32) -> Option<Self> {
@@ -176,7 +200,7 @@ fn parse_table(text: &str) -> Result<Table, TableError> {
 /// Parts that do not parse are ignored.
 fn key_ids(key: &str) -> (Vec<i32>, Option<i32>) {
     let mut bonus = Vec::new();
-    let mut tuning = None;
+    let mut tuning: Option<i32> = None;
     for part in key.split(';') {
         if let Some(list) = part.strip_prefix("b:") {
             bonus.extend(list.split(',').filter_map(|id| id.parse::<i32>().ok()));
@@ -187,7 +211,7 @@ fn key_ids(key: &str) -> (Vec<i32>, Option<i32>) {
                 let value: i32 = value.parse().ok()?;
                 (kind == CONTENT_TUNING_MODIFIER).then_some(value)
             });
-            tuning = tuning.or_else(|| found.into_iter().next());
+            tuning = found.chain(tuning).min();
         }
     }
     (bonus, tuning)
@@ -218,6 +242,8 @@ fn bundled() -> &'static Table {
 }
 
 /// The readable label of a variant key, `None` for the plain item and for keys with nothing known.
+///
+/// With several modifiers of type 28 (content tuning) in a key, the lowest value is used.
 #[must_use]
 pub fn describe(key: &str) -> Option<VariantLabel> {
     describe_in(bundled(), key)
@@ -340,8 +366,56 @@ mod tests {
     }
 
     #[test]
-    fn stat_ids_round_trip_to_wire_names() {
-        assert_eq!(Stat::from_id(3).map(Stat::key), Some("agility"), "agility");
+    fn every_stat_id_has_its_pinned_name() {
+        let pinned = [
+            (3, "agility"),
+            (4, "strength"),
+            (5, "intellect"),
+            (6, "spirit"),
+            (7, "stamina"),
+            (12, "defense_rating"),
+            (38, "attack_power"),
+            (41, "spell_healing"),
+            (42, "spell_damage"),
+            (43, "mana_regeneration"),
+            (45, "spell_power"),
+            (46, "health_regeneration"),
+            (51, "fire_resistance"),
+            (52, "frost_resistance"),
+            (54, "shadow_resistance"),
+            (55, "nature_resistance"),
+            (56, "arcane_resistance"),
+        ];
+        for (id, name) in pinned {
+            assert_eq!(Stat::from_id(id).map(Stat::key), Some(name), "stat id {id}");
+        }
+        let named: Vec<u32> = (0..1000).filter(|id| Stat::from_id(*id).is_some()).collect();
+        let expected: Vec<u32> = pinned.iter().map(|(id, _)| *id).collect();
+        assert_eq!(named, expected, "no other id is named");
         assert_eq!(Stat::from_id(86), None, "unverified");
+    }
+
+    #[test]
+    fn the_list_of_all_stats_is_complete_and_without_repeats() {
+        let from_ids: Vec<Stat> = (0..1000).filter_map(Stat::from_id).collect();
+
+        assert_eq!(Stat::ALL.to_vec(), from_ids, "every named stat, in id order");
+    }
+
+    #[test]
+    fn no_bundled_name_is_the_developer_placeholder() {
+        let table = parse_table(TABLE_TEXT).expect("parses");
+        let names: Vec<&str> = table.bonus.values().filter_map(|b| b.name.as_deref()).collect();
+
+        assert!(!names.is_empty(), "the table has names");
+        assert!(!names.contains(&"Test"), "a developer row is in the table");
+    }
+
+    #[test]
+    fn with_several_content_tuning_modifiers_the_lowest_value_is_used() {
+        for key in ["m:28=5240,28=5249", "m:28=5249,28=5240", "m:28=5249;m:28=5240"] {
+            assert_eq!(label(key).level, Some(16), "{key}");
+        }
+        assert_eq!(describe("m:28=1,28=5249"), None, "the lowest value is unknown: no label");
     }
 }
