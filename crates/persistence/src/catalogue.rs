@@ -144,7 +144,7 @@ pub async fn record_name_checked(
 /// day before the UTC day of `retry_before`. A discovery window of the retry period
 /// plus a day means an item listed on any day since its last chance to be retried
 /// is found, while older history is never read.
-fn discovery_start(retry_before: OffsetDateTime) -> Result<Date, PersistenceError> {
+pub(crate) fn discovery_start(retry_before: OffsetDateTime) -> Result<Date, PersistenceError> {
     retry_before
         .to_offset(UtcOffset::UTC)
         .date()

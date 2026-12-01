@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT items.id FROM items LEFT JOIN item_tooltips t ON t.item_id = items.id WHERE items.name <> '' AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $5) AND (t.item_id IS NULL OR (t.source IS NULL AND t.fetched_at < $1) OR (t.source = 'classic' AND t.fetched_at < $2) OR (t.source = 'forever' AND t.fetched_at < $3)) ORDER BY items.id LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e66ab42a5520756fa6ceb9bbdd861c74c19cd5914de089e592e8938609e6a69e"
+}

@@ -11,6 +11,7 @@ pub mod prune;
 pub mod read;
 mod scan_sql;
 pub mod scan_writer;
+pub mod tooltips;
 
 pub use error::PersistenceError;
 pub use installation::{ensure_installation, verify_installation};

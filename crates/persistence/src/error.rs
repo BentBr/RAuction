@@ -4,6 +4,8 @@ use thiserror::Error;
 pub enum PersistenceError {
     #[error("database error: {0}")]
     Sqlx(#[from] sqlx::Error),
+    #[error("a stored document does not match its type: {0}")]
+    Json(#[from] serde_json::Error),
     #[error("{0} does not fit its database column")]
     OutOfRange(&'static str),
     #[error("invalid database url: {0}")]
@@ -20,7 +22,10 @@ impl PersistenceError {
     pub fn is_unavailable(&self) -> bool {
         match self {
             Self::Sqlx(error) => sqlx_unavailable(error),
-            Self::OutOfRange(_) | Self::InvalidUrl(_) | Self::InstallationMismatch { .. } => false,
+            Self::Json(_)
+            | Self::OutOfRange(_)
+            | Self::InvalidUrl(_)
+            | Self::InstallationMismatch { .. } => false,
         }
     }
 }
@@ -36,6 +41,7 @@ impl PersistenceError {
                 database.code().is_some_and(|code| code == "57014")
             }
             Self::Sqlx(_)
+            | Self::Json(_)
             | Self::OutOfRange(_)
             | Self::InvalidUrl(_)
             | Self::InstallationMismatch { .. } => false,

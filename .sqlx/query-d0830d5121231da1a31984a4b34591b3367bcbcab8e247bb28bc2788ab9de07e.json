@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO item_tooltips (item_id, source, body, fetched_at) VALUES (1, 'forever', NULL, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d0830d5121231da1a31984a4b34591b3367bcbcab8e247bb28bc2788ab9de07e"
+}

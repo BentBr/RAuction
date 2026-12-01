@@ -7,18 +7,17 @@
 mod common;
 #[path = "common/catalogue_fixtures.rs"]
 mod fixtures;
+#[path = "common/listed_fixtures.rs"]
+mod listed;
 
 use common::TestDb;
 use fixtures::{item, t0};
-use rauction_domain::{
-    AuctionId, CatalogueItem, Copper, HouseId, ItemClass, ItemId, Listing, SnapshotKind, TimeLeft,
-    Variant,
-};
+use listed::daily_row;
+use rauction_domain::{CatalogueItem, ItemClass, ItemId};
 use rauction_persistence::catalogue::{
     items_missing_icon, items_to_resolve, record_lookup_failed, set_icon, upsert_classes,
     upsert_items,
 };
-use rauction_persistence::store_snapshot;
 use time::OffsetDateTime;
 use time::macros::datetime;
 
@@ -29,22 +28,8 @@ async fn icon_of(db: &TestDb, id: i32) -> Option<String> {
         .unwrap()
 }
 
-/// Store one items snapshot that lists the given items, so they count as "are or were listed".
 async fn list_items(db: &TestDb, items: &[i32]) {
-    let listings: Vec<Listing> = (1_i64..)
-        .zip(items)
-        .map(|(auction, item)| Listing {
-            auction_id: AuctionId(auction),
-            item_id: ItemId(*item),
-            variant: Variant::none(),
-            quantity: 1,
-            unit_price: Copper(100),
-            bid: None,
-            time_left: TimeLeft::Long,
-        })
-        .collect();
-    let at = t0();
-    store_snapshot(&db.pool, HouseId(1), SnapshotKind::Items, at, at, &listings, 0).await.unwrap();
+    listed::list_items_at(db, items, t0()).await;
 }
 
 #[tokio::test]
@@ -360,18 +345,6 @@ async fn resolving_a_placeholder_fills_it_in_clears_the_failure_and_keeps_the_ic
     assert_eq!(row.lookup_failed_at, None, "failure cleared");
     assert_eq!(row.icon_url.as_deref(), Some("https://example.test/7.jpg"), "icon kept");
     db.teardown().await;
-}
-
-async fn daily_row(db: &TestDb, item: i32, day: time::Date) {
-    sqlx::query!(
-        "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
-         avg_quantity) VALUES (1, $1, $2, '', 10, 10, 1)",
-        day,
-        item,
-    )
-    .execute(&db.pool)
-    .await
-    .unwrap();
 }
 
 #[tokio::test]
