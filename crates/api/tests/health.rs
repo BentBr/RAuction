@@ -100,10 +100,11 @@ async fn without_a_database_health_is_still_200_but_degraded() {
 #[actix_web::test]
 async fn a_pool_with_no_free_connection_does_not_hold_health_up() {
     let db = TestDb::new().await;
-    let state = timed(&db, &fixed_clock());
+    // The real timer: the reported latency is what the probe waited, not a scripted step.
+    let state = app_state(&db, &fixed_clock()).with_scan_interval_seconds(600);
     // Every pooled connection is in use, so the probe would wait for the 5 s pool timeout.
     let mut held = Vec::new();
-    for _ in 0..10 {
+    for _ in 0..db.pool.options().get_max_connections() {
         held.push(db.pool.acquire().await.unwrap());
     }
 
@@ -114,6 +115,15 @@ async fn a_pool_with_no_free_connection_does_not_hold_health_up() {
     let data = &answer.body["data"];
     assert_eq!((&data["status"], &data["db_ok"]), (&"degraded".into(), &false.into()), "{data}");
     assert!(took < StdDuration::from_secs(3), "answered in {took:?}, well under the healthcheck");
+    let latency = data["db_latency_us"].as_i64().unwrap();
+    assert!(
+        (990_000..3_000_000).contains(&latency),
+        "the probe is reported at about its one second timeout, not as zero: {latency} us"
+    );
+    assert!(
+        data["server_duration_us"].as_i64().unwrap() >= latency,
+        "the whole handler took at least as long as the probe: {data}"
+    );
     drop(held);
     db.teardown().await;
 }
