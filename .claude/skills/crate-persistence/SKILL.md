@@ -66,14 +66,15 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
   `listed_only = false` adds named catalogue items nobody sells (no price, quantity 0), not
   placeholders. Class and subclass are `None` without a row in `item_classes` / `item_subclasses`.
   The level filter is the required level. Search drops NUL bytes, keeps at most 100 characters, escapes `%`, `_` and `\` (`read/search.rs`),
-  matches names case-insensitively (non-ASCII letters too, with a UTF-8 database), and a bare number or `Item #n` also matches that item ID. Prices sort with
+  matches names case-insensitively (non-ASCII letters too: that depends on the database's character classification, `LC_CTYPE`, which the compose Postgres image's default provides; a database created with the `C` locale would not fold non-ASCII letters), and a bare number or `Item #n` also matches that item ID. Prices sort with
   missing ones last in both directions; ties by item ID. A page past the end still reports the total.
 - `item_variants(db, house, item, today)`: the listed variants, cheapest first, each with its own
   numbers; one priceless row for a catalogue item nobody sells; none for an unknown item.
 - Sold per day (`read/sold.rs`, window in `read/window.rs`): sold units over the 14 complete UTC days
   before `today` (a UTC date; today's partial row never counts) divided by the days with data, rounded
-  down. A variant row uses its own days; an item row sums the units of all its variants first and rounds
-  once. No complete day gives 0. The same window (`day >= today - n AND day < today`) serves the deal
+  down. A variant row uses its own days; an item row sums the units of all its variants and divides by the
+  number of distinct complete days on which any variant has data, floored once, so it can be higher than the
+  sum of the floored variant rows and lower when the variants have data on different days. No complete day gives 0. The same window (`day >= today - n AND day < today`) serves the deal
   candidates. The estimate is loaded for the rows of the page only, except when sorting by it (then for
   every item, the slowest list query).
 - `current_listings(db, house, item, &Variant, Page)`: active listings by unit price then auction ID,

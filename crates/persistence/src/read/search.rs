@@ -13,15 +13,15 @@ pub(super) struct Search {
 }
 
 /// `None` for an empty (or blank) term, which narrows nothing. NUL bytes are
-/// dropped (Postgres text cannot hold them) and the term is cut to
-/// [`MAX_TERM_CHARS`] characters.
+/// dropped (Postgres text cannot hold them), the term is trimmed and then cut
+/// to [`MAX_TERM_CHARS`] characters.
 pub(super) fn parse(text: &str) -> Option<Search> {
-    let cleaned: String = text.chars().filter(|c| *c != '\0').take(MAX_TERM_CHARS).collect();
-    let term = cleaned.trim();
+    let cleaned: String = text.chars().filter(|c| *c != '\0').collect();
+    let term: String = cleaned.trim().chars().take(MAX_TERM_CHARS).collect();
     if term.is_empty() {
         return None;
     }
-    Some(Search { pattern: contains_pattern(term), item_id: item_id_of(term) })
+    Some(Search { pattern: contains_pattern(&term), item_id: item_id_of(&term) })
 }
 
 fn contains_pattern(term: &str) -> String {
@@ -83,6 +83,12 @@ mod tests {
             Some(123),
             "ID detection sees the clean text"
         );
+    }
+
+    #[test]
+    fn the_term_is_trimmed_before_it_is_cut() {
+        let padded = format!("{}Iron", " ".repeat(98));
+        assert_eq!(parse(&padded).map(|s| s.pattern), Some("%Iron%".to_owned()), "word kept");
     }
 
     #[test]

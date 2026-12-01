@@ -117,7 +117,7 @@ async fn the_window_ends_before_today_and_reaches_back_window_days() {
     history(&db, 1, "", &[0, 1, 2, 3, 4], 1000, 50).await; // today does not count: 4 days
     history(&db, 2, "", &[1, 2, 3, 4, 15], 1000, 50).await; // 15 days back is outside
     history(&db, 3, "", &[1, 2, 3, 4, 14], 1000, 50).await; // 14 days back is inside
-    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 10, 100), (3, 3, "", 1, 100)]).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 1, 100), (3, 3, "", 1, 100)]).await;
 
     let found = candidates(&db).await;
 

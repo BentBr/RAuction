@@ -47,9 +47,21 @@ async fn a_search_ignores_case_of_non_ascii_letters() {
 #[tokio::test]
 async fn a_search_with_a_nul_byte_or_an_enormous_term_still_works() {
     let db = TestDb::new().await;
-    seed_catalogue(&db, &[catalogue_item(2, "Iron Sword", "EPIC", 2, 7, 20)]).await;
+    let long_name = format!("{} tail", "x".repeat(100));
+    seed_catalogue(
+        &db,
+        &[
+            catalogue_item(2, "Iron Sword", "EPIC", 2, 7, 20),
+            catalogue_item(3, &long_name, "COMMON", 0, 1, 1),
+        ],
+    )
+    .await;
 
     assert_eq!(found(&db, "Iron\0 Sword").await, vec![2], "NUL is dropped");
-    assert!(found(&db, &"x".repeat(500)).await.is_empty(), "a long term is cut, not rejected");
+    assert_eq!(
+        found(&db, &"x".repeat(500)).await,
+        vec![3],
+        "a long term is cut to its first 100 characters, which the name contains"
+    );
     db.teardown().await;
 }
