@@ -323,6 +323,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
 | `rdt openapi` | Regenerate `fe/openapi.json` from the API annotations (`./scripts/openapi.sh write`) |
 | `rdt openapi-check` | Fail when `fe/openapi.json` differs from the generated document (`./scripts/openapi.sh check`) |
+| `rdt variant-names` | Regenerate the bundled variant name table from the game data tables (`./scripts/variant-names.sh`, optional build argument) |
 | `rdt fe-lint` | Frontend format check, eslint, knip and typecheck in the node container |
 | `rdt fe-test` | Frontend tests (vitest) in the node container |
 | `rdt fe-coverage` | Frontend coverage with the 90 % threshold (`./scripts/fe-coverage.sh run`) |
@@ -335,6 +336,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
+| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus, ItemNameDescription and ContentTuning, in pinned curl and Python containers; stable output, an unchanged table keeps its file and generation date |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
 | `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |

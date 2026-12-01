@@ -13,6 +13,10 @@
 
 - **Offering rauction as a commercial hosted service** — i.e. running it for paying customers as a managed product — is **not permitted** under this licence. The project owner operates the canonical hosted service.
 
+## Bundled game data
+
+The table of variant names bundled in `crates/domain/data/variant_names.tsv` is derived from game data owned by Blizzard Entertainment. It is not covered by the project licence.
+
 ## What changes over time
 
 - Each release converts to the **Apache Licence 2.0** four years after that release was published. After conversion, that release becomes fully open source under Apache-2.0 with no restrictions.
