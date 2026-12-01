@@ -55,6 +55,13 @@ describe('ScansView', () => {
         expect(wrapper.text()).toContain('Source unreachable')
     })
 
+    it('shows readable text for every error kind of the contract', async () => {
+        respondWith([scan(1, { status: 'rejected', error: 'no_snapshot' })])
+        const { wrapper } = await mountScans()
+        expect(wrapper.text()).toContain('No stored snapshot to compare with')
+        expect(wrapper.text()).not.toContain('no_snapshot')
+    })
+
     it('shows a status it does not know as it is', async () => {
         respondWith([scan(1, { status: 'paused', kind: 'bundles' })])
         const { wrapper } = await mountScans()

@@ -1,3 +1,5 @@
+import type { ScanErrorKind } from '@/api/types'
+
 export default {
     scans: {
         title: 'Scans',
@@ -26,8 +28,9 @@ export default {
             source_decode: 'Source data unreadable',
             source_auth: 'Source rejected the credentials',
             storage: 'Storing the snapshot failed',
+            no_snapshot: 'No stored snapshot to compare with',
             unknown: 'Unknown failure',
-        },
+        } satisfies Record<ScanErrorKind, string>,
         statusHint: {
             ok: 'The snapshot was stored.',
             failed: 'The scan failed; the error says why.',

@@ -1,3 +1,5 @@
+import type { HistoryRange } from '@/api/types'
+
 export default {
     item: {
         notKnown: 'This item is not known in this ruleset.',
@@ -13,7 +15,10 @@ export default {
             title: 'Price history',
             range: 'Time range',
             metric: 'Price shown',
-            ranges: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', all: 'All' },
+            ranges: { day: 'Day', week: 'Week', month: 'Month', quarter: 'Quarter', all: 'All' } satisfies Record<
+                HistoryRange,
+                string
+            >,
             min: 'Lowest price',
             median: 'Median price',
             soldTitle: 'Units sold per day (estimated)',
