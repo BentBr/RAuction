@@ -121,6 +121,23 @@ stop scanner` lets the current house finish before it exits. Check the file with
 `POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
 (dummy values; CI runs the same check).
 
+### Disk usage
+
+The database is the only thing that grows. A busy ruleset lists about 1.5 million auctions per snapshot, so
+the biggest tables are `listings` (every active auction plus the ended ones kept for
+`RETENTION_ENDED_LISTINGS_DAYS`), `item_stats` and `sales_est` (rows per scan, kept for
+`RETENTION_ITEM_STATS_DAYS`) and `scans` (`RETENTION_SCANS_DAYS`). `item_daily` gets one row per item,
+variant and market per day and is kept for `RETENTION_ITEM_DAILY_DAYS`; it grows slowest but has no
+other bound. The scanner prunes once per UTC day in bounded batches, so a freshly lowered window frees
+rows over the next days, and Postgres reuses that space without handing it back to the disk. Check the
+table sizes after the first days and again after the first prune:
+
+```bash
+docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt+"'
+```
+
+Shorter windows are the lever: `RETENTION_ENDED_LISTINGS_DAYS` and `RETENTION_SCANS_DAYS` first.
+
 ## Configuration
 
 Secrets live in a local, git-ignored `.env`, which compose hands to containers via
@@ -150,9 +167,10 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
 | `ITEM_LOOKUPS_PER_SECOND` | `10` | Items looked up per second (1 to 1000). Counts items, not requests: an item the main namespace does not know costs a second request in the fallback namespace |
 | `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
-| `RETENTION_ITEM_STATS_DAYS` | `30` | Days to keep per-item statistics and estimated sales (above 0, at most `RETENTION_SCANS_DAYS`) |
+| `RETENTION_ITEM_STATS_DAYS` | `8` | Days to keep per-item statistics and estimated sales (at least 8, because the week history reads the 7 days before today plus today; at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
+| `RETENTION_ITEM_DAILY_DAYS` | `400` | Days to keep the daily per-item summaries behind the month, quarter and all-time charts and the deal windows (at least 31, because deal windows reach 30 days) |
 | `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (above 0) |
 | `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (above 0) |
 | `DEALS_MIN_SOLD_PER_DAY` | `20` | Minimum estimated sales per day |
