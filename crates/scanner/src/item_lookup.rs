@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
+use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError, Tooltip};
 use rauction_persistence::Db;
 use rauction_persistence::catalogue::{
     items_due_for_name_check, items_to_resolve, record_lookup_failed, record_name_checked,
@@ -30,32 +30,40 @@ const RETRY_AFTER: time::Duration = time::Duration::days(rauction_domain::LOOKUP
 
 /// A pass ends for this sync after this many failed requests in a row that say the service
 /// is unavailable or throttling ([`SourceError::is_throttling`]): Blizzard answering 429 or 5xx
-/// would otherwise be asked thousands more times. An error of one item and an answer, also
-/// "not found", start the count over.
+/// would otherwise be asked thousands more times. An error of one item leaves this count alone.
 pub(crate) const MAX_CONSECUTIVE_FAILURES: u32 = 5;
 
+/// A pass also ends for this sync after this many errors of single items in a row (a body that
+/// does not decode, a 4xx): a changed response format or a blanket refusal would otherwise walk
+/// through every candidate and write a failure row for each. An answer, also "not found", starts
+/// both counts over.
+pub(crate) const MAX_CONSECUTIVE_ITEM_ERRORS: u32 = 100;
+
 /// The lookups of one pass: records which items failed (so the next candidate list asks them
-/// last) and counts the failures that say the service is struggling.
+/// last) and decides when the pass has to stop.
 #[derive(Debug)]
 pub(crate) struct Attempts {
     kind: LookupKind,
-    in_a_row: u32,
+    pass: &'static str,
+    throttled: u32,
+    item_errors: u32,
 }
 
 impl Attempts {
-    pub(crate) const fn new(kind: LookupKind) -> Self {
-        Self { kind, in_a_row: 0 }
+    pub(crate) const fn new(kind: LookupKind, pass: &'static str) -> Self {
+        Self { kind, pass, throttled: 0, item_errors: 0 }
     }
 
     /// The lookup of `item` got an answer (also "not found"): forget an earlier failure.
     pub(crate) async fn answered(&mut self, db: &Db, item: ItemId) -> Result<(), ScannerError> {
-        self.in_a_row = 0;
+        self.throttled = 0;
+        self.item_errors = 0;
         clear_failed(db, item, self.kind).await?;
         Ok(())
     }
 
     /// The lookup of `item` failed with `error`: record it, and say whether the pass should
-    /// stop because the service keeps failing.
+    /// stop (and log why) because the service keeps failing or every item draws an error.
     pub(crate) async fn failed(
         &mut self,
         db: &Db,
@@ -64,13 +72,45 @@ impl Attempts {
         now: OffsetDateTime,
     ) -> Result<bool, ScannerError> {
         record_failed(db, item, self.kind, now).await?;
-        if error.is_throttling() {
-            self.in_a_row = self.in_a_row.saturating_add(1);
+        let stop = if error.is_throttling() {
+            self.throttled = self.throttled.saturating_add(1);
+            let stop = self.throttled >= MAX_CONSECUTIVE_FAILURES;
+            if stop {
+                warn!(
+                    pass = self.pass,
+                    failures = self.throttled,
+                    "pass stopped for this sync: the service keeps failing or throttling"
+                );
+            }
+            stop
         } else {
-            self.in_a_row = 0;
-        }
-        Ok(self.in_a_row >= MAX_CONSECUTIVE_FAILURES)
+            self.item_errors = self.item_errors.saturating_add(1);
+            let stop = self.item_errors >= MAX_CONSECUTIVE_ITEM_ERRORS;
+            if stop {
+                warn!(
+                    pass = self.pass,
+                    errors = self.item_errors,
+                    "pass stopped for this sync: item after item answers with an error of its own, \
+                     a changed response format or a refusal for every request?"
+                );
+            }
+            stop
+        };
+        Ok(stop)
     }
+}
+
+/// Store the tooltip a lookup found (or its absence) and forget a failed tooltip lookup of the
+/// item: the stored result is newer than that failure.
+pub(crate) async fn store_tooltip(
+    db: &Db,
+    item: ItemId,
+    tooltip: Option<&Tooltip>,
+    now: OffsetDateTime,
+) -> Result<(), ScannerError> {
+    upsert_tooltip(db, item, tooltip, now).await?;
+    clear_failed(db, item, LookupKind::Tooltip).await?;
+    Ok(())
 }
 
 /// The time before which a failed lookup is due again. The same value bounds the
@@ -128,10 +168,10 @@ pub(crate) async fn run_pass(
     pass: Pass,
 ) -> Result<Resolved, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut attempts = Attempts::new(match pass {
-        Pass::Missing => LookupKind::Name,
-        Pass::Recheck { .. } => LookupKind::Recheck,
-    });
+    let mut attempts = match pass {
+        Pass::Missing => Attempts::new(LookupKind::Name, "name"),
+        Pass::Recheck { .. } => Attempts::new(LookupKind::Recheck, "name re-check"),
+    };
     let mut resolved = Resolved::default();
     loop {
         let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
@@ -152,7 +192,7 @@ pub(crate) async fn run_pass(
                 Ok(Some(item)) => {
                     attempts.answered(db, id).await?;
                     upsert_resolved_item(db, &item, clock.now()).await?;
-                    upsert_tooltip(db, id, item.tooltip.as_ref(), clock.now()).await?;
+                    store_tooltip(db, id, item.tooltip.as_ref(), clock.now()).await?;
                     resolved.found = resolved.found.saturating_add(1);
                 }
                 Ok(None) => {
@@ -165,10 +205,6 @@ pub(crate) async fn run_pass(
                     warn!(item = %id, error = %e, "item lookup failed, retrying at the next sync");
                     skipped.insert(id);
                     if attempts.failed(db, id, &e, clock.now()).await? {
-                        warn!(
-                            failures = MAX_CONSECUTIVE_FAILURES,
-                            "item lookup pass stopped for this sync: the requests keep failing"
-                        );
                         return Ok(resolved);
                     }
                 }
@@ -204,6 +240,6 @@ async fn not_found(
     }
     // The same answer says there is no tooltip either: a recorded miss, so the API can tell
     // "looked up, nothing there" from "not fetched yet" (a stored better tooltip is kept).
-    upsert_tooltip(db, id, None, now).await?;
+    store_tooltip(db, id, None, now).await?;
     Ok(())
 }

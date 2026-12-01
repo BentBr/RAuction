@@ -17,6 +17,7 @@ mod fixtures;
 use db::TestDb;
 use fake_catalogue::FakeCatalogue;
 use rauction_domain::{FixedClock, HouseId, SnapshotKind, SourceError, Tooltip, TooltipSource};
+use rauction_persistence::lookup_failures::{LookupKind, record_failed};
 use rauction_persistence::tooltips::tooltip;
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{ScannerError, Shutdown, sync_catalogue};
@@ -371,5 +372,76 @@ async fn an_item_that_answers_again_goes_back_to_its_place() {
             .await
             .unwrap();
     assert_eq!(failures, Some(0), "the failure is forgotten after an answer");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_error_of_one_item_leaves_the_count_of_throttling_failures_unchanged() {
+    let ids: Vec<i32> = (1..=9).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = FakeCatalogue::new(9);
+    source.tooltip_errors.extend((1..=4).map(|id| (id, SourceError::Status(429))));
+    source.tooltip_errors.insert(5, SourceError::Decode("bad".to_owned()));
+    source.tooltip_errors.extend((6..=9).map(|id| (id, SourceError::Status(408))));
+
+    sync_at(&db, &source, 0).await;
+
+    assert_eq!(
+        calls(&source),
+        vec![1, 2, 3, 4, 5, 6],
+        "four 429s, an error of one item in between, then the fifth throttling failure stops it"
+    );
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn after_a_hundred_errors_of_single_items_in_a_row_the_pass_stops_for_this_sync() {
+    let ids: Vec<i32> = (1..=130).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = FakeCatalogue::new(130);
+    source.tooltip_errors.extend(ids.iter().map(|id| (*id, SourceError::Status(403))));
+
+    sync_at(&db, &source, 0).await;
+
+    assert_eq!(calls(&source).len(), 100, "a blanket refusal does not walk through every item");
+    let failures =
+        sqlx::query_scalar!("SELECT count(*) FROM lookup_failures WHERE kind = 'tooltip'")
+            .fetch_one(&test_db.pool)
+            .await
+            .unwrap();
+    assert_eq!(failures, Some(100), "one failure row per attempt, no more");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_answer_starts_the_count_of_single_item_errors_over() {
+    let ids: Vec<i32> = (1..=150).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = FakeCatalogue::new(150);
+    // 99 errors, an answer (item 100 is a miss), then 50 more errors: never 100 in a row.
+    source
+        .tooltip_errors
+        .extend((1..=99).chain(101..=150).map(|id| (id, SourceError::Status(403))));
+
+    sync_at(&db, &source, 0).await;
+
+    assert_eq!(calls(&source).len(), 150, "every item is asked");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_name_lookup_that_stores_a_tooltip_clears_the_failed_tooltip_lookup_of_the_item() {
+    let (test_db, db) = setup(&[1, 60]).await;
+    record_failed(&db, rauction_domain::ItemId(60), LookupKind::Tooltip, NOW).await.unwrap();
+    let mut source = source_with_tooltips(1, &[(60, TooltipSource::Classic, "60 Armor")]);
+    source.fallback_named.insert(60);
+
+    sync_at(&db, &source, 0).await;
+
+    let failures = sqlx::query_scalar!("SELECT count(*) FROM lookup_failures WHERE item_id = 60")
+        .fetch_one(&test_db.pool)
+        .await
+        .unwrap();
+    assert_eq!(failures, Some(0), "the stored tooltip makes the earlier failure obsolete");
     test_db.teardown().await;
 }

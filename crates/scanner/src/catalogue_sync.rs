@@ -14,7 +14,7 @@ use rauction_persistence::lookup_failures::LookupKind;
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
-use crate::item_lookup::{Attempts, MAX_CONSECUTIVE_FAILURES, Pass, retry_before, run_pass};
+use crate::item_lookup::{Attempts, Pass, retry_before, run_pass};
 use crate::shutdown::Shutdown;
 use crate::tooltip_sync::{TooltipPeriods, run_tooltip_pass};
 
@@ -176,7 +176,7 @@ async fn sync_icons(
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut attempts = Attempts::new(LookupKind::Icon);
+    let mut attempts = Attempts::new(LookupKind::Icon, "icon");
     let mut resolved = 0_u64;
     loop {
         let limit = i64::try_from(ICON_BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
@@ -204,10 +204,6 @@ async fn sync_icons(
                     warn!(item = %id, error = %e, "icon lookup failed, retrying at the next sync");
                     skipped.insert(id);
                     if attempts.failed(db, id, &e, clock.now()).await? {
-                        warn!(
-                            failures = MAX_CONSECUTIVE_FAILURES,
-                            "icon pass stopped for this sync: the requests keep failing"
-                        );
                         return Ok(resolved);
                     }
                 }

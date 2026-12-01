@@ -114,6 +114,7 @@ pub async fn prune_loop(
                         item_stats = run.pruned.item_stats,
                         sales_est = run.pruned.sales_est,
                         item_daily = run.pruned.item_daily,
+                        lookup_failures = run.pruned.lookup_failures,
                         completed = run.completed,
                         "pruned"
                     );
