@@ -233,6 +233,31 @@ async fn shutdown_finishes_the_current_house_and_skips_the_rest() {
 }
 
 #[tokio::test]
+async fn a_round_follows_the_configured_house_order_with_both_kinds_of_a_house_together() {
+    let mut f = fixture(&[125, 110, 117]).await;
+    f.source.script_fresh_all(&[125, 110, 117], M0);
+
+    let round = f.scanner.run_due(&f.db, &f.stop).await;
+
+    assert_eq!(round, counts(6, 0, 0, 0), "all six stored");
+    let order: Vec<(i32, &str)> =
+        f.source.calls().iter().map(|c| (c.house.0, c.kind.as_str())).collect();
+    assert_eq!(
+        order,
+        vec![
+            (125, ITEMS.as_str()),
+            (125, COMMODITIES.as_str()),
+            (110, ITEMS.as_str()),
+            (110, COMMODITIES.as_str()),
+            (117, ITEMS.as_str()),
+            (117, COMMODITIES.as_str()),
+        ],
+        "configuration order, not house ID order; items then commodities of each house"
+    );
+    f.test_db.teardown().await;
+}
+
+#[tokio::test]
 async fn a_shutdown_requested_up_front_checks_nothing() {
     let mut f = fixture(&[110]).await;
     let (trigger, stop) = Shutdown::channel();

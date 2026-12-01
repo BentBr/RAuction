@@ -13,9 +13,10 @@ use rauction_persistence::{
     Db, MarketRow, ScanResult, StoreOptions, markets, record_failure, store_snapshot_with,
 };
 use time::OffsetDateTime;
-use tracing::{error, info, warn};
+use tracing::{error, warn};
 
 use crate::error::ScannerError;
+use crate::store_log::log_stored;
 
 /// Both snapshot kinds, in scan order.
 pub(crate) const KINDS: [SnapshotKind; 2] = [SnapshotKind::Items, SnapshotKind::Commodities];
@@ -110,11 +111,8 @@ pub async fn check_endpoint(
                 store_snapshot_with(db, house, kind, started_at, modified_at, &listings, &options)
                     .await;
             match stored {
-                Ok(ScanResult::Stored { sold_est, unknown, .. }) => {
-                    info!(
-                        %house, kind = kind.as_str(), listings = listings.len(), skipped,
-                        sold_est, unknown, "stored snapshot"
-                    );
+                Ok(stored @ ScanResult::Stored { .. }) => {
+                    log_stored(endpoint, listings.len(), skipped, &stored);
                     Checked { outcome: Outcome::Stored, seen }
                 }
                 Ok(ScanResult::Duplicate | ScanResult::Stale) => {

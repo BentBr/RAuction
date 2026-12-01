@@ -207,6 +207,19 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
+- Checks the due houses one after another in the order of `BNET_HOUSE_SETS` (first set first, and within a
+  set alliance, horde, neutral), so the ruleset that matters most goes first; the items and then the
+  commodities of a house are checked together. A round takes the endpoints that are due when it starts and
+  checks all of them before the next round looks again, so a house that publishes during a long round waits
+  at most until that round ends, wherever it stands in the order.
+- Stores a snapshot in one transaction and writes only what changed: a listing with the same quantity, unit
+  price, bid, time left and variant as stored is not written at all, a changed or returning one is updated,
+  a new one inserted, a missing one ended. Each stored snapshot logs one info line `stored snapshot` with the
+  house, the kind, the listing count, how many listings were `inserted`, `updated`, `unchanged` and
+  `closed` (`sold_est` plus `unknown`) and `elapsed_ms`; `RUST_LOG=rauction_scanner=debug` adds the time of
+  each step (`stored snapshot, time per step`). The transaction commits with `synchronous_commit = off`:
+  after a crash of Postgres or the host the last stored snapshots can be missing (never half stored), and
+  because the market then still has the older modified time the next check fetches them again.
 - Syncs the item catalogue at start and then daily, in its own task. The item classes and the search pages
   need no listings and run at once; the passes on listed items (the lookups below, tooltips and icons) wait
   for the first scan round to store its listings, at most 30 minutes (a failing or very slow first round does

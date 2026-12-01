@@ -118,12 +118,22 @@ impl Scanner {
 
     /// Check every endpoint that is due, house by house. A shutdown request is
     /// honoured between houses: the house in progress is finished.
+    ///
+    /// Houses go in the order of the configured sets (`BNET_HOUSE_SETS`, first set first), the
+    /// items and then the commodities of a house one after the other. The due endpoints are
+    /// taken once at the start and all of them are checked before the next round looks again,
+    /// so a house that publishes while a long round runs waits at most for the end of that
+    /// round, whatever its place in the order.
     pub async fn run_due(&mut self, db: &Db, stop: &Shutdown) -> ScanReport {
         self.sync_houses(db).await;
         let now = self.clock.now();
         let mut due: Vec<Endpoint> =
             self.states.iter().filter(|(_, s)| s.next_check <= now).map(|(e, _)| *e).collect();
-        due.sort_by_key(|e| (e.house, e.kind == rauction_domain::SnapshotKind::Commodities));
+        let houses = &self.houses;
+        due.sort_by_key(|e| {
+            let place = houses.iter().position(|h| *h == e.house).unwrap_or(usize::MAX);
+            (place, e.house, e.kind == rauction_domain::SnapshotKind::Commodities)
+        });
 
         let mut report = ScanReport::default();
         let mut current: Option<HouseId> = None;

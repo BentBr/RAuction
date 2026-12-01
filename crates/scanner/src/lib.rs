@@ -15,6 +15,7 @@ mod runner;
 mod scan;
 mod settings;
 mod shutdown;
+mod store_log;
 mod tooltip_sync;
 
 pub use app::{run, serve};
