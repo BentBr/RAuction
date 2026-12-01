@@ -54,15 +54,22 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   that is there; a row that has a name is not touched. `items_missing_icon(pool, retry_before, limit)` returns
   `items` rows without an icon (an empty icon counts as looked up) that have an active listing or an `item_daily`
   row in the same discovery window (placeholders included, so their icon lookup runs).
-- `tooltips::{upsert_tooltip, items_needing_tooltip, tooltip}` over `item_tooltips` (migration 0014: `item_id` primary
-  key, `source` `forever` or `classic`, `body` jsonb, `fetched_at`; a row without a body, and then without a source,
+- `tooltips::{upsert_tooltip, items_needing_tooltip, tooltip}` over `item_tooltips` (migrations 0014 to 0016: `item_id` primary
+  key with a foreign key to `items` and `ON DELETE CASCADE`, `source` `forever` or `classic`, `body` jsonb, `fetched_at`,
+  `shape` the shape version `TOOLTIP_SHAPE` the body was written in (0 for rows from before the column), and
+  `downgrade_to` / `downgrade_seen_at`, a worse result held back once; a row without a body, and then without a source,
   records "looked up, nothing there"). The body is our own `rauction_domain::Tooltip` as JSON, never Blizzard's
   document; a stored body that does not decode is `PersistenceError::Json`. `upsert_tooltip(pool, item,
-  Some(&tooltip) or None, now)` replaces the row. `items_needing_tooltip(pool, &TooltipBounds { retry_before,
+  Some(&tooltip) or None, now)` writes the row in one transaction through `rauction_domain::judge`: a result at least as
+  good as the stored one replaces it, a worse one (Classic over Forever, nothing over either) leaves the stored body and
+  only sets `downgrade_to` / `downgrade_seen_at`, and the same worse result at a later check replaces it; a body of an
+  older shape or one that does not decode counts as nothing and is always replaced. `tooltip(pool, item)` returns `None` for
+  an outdated or undecodable body (with a warning), so a read never fails on a stored shape. `items_needing_tooltip(pool, &TooltipBounds { retry_before,
   classic_before, forever_before }, limit)` returns named items (placeholders excluded) with an active listing or an
   `item_daily` row in the discovery window (derived from `retry_before` like `items_to_resolve`) that have no row, a
   miss fetched before `retry_before`, a Classic body fetched before `classic_before` or a Forever body fetched
-  before `forever_before`; a row fetched exactly on a bound is not due. The table is bounded by `items`, so the
+  before `forever_before`, one whose body is of an older shape or is not an object of its own source, or one holding a worse
+  result seen before `retry_before` (a held row is not selected by its age); a row fetched exactly on a bound is not due. The table is bounded by `items`, so the
   prune has nothing to do. `read::item_tooltip(db, item)` joins the catalogue identity (placeholder class -1 reads as
   none) with the stored tooltip into `ItemTooltipView`; the item is known with a catalogue row, any listing of any
   house or any daily row, else `None`.

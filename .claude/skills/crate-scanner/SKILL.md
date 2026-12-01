@@ -46,9 +46,13 @@ that are listed or seen in the discovery window and have no row, a miss older th
 a Classic tooltip older than `ITEM_FALLBACK_RECHECK_DAYS`, or a Forever tooltip older than
 `ITEM_TOOLTIP_RECHECK_DAYS`. A found tooltip is stored, a lookup that finds none stores a miss (a row without a
 body), a failed request stores nothing and the item is skipped for the rest of the pass and retried at the next
-sync, an authentication failure ends the sync. A stop request ends the pass at the next item. The name passes
+sync, an authentication failure ends the sync, and five failed requests in a row (`MAX_CONSECUTIVE_FAILURES`; a 404 is an
+answer and resets the count) end the pass for this sync; the name and icon passes follow the same rule. Results go through
+`upsert_tooltip`, so a re-check that finds nothing or only Classic keeps a stored better tooltip until the same result
+repeats after the retry period. A placeholder (no namespace knows the item) gets a recorded miss from the name pass,
+so the API can tell it from "not fetched yet". A stop request ends the pass at the next item. The name passes
 store the tooltip of the document they fetch, so an item they resolved is not asked for again. One
-`item tooltip pass finished` line gives `looked_up`, `stored`, `missed` and `failed`. `sync_catalogue` takes the
+`item tooltip pass finished` line gives `looked_up`, `stored`, `missed`, `failed` and `stopped_by_failures`. `sync_catalogue` takes the
 tooltip period after the fallback one. Tests: `crates/scanner/tests/tooltip_sync.rs` with the scripted fake
 (`tooltips`, `tooltip_failures`, `tooltip_calls`).
 

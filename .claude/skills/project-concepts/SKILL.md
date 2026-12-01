@@ -81,7 +81,7 @@ Forever document always wins, and the two can disagree on numbers, so a tooltip 
 of the listed items have a Forever document, 37 % only a Classic one, 8 % neither. The scanner fetches them in
 the catalogue sync for listed items and stores our own `Tooltip` JSON in `item_tooltips` (a row without a body
 means "looked up, nothing there", asked again after the 7 day retry period; Classic tooltips are re-checked after
-`ITEM_FALLBACK_RECHECK_DAYS`, Forever ones after `ITEM_TOOLTIP_RECHECK_DAYS`, default 90). The first fill costs
+`ITEM_FALLBACK_RECHECK_DAYS`, Forever ones after `ITEM_TOOLTIP_RECHECK_DAYS`, default 90). Stored rows carry a shape version, so a change of the `Tooltip` type refetches them; one bad answer never downgrades a stored better tooltip. The first fill costs
 about one request per item plus a second one for items Forever lacks, at `ITEM_LOOKUPS_PER_SECOND`. Random
 enchantment and suffix amounts are not available. The API serves it at `/items/{item_id}/tooltip`.
 

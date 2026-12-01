@@ -48,7 +48,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
   `subclass_id`, `tooltip`, `source`, `fetched_at`). `TooltipDto` mirrors `rauction_domain::Tooltip` field by field:
   every text and the price are required-nullable, every list is always present, `source` is the `TooltipSourceDto`
   enum (`forever`, `classic`). 200 with `tooltip`, `source` and `fetched_at` null for a known item never fetched; a miss has
-  `tooltip` and `source` null and the lookup time. The route is not under a market: an item is known with a
+  `tooltip` and `source` null and the lookup time (also a placeholder). A stored body of an outdated shape or one that does not decode reads as not fetched (200, `fetched_at` null, never 500). There is no `max_stack`. The route is not under a market: an item is known with a
   catalogue row, any listing or any daily row (`read::item_tooltip`), else 404; a malformed ID is 400. A 200 carries
   `Cache-Control: public, max-age=3600`, an error carries none. Tests: `tests/tooltip.rs`.
 - Variant labels: every variant key the API returns has a `variant_label` next to it (`VariantDto`, `DealDto`; `null`
