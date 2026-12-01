@@ -248,6 +248,24 @@ async fn the_detail_of_an_unknown_item_is_404_and_an_unsold_one_has_a_priceless_
 }
 
 #[actix_web::test]
+async fn detail_listings_and_history_agree_on_which_items_are_known() {
+    let clock = fixed_clock();
+    let (db, state) = seeded(&clock).await;
+    daily(&db, HOUSE, 7, "", today() - Duration::days(1), 100, 5).await;
+
+    let detail = ok(&state, &format!("{ITEMS}/7")).await;
+    assert_eq!(detail["data"]["name"], "Item #7", "known from a daily row: {detail}");
+    assert_eq!(detail["data"]["estimated_sold_per_day"], 5, "item level figure");
+    assert_eq!(detail["data"]["variants"][0]["estimated_sold_per_day"], 5, "variant figure");
+    ok(&state, &format!("{ITEMS}/7/listings")).await;
+    ok(&state, &format!("{ITEMS}/7/history")).await;
+    for route in ["", "/listings", "/history"] {
+        fails(&state, &format!("{ITEMS}/998{route}"), 404, "not_found").await;
+    }
+    db.teardown().await;
+}
+
+#[actix_web::test]
 async fn sold_per_day_is_an_estimate_over_complete_days_for_the_item_and_per_variant() {
     let clock = fixed_clock();
     let (db, state) = seeded(&clock).await;

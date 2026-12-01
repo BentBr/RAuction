@@ -18,7 +18,8 @@ use daily_fixtures::{daily, today};
 use fixtures::{HOUSE, handle, items_snapshot, snapshot, t0};
 use rauction_domain::views::{ItemFilter, ItemSort, Page};
 use rauction_domain::{HouseId, ItemId, SnapshotKind};
-use rauction_persistence::read::{item_exists, item_row, list_items};
+use rauction_persistence::catalogue::record_lookup_failed;
+use rauction_persistence::read::{item_exists, item_row, item_variants, list_items};
 use time::Duration;
 
 /// Item 1 Iron Sword in two variants (a plain one at 500 and `b:5` at 900), item 2 a
@@ -102,5 +103,42 @@ async fn an_item_exists_with_a_catalogue_row_a_listing_or_a_daily_row_in_the_hou
     assert!(!item_exists(&handle, HOUSE, ItemId(5)).await.unwrap(), "listed in another house only");
     assert!(item_exists(&handle, HouseId(2), ItemId(5)).await.unwrap(), "listed in that house");
     assert!(!item_exists(&handle, HOUSE, ItemId(99)).await.unwrap(), "nothing anywhere");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_unsold_placeholder_has_the_same_sold_per_day_as_its_variant_row() {
+    let db = seeded().await;
+    record_lookup_failed(&db.pool, ItemId(5), t0()).await.unwrap();
+    for back in [1, 2] {
+        daily(&db, HOUSE, 5, "", today() - Duration::days(back), 100, 6).await;
+    }
+    let handle = handle(&db);
+
+    let row = item_row(&handle, HOUSE, ItemId(5), today()).await.unwrap().unwrap();
+    let variants = item_variants(&handle, HOUSE, ItemId(5), today()).await.unwrap();
+
+    assert_eq!(row.name, "Item #5", "placeholder name");
+    assert_eq!(variants.len(), 1, "one priceless variant row");
+    assert_eq!(variants[0].sold_per_day, 6, "the variant row has its figure");
+    assert_eq!(row.sold_per_day, 6, "so does the item row");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_item_known_only_from_daily_rows_has_a_priceless_row() {
+    let db = seeded().await;
+    daily(&db, HOUSE, 7, "", today() - Duration::days(1), 100, 4).await;
+    let handle = handle(&db);
+
+    let row = item_row(&handle, HOUSE, ItemId(7), today()).await.unwrap().unwrap();
+    let variants = item_variants(&handle, HOUSE, ItemId(7), today()).await.unwrap();
+
+    assert_eq!((row.name.as_str(), row.min_price, row.sold_per_day), ("Item #7", None, 4));
+    assert_eq!(variants.len(), 1, "one priceless variant row");
+    assert!(
+        item_variants(&handle, HOUSE, ItemId(99), today()).await.unwrap().is_empty(),
+        "unknown"
+    );
     db.teardown().await;
 }

@@ -3,6 +3,8 @@
 //! Every failure is `{ "error": { "code", "message", "param"? } }`. Internal
 //! causes (storage, configuration) are logged and never reach the response.
 
+use std::sync::Arc;
+
 use actix_web::body::BoxBody;
 use actix_web::http::StatusCode;
 use actix_web::{HttpResponse, ResponseError};
@@ -12,7 +14,7 @@ use thiserror::Error;
 use tracing::{error, warn};
 use utoipa::ToSchema;
 
-#[derive(Debug, Error)]
+#[derive(Debug, Clone, Error)]
 pub enum ApiError {
     /// A query or path value is missing, malformed or out of range.
     #[error("invalid parameter `{param}`: {message}")]
@@ -23,9 +25,12 @@ pub enum ApiError {
     /// The database cannot be reached.
     #[error("the database is not reachable")]
     Unavailable,
+    /// The database did not answer in time.
+    #[error("the database did not answer in time")]
+    Timeout,
     /// A storage query failed.
     #[error("storage failure")]
-    Storage(#[source] PersistenceError),
+    Storage(#[source] Arc<PersistenceError>),
     /// A configured value does not fit what it is used for.
     #[error("the API is misconfigured")]
     Misconfigured,
@@ -42,11 +47,14 @@ impl From<PersistenceError> for ApiError {
     /// A database that cannot be reached or answered in time is 503; any other storage
     /// failure is an internal error.
     fn from(error: PersistenceError) -> Self {
-        if error.is_unavailable() {
+        if error.is_timeout() {
+            warn!(error = %error, "the database did not answer in time");
+            Self::Timeout
+        } else if error.is_unavailable() {
             warn!(error = %error, "the database is unavailable");
             Self::Unavailable
         } else {
-            Self::Storage(error)
+            Self::Storage(Arc::new(error))
         }
     }
 }
@@ -59,7 +67,7 @@ pub enum ErrorCode {
     InvalidParameter,
     /// HTTP 404: unknown market, item or route.
     NotFound,
-    /// HTTP 503: the database cannot be reached.
+    /// HTTP 503: the database cannot be reached or did not answer in time.
     Unavailable,
     /// HTTP 500: an internal failure; the cause is only in the server log.
     Internal,
@@ -86,7 +94,7 @@ impl ApiError {
         match self {
             Self::Invalid { .. } => ErrorCode::InvalidParameter,
             Self::NotFound(_) => ErrorCode::NotFound,
-            Self::Unavailable => ErrorCode::Unavailable,
+            Self::Unavailable | Self::Timeout => ErrorCode::Unavailable,
             Self::Storage(_) | Self::Misconfigured => ErrorCode::Internal,
         }
     }
@@ -96,6 +104,7 @@ impl ApiError {
             Self::Invalid { param, message } => (message.clone(), Some(param.clone())),
             Self::NotFound(what) => (format!("{what} not found"), None),
             Self::Unavailable => ("the database is not reachable".to_owned(), None),
+            Self::Timeout => ("the database did not answer in time".to_owned(), None),
             Self::Storage(_) | Self::Misconfigured => ("internal error".to_owned(), None),
         };
         ErrorEnvelope { error: ErrorBody { code: self.code(), message, param } }
@@ -116,7 +125,7 @@ impl ResponseError for ApiError {
         match self {
             Self::Storage(cause) => error!(error = %cause, "storage query failed"),
             Self::Misconfigured => error!("a configured value does not fit its use"),
-            Self::Invalid { .. } | Self::NotFound(_) | Self::Unavailable => {}
+            Self::Invalid { .. } | Self::NotFound(_) | Self::Unavailable | Self::Timeout => {}
         }
         HttpResponse::build(self.status_code()).json(self.envelope())
     }
@@ -158,12 +167,15 @@ mod tests {
         assert_eq!((status, &body["error"]["code"]), (404, &serde_json::json!("not_found")));
         assert!(body["error"].get("param").is_none(), "no param without one");
         assert_eq!(render(&ApiError::Unavailable).await.0, 503, "unavailable");
+        let timeout = render(&ApiError::Timeout).await;
+        assert_eq!(timeout.0, 503, "timeout");
+        assert_eq!(timeout.1["error"]["message"], "the database did not answer in time", "message");
     }
 
     #[actix_web::test]
     async fn internal_causes_never_reach_the_response() {
         let secret = PersistenceError::InvalidUrl("postgres://user:hunter2@host/db".to_owned());
-        let (status, body) = render(&ApiError::Storage(secret)).await;
+        let (status, body) = render(&ApiError::Storage(Arc::new(secret))).await;
         assert_eq!(status, 500, "status");
         assert!(!body.to_string().contains("hunter2"), "no cause text: {body}");
         assert_eq!(body["error"]["message"], "internal error", "generic message");

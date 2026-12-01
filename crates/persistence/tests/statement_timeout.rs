@@ -21,7 +21,9 @@ async fn a_query_over_the_statement_timeout_is_cancelled_and_counts_as_unavailab
 
     let slow = sqlx::query("SELECT pg_sleep(3)").execute(&*db).await.expect_err("cancelled");
 
-    assert!(PersistenceError::from(slow).is_unavailable(), "a timeout is not an internal fault");
+    let slow = PersistenceError::from(slow);
+    assert!(slow.is_unavailable(), "a timeout is not an internal fault");
+    assert!(slow.is_timeout(), "and it is reported as a timeout, not as unreachable");
     let fast = sqlx::query("SELECT 1").execute(&*db).await;
     assert!(fast.is_ok(), "the connection serves the next query: {fast:?}");
 }
@@ -48,4 +50,11 @@ fn only_connection_level_failures_are_unavailable() {
         assert_eq!(PersistenceError::from(error).is_unavailable(), unavailable, "{text}");
     }
     assert!(!PersistenceError::OutOfRange("x").is_unavailable(), "other kinds are internal");
+}
+
+#[test]
+fn a_pool_timeout_is_a_timeout_and_a_closed_pool_is_not() {
+    assert!(PersistenceError::from(sqlx::Error::PoolTimedOut).is_timeout(), "pool timeout");
+    assert!(!PersistenceError::from(sqlx::Error::PoolClosed).is_timeout(), "closed pool");
+    assert!(!PersistenceError::OutOfRange("x").is_timeout(), "other kinds");
 }

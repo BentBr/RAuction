@@ -70,9 +70,8 @@ pub async fn list_items(
 /// The listed variants of one item, cheapest first.
 ///
 /// Ties are ordered by variant; each row has its own price, quantity and sold
-/// estimate. An item that is in the
-/// catalogue but not listed gives one row without a price; an unknown item
-/// gives none.
+/// estimate. A known item ([`item_exists`](super::item_exists)) that is not
+/// listed gives one row without a price; an unknown item gives none.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -97,9 +96,11 @@ pub async fn item_variants(
     Ok(run(db, &request).await?.0)
 }
 
-/// The row the item list would show for `item` (price, quantity and sold per
-/// day over all its variants), also when nobody sells it; `None` for an item
-/// that is neither listed nor in the catalogue.
+/// The row the item list would show for `item`.
+///
+/// Price, quantity and sold per day span all its variants, also when nobody
+/// sells it; `None` for an item that [`item_exists`](super::item_exists) does
+/// not know.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -236,8 +237,18 @@ async fn rank(
                AND ($19::int4 IS NULL OR i.id = $19::int4) \
                AND NOT EXISTS (SELECT 1 FROM agg WHERE agg.item_id = i.id) \
              UNION ALL \
-             SELECT i.id, ''::text, NULL::int8, 0::int8 FROM items i \
-             WHERE i.id = $2 AND NOT EXISTS (SELECT 1 FROM cur) \
+             SELECT $2::int4, ''::text, NULL::int8, 0::int8 \
+             WHERE $2::int4 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM cur) \
+               AND (EXISTS (SELECT 1 FROM items WHERE id = $2) \
+                    OR EXISTS (SELECT 1 FROM listings WHERE house_id = $1 AND item_id = $2) \
+                    OR EXISTS (SELECT 1 FROM item_daily WHERE house_id = $1 AND item_id = $2)) \
+             UNION ALL \
+             SELECT $19::int4, ''::text, NULL::int8, 0::int8 \
+             WHERE $19::int4 IS NOT NULL AND NOT EXISTS (SELECT 1 FROM agg) \
+               AND NOT EXISTS (SELECT 1 FROM items WHERE id = $19 AND name <> '') \
+               AND (EXISTS (SELECT 1 FROM items WHERE id = $19) \
+                    OR EXISTS (SELECT 1 FROM listings WHERE house_id = $1 AND item_id = $19) \
+                    OR EXISTS (SELECT 1 FROM item_daily WHERE house_id = $1 AND item_id = $19)) \
          ), detail AS ( \
              SELECT b.item_id, b.variant, \
                     COALESCE(NULLIF(i.name, ''), 'Item #' || b.item_id::text) AS name, \

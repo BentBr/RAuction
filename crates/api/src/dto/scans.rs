@@ -18,6 +18,8 @@ pub enum ScanErrorKind {
     SourceAuth,
     /// The snapshot was fetched but storing it failed.
     Storage,
+    /// The source reported "not modified" although no snapshot is stored.
+    NoSnapshot,
     /// None of the above.
     Unknown,
 }
@@ -30,6 +32,7 @@ impl From<FailureKind> for ScanErrorKind {
             FailureKind::SourceDecode => Self::SourceDecode,
             FailureKind::SourceAuth => Self::SourceAuth,
             FailureKind::Storage => Self::Storage,
+            FailureKind::NoSnapshot => Self::NoSnapshot,
             FailureKind::Unknown => Self::Unknown,
         }
     }

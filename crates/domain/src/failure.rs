@@ -10,6 +10,10 @@ use crate::source::SourceError;
 /// Starts the stored text of a scan that fetched a snapshot but could not store it.
 pub const STORAGE_FAILURE_PREFIX: &str = "storing the snapshot failed:";
 
+/// The stored text of a scan whose source answered "not modified" although no
+/// snapshot of that endpoint is stored.
+pub const NOT_MODIFIED_WITHOUT_SNAPSHOT: &str = "not modified, but no snapshot is stored";
+
 /// The category of a stored scan failure.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FailureKind {
@@ -23,6 +27,8 @@ pub enum FailureKind {
     SourceAuth,
     /// The snapshot was fetched but storing it failed.
     Storage,
+    /// The source reported "not modified" although nothing is stored to compare with.
+    NoSnapshot,
     /// Text that matches none of the above.
     Unknown,
 }
@@ -42,6 +48,8 @@ impl FailureKind {
             Self::SourceDecode
         } else if text == "authentication failed" {
             Self::SourceAuth
+        } else if text == NOT_MODIFIED_WITHOUT_SNAPSHOT {
+            Self::NoSnapshot
         } else {
             Self::Unknown
         }
@@ -85,6 +93,21 @@ mod tests {
             "{STORAGE_FAILURE_PREFIX} duplicate key value violates constraint \"scans_ok_unique\""
         );
         assert_eq!(FailureKind::from_stored(&text), FailureKind::Storage);
+    }
+
+    #[test]
+    fn every_text_the_scanner_records_has_a_category() {
+        let recorded = [
+            SourceError::Http("x".to_owned()).to_string(),
+            SourceError::Status(500).to_string(),
+            SourceError::Decode("x".to_owned()).to_string(),
+            SourceError::Auth.to_string(),
+            format!("{STORAGE_FAILURE_PREFIX} x"),
+            NOT_MODIFIED_WITHOUT_SNAPSHOT.to_owned(),
+        ];
+        for text in recorded {
+            assert_ne!(FailureKind::from_stored(&text), FailureKind::Unknown, "{text:?}");
+        }
     }
 
     #[test]

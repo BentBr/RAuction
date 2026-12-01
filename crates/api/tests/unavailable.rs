@@ -57,6 +57,10 @@ async fn a_query_cut_off_by_the_statement_timeout_is_503_unavailable() {
     let body = fails(&state, "/api/v1/markets/1/items", 503, "unavailable").await;
 
     assert!(!body.to_string().contains("57014"), "no database detail: {body}");
+    assert_eq!(
+        body["error"]["message"], "the database did not answer in time",
+        "a timeout is not reported as unreachable: {body}"
+    );
     held.rollback().await.unwrap();
     db.teardown().await;
 }

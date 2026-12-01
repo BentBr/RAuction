@@ -23,6 +23,7 @@ regime: `rust-foundations`.
 | Sold rule (`crates/domain/src/sold.rs`) | `Outcome` (`SoldEst`, `Unknown`) and `outcome_for_missing(elapsed_secs, last_seen)`. |
 | Clock (`crates/domain/src/clock.rs`) | `Clock` trait, `SystemClock` (the one reader of the wall clock), `FixedClock::set` for tests. |
 | Schedule (`crates/domain/src/schedule.rs`) | `Schedule` and `next_check`: when an endpoint is checked next. |
+| Failures (`crates/domain/src/failure.rs`) | `FailureKind` and the named texts the scanner stores (`STORAGE_FAILURE_PREFIX`, `NOT_MODIFIED_WITHOUT_SNAPSHOT`); every stored text has a category and a test fails when one has none. |
 | Sources (`crates/domain/src/source.rs`) | `House`, `Snapshot` (`NotModified` or `Fresh { modified_at, listings, skipped }`), `SourceError` (`Http`, `Status`, `Decode`, `Auth`), `#[async_trait] AuctionSource` (`houses`, `snapshot`). |
 | Catalogue (`crates/domain/src/catalogue.rs`) | `CatalogueItem`, `ItemClass`, `CatalogueSource` (`item_page`, `item`, `classes`, `icon_url`). |
 | Deals (`crates/domain/src/deals.rs`) | `DealParams`, `DealInput`, `Deal`, `score`, `rank`. |

@@ -203,7 +203,7 @@ All routes are under `/api/v1`. Prices are integer copper, timestamps RFC 3339 i
 figure is an estimate. A success body is `{ "data": ..., "meta"?: { "page", "size", "total" } }`; every
 list is paged (`page` from 1, `size` 1 to 100, default 50). An error body is
 `{ "error": { "code", "message", "param"? } }` with `code` one of `invalid_parameter` (400, `param` names
-the value), `not_found` (404), `unavailable` (503: the database cannot be reached or a statement ran past
+the value), `not_found` (404), `unavailable` (503: the database cannot be reached, or did not answer in time because a statement ran past
 `API_DB_STATEMENT_TIMEOUT_MS`) or `internal` (500, no internal text).
 
 | Route | Returns |
@@ -216,11 +216,12 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`) |
 | `/markets/{house_id}/deals` | Suggested buys, most profitable first. Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*` |
-| `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `storage`, `unknown`) or `null`, never the stored text |
+| `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `no_snapshot`, `storage`, `unknown`) or `null`, never the stored text |
 
-An unknown `house_id` is 404, and so is an item that has neither a catalogue entry nor any listing or
-daily row in that market (listings, history and detail); a known item without rows gives an empty
-result. A malformed or out of range value is 400 and names the parameter, never 500; `search`,
+An unknown `house_id` is 404. An item is known in a market when it has a catalogue entry (placeholders
+count) or any listing or daily row there; the detail, listings and history routes all answer 404 for an
+item that is not known, and a known item without rows gives an empty result (the detail then has one
+priceless variant). A malformed or out of range value is 400 and names the parameter, never 500; `search`,
 `quality` and `variant` take at most 200 characters without control characters (the first 100 characters
 of a `search` are matched). An item row shows the lowest price of its cheapest variant,
 but its quantity and its estimated sold per day span all variants; per-variant figures are in the

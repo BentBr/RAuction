@@ -6,7 +6,8 @@
 )]
 
 use rauction_domain::{
-    AuctionSource, Clock, HouseId, STORAGE_FAILURE_PREFIX, Snapshot, SnapshotKind, SourceError,
+    AuctionSource, Clock, HouseId, NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX, Snapshot,
+    SnapshotKind, SourceError,
 };
 use rauction_persistence::{Db, MarketRow, ScanResult, markets, record_failure, store_snapshot};
 use time::OffsetDateTime;
@@ -93,7 +94,7 @@ pub async fn check_endpoint(
             touch(db, endpoint, started_at, since).await
         }
         Ok(Snapshot::NotModified) => {
-            record(db, endpoint, started_at, "not modified, but no snapshot is stored", since).await
+            record(db, endpoint, started_at, NOT_MODIFIED_WITHOUT_SNAPSHOT, since).await
         }
         Ok(Snapshot::Fresh { modified_at, listings, skipped }) => {
             let seen = Some(since.map_or(modified_at, |s| s.max(modified_at)));

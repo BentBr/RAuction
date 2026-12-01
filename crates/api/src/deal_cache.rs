@@ -14,6 +14,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rauction_domain::{Deal, DealParams, HouseId, ScanId};
 use time::{Date, Duration, OffsetDateTime};
+use tokio::sync::OnceCell;
+
+use crate::error::ApiError;
 
 /// How long an entry stays valid without a new scan.
 pub const TTL: Duration = Duration::minutes(5);
@@ -64,8 +67,27 @@ impl Entry {
     }
 }
 
-/// One computation at a time per key.
-type Gate = Arc<tokio::sync::Mutex<()>>;
+/// What one computation came to; every request that waited for it gets the same outcome.
+type Outcome = Result<Arc<Vec<Deal>>, ApiError>;
+
+/// One computation per key: the first request fills it, the others wait for it.
+type Gate = Arc<OnceCell<Outcome>>;
+
+/// Removes the gate of a key once the last request using it is done, however it ends
+/// (a result, a failure or a dropped request).
+struct GateGuard<'a> {
+    cache: &'a DealCache,
+    key: &'a DealKey,
+    /// Left empty after the drop has handed the gate back.
+    gate: Gate,
+}
+
+impl Drop for GateGuard<'_> {
+    fn drop(&mut self) {
+        let gate = std::mem::take(&mut self.gate);
+        self.cache.release(self.key, gate);
+    }
+}
 
 #[derive(Debug, Default)]
 pub struct DealCache {
@@ -114,40 +136,40 @@ impl DealCache {
     }
 
     /// The cached deals for `key`, or the result of `load`, which runs once however many
-    /// identical requests arrive meanwhile: the others wait and use its result. A failed
-    /// `load` is not cached and the next request tries again.
+    /// identical requests arrive meanwhile: the others wait and get its result, a failure
+    /// included. A failure is not cached; the next request after it tries again. A request
+    /// dropped mid-computation hands the computation to a waiting request, and leaves
+    /// nothing behind when there is none.
     ///
     /// # Errors
     /// Whatever `load` returns.
-    pub async fn get_or_compute<E, F, Fut>(
+    pub async fn get_or_compute<F, Fut>(
         &self,
         key: DealKey,
         scan: Option<ScanId>,
         now: OffsetDateTime,
         load: F,
-    ) -> Result<Arc<Vec<Deal>>, E>
+    ) -> Result<Arc<Vec<Deal>>, ApiError>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Vec<Deal>, E>>,
+        Fut: Future<Output = Result<Vec<Deal>, ApiError>>,
     {
         if let Some(hit) = self.lookup(&key, scan, now) {
             return Ok(hit);
         }
-        let gate = self.gate(&key);
-        let outcome = {
-            let _turn = gate.lock().await;
-            if let Some(hit) = self.lookup(&key, scan, now) {
-                Ok(hit)
-            } else {
-                load().await.map(|deals| {
-                    let deals = Arc::new(deals);
-                    self.store(key.clone(), scan, now, Arc::clone(&deals));
-                    deals
-                })
-            }
-        };
-        self.release(&key, &gate);
-        outcome
+        let guard = GateGuard { cache: self, key: &key, gate: self.gate(&key) };
+        guard
+            .gate
+            .get_or_init(|| async {
+                if let Some(hit) = self.lookup(&key, scan, now) {
+                    return Ok(hit);
+                }
+                let deals = Arc::new(load().await?);
+                self.store(key.clone(), scan, now, Arc::clone(&deals));
+                Ok(deals)
+            })
+            .await
+            .clone()
     }
 
     fn gates(&self) -> MutexGuard<'_, HashMap<DealKey, Gate>> {
@@ -159,13 +181,13 @@ impl DealCache {
         Arc::clone(gates.entry(key.clone()).or_default())
     }
 
-    /// Forget the gate of `key` when nobody else waits on it (the map and `gate` hold it).
-    fn release(&self, key: &DealKey, gate: &Gate) {
+    /// Hand a request's `gate` back and forget it when no other request holds it. The
+    /// request's own reference is dropped under the lock, so two requests finishing at once
+    /// cannot both see the other's reference and leave the entry behind.
+    fn release(&self, key: &DealKey, gate: Gate) {
         let mut gates = self.gates();
-        if gates
-            .get(key)
-            .is_some_and(|held| Arc::ptr_eq(held, gate) && Arc::strong_count(held) <= 2)
-        {
+        drop(gate);
+        if gates.get(key).is_some_and(|held| Arc::strong_count(held) <= 1) {
             gates.remove(key);
         }
     }
@@ -259,7 +281,7 @@ mod tests {
             for _ in 0..5 {
                 tokio::task::yield_now().await;
             }
-            Ok::<_, ()>(Vec::new())
+            Ok::<_, ApiError>(Vec::new())
         };
 
         let (a, b, c) = tokio::join!(
@@ -280,7 +302,7 @@ mod tests {
         let calls = std::sync::atomic::AtomicUsize::new(0);
         let ok = || async {
             calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Ok::<_, ()>(Vec::new())
+            Ok::<_, ApiError>(Vec::new())
         };
         let (a, b) = tokio::join!(
             cache.get_or_compute(key(7), Some(ScanId(1)), T0, ok),
@@ -290,14 +312,64 @@ mod tests {
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2, "one per key");
 
         let failing = cache
-            .get_or_compute(key(21), Some(ScanId(1)), T0, || async { Err::<Vec<Deal>, _>("boom") })
+            .get_or_compute(key(21), Some(ScanId(1)), T0, || async {
+                Err::<Vec<Deal>, ApiError>(ApiError::Unavailable)
+            })
             .await;
-        assert_eq!(failing.unwrap_err(), "boom", "the error comes back");
+        assert!(matches!(failing, Err(ApiError::Unavailable)), "the error comes back");
         assert!(cache.lookup(&key(21), Some(ScanId(1)), T0).is_none(), "nothing cached");
         let retry = cache.get_or_compute(key(21), Some(ScanId(1)), T0, ok).await;
         assert!(retry.is_ok(), "the next request computes again");
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3, "the retry queried");
         assert_eq!(cache.pending(), 0, "no gate is left behind");
+    }
+
+    #[tokio::test]
+    async fn waiters_receive_the_failure_of_the_computation_they_waited_for() {
+        let cache = DealCache::default();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let failing = || async {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            Err::<Vec<Deal>, ApiError>(ApiError::Unavailable)
+        };
+
+        let (a, b, c) = tokio::join!(
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, failing),
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, failing),
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, failing),
+        );
+
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "queried once");
+        assert!(matches!(a, Err(ApiError::Unavailable)), "the first request gets the failure");
+        assert!(matches!(b, Err(ApiError::Unavailable)), "a waiter gets the failure");
+        assert!(matches!(c, Err(ApiError::Unavailable)), "a waiter gets the failure");
+        assert_eq!(cache.pending(), 0, "no gate is left behind");
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_computation_leaves_no_gate_and_the_next_request_computes() {
+        let cache = DealCache::default();
+        let never = || async {
+            std::future::pending::<()>().await;
+            Ok::<Vec<Deal>, ApiError>(Vec::new())
+        };
+        let cancelled = tokio::time::timeout(
+            std::time::Duration::from_millis(20),
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, never),
+        )
+        .await;
+        assert!(cancelled.is_err(), "the request was dropped mid-computation");
+        assert_eq!(cache.pending(), 0, "the gate entry went with the request");
+
+        let next = cache
+            .get_or_compute(key(14), Some(ScanId(1)), T0, || async {
+                Ok::<_, ApiError>(Vec::new())
+            })
+            .await;
+        assert!(next.is_ok(), "the next request computes normally");
     }
 
     #[test]
