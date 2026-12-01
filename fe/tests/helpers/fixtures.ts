@@ -1,4 +1,4 @@
-import type { Faction, Ruleset, RulesetMarket, Scan } from '@/api/types'
+import type { Faction, Health, Ruleset, RulesetMarket, Scan } from '@/api/types'
 
 const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
 
@@ -43,6 +43,22 @@ export function scan(id: number, overrides: Partial<Scan> = {}): Scan {
         skipped_count: 2,
         status: 'ok',
         error: null,
+        ...overrides,
+    }
+}
+
+/** A healthy service; override fields per test. */
+export function health(overrides: Partial<Health> = {}): Health {
+    return {
+        status: 'ok',
+        version: '0.1.0',
+        db_ok: true,
+        db_latency_us: 1234,
+        server_duration_us: 2500,
+        scanner_ok: true,
+        last_check_age_seconds: 42,
+        last_scan_age_seconds: 300,
+        request_id: '123e4567-e89b-12d3-a456-426614174000',
         ...overrides,
     }
 }

@@ -10,5 +10,6 @@ export default {
         items: 'Items',
         item: 'Item',
         scans: 'Scans',
+        health: 'Health',
     },
 }

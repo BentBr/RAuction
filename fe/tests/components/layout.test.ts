@@ -8,7 +8,7 @@ import RulesetPicker from '@/components/layout/RulesetPicker.vue'
 import { useRulesetStore } from '@/stores/ruleset'
 
 import { respondByPath } from '../helpers/api'
-import { ruleset, rulesetMarket } from '../helpers/fixtures'
+import { health, ruleset, rulesetMarket } from '../helpers/fixtures'
 import { mountApp } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
@@ -83,14 +83,14 @@ describe('RulesetPicker', () => {
 describe('AppShell', () => {
     beforeEach(() => {
         get.mockReset()
-        respondByPath(get, { rulesets: [ruleset('pvp', { name: 'PvP' })] })
+        respondByPath(get, { rulesets: [ruleset('pvp', { name: 'PvP' })], health: health() })
     })
 
     it('links the pages and renders the current one', async () => {
         const { wrapper } = await mountApp(AppShell, { route: '/items' })
         await flushPromises()
         const links = wrapper.findAll('nav a').map((link) => link.attributes('href'))
-        expect(links).toEqual(['/deals', '/items', '/scans'])
+        expect(links).toEqual(['/deals', '/items', '/scans', '/health'])
         expect(wrapper.text()).toContain('This page is not available yet.')
     })
 
@@ -114,8 +114,8 @@ describe('AppShell', () => {
         const { router } = await mountApp(AppShell, { route: '/scans' })
         await flushPromises()
         expect(document.title).toBe('Scans · rauction')
-        await router.push('/items')
+        await router.push('/health')
         await flushPromises()
-        expect(document.title).toBe('Items · rauction')
+        expect(document.title).toBe('Health · rauction')
     })
 })

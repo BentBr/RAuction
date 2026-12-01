@@ -12,6 +12,7 @@ const links = [
     { to: '/deals', label: 'nav.deals' },
     { to: '/items', label: 'nav.items' },
     { to: '/scans', label: 'nav.scans' },
+    { to: '/health', label: 'nav.health' },
 ] as const
 </script>
 

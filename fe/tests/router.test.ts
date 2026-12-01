@@ -17,6 +17,7 @@ describe('routes', () => {
         ['/items/42', '/items/42'],
         ['/scans', '/scans'],
         ['/scans?page=2', '/scans?page=2'],
+        ['/health', '/health'],
         ['/nowhere', '/deals'],
         ['/items/abc', '/deals'],
     ])('%s ends at %s', async (path, expected) => {

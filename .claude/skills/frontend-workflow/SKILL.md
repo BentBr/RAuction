@@ -38,15 +38,15 @@ when the first chart is built (knip rejects unused dependencies). Not used: Play
 - `api/`: `client.ts` (openapi-fetch, base URL empty because the generated paths carry `/api/v1`; a middleware turns every
   non-2xx response into a typed `ApiError`), `errors.ts` (`ApiError`, `errorMessageKey`, retry rule), `queryClient.ts`,
   `unwrap.ts`, `keepPrevious.ts`, `types.ts` (aliases of generated schemas; the only place besides hooks that touches `schema`), `hooks/`
-  (one vue-query hook per call: `useRulesets`, `useScans`), `rulesetListings.ts` (which rulesets have listings, their total).
+  (one vue-query hook per call: `useRulesets`, `useScans`, `useHealth`), `rulesetListings.ts` (which rulesets have listings, their total).
 - `stores/`: Pinia for client state only. `ruleset.ts` holds the selected game ruleset key, persisted in `localStorage`
   (`rauction.ruleset`; `reconcile` keeps it while the ruleset is listed with listings, else takes the first one that has some).
 - `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is), `useDocumentTitle`, `useFactionLabel` (faction name and cities), `useSelectedRuleset` (the picked ruleset from store and query), `useFactionFilter` (`?faction=` of a ruleset's houses; default first non-empty, junk or a missing house falls back).
-- `utils/`: `money.ts` (`formatMoney`), `time.ts`, `number.ts`, `query.ts` (`parseIntParam`), `quality.ts` (`qualityVar`), `faction.ts` (`FACTIONS`, `parseFaction`), `safeStorage.ts`.
+- `utils/`: `money.ts` (`formatMoney`), `time.ts`, `number.ts`, `query.ts` (`parseIntParam`), `quality.ts` (`qualityVar`), `faction.ts` (`FACTIONS`, `parseFaction`), `duration.ts` (`formatMicrosAsMs`, `formatAge`), `safeStorage.ts`.
 - `components/common/`: `MoneyText` (dash for a non-finite number), `ItemIcon` (36 px, quality border, placeholder), `TimeText`,
   `FactionChip` (faction name in its colour, cities as tooltip and `aria-label`), `QueryState` (loading, error with retry, empty and content in one wrapper; with `hasData` a failed refetch keeps the data and shows a compact warning with retry), `ApiErrorAlert` (used by `QueryState`: code to `errors.*` key). `components/layout/`: `AppShell`, `RulesetPicker` (one option per ruleset with listings).
-- `views/`: one file per page (`ScansView` with a faction toggle; Deals, Items and Item show `PendingView` until built). `router/index.ts`: `/deals`, `/items`,
-  `/items/:itemId`, `/scans`, `/` redirects to `/deals`.
+- `views/`: one file per page (`ScansView` with a faction toggle, `HealthView`; Deals, Items and Item show `PendingView` until built). `router/index.ts`: `/deals`, `/items`,
+  `/items/:itemId`, `/scans`, `/health`, `/` redirects to `/deals`.
 - `design-system/`: `theme.ts` is the only place with colours (dark and light theme tokens incl. `quality-*`, `money-*` and `faction-*`); components use theme
   colours or `rgb(var(--v-theme-...))` (lint rule `local/no-raw-color`). `i18n/en/*.ts`: messages by area.
 

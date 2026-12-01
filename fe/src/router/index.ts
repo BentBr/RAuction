@@ -33,6 +33,12 @@ export const routes: RouteRecordRaw[] = [
         meta: { titleKey: 'nav.scans' },
         component: () => import('@/views/ScansView.vue'),
     },
+    {
+        path: '/health',
+        name: 'health',
+        meta: { titleKey: 'nav.health' },
+        component: () => import('@/views/HealthView.vue'),
+    },
     { path: '/:pathMatch(.*)*', redirect: '/deals' },
 ]
 

@@ -1,0 +1,25 @@
+export default {
+    health: {
+        title: 'Service health',
+        subtitle: 'The API, its database and the scanner. Checked every 30 seconds.',
+        status: {
+            ok: 'All systems operational',
+            degraded: 'Degraded',
+            unreachable: 'API unreachable',
+        },
+        database: 'Database',
+        databaseDown: 'down',
+        scanner: 'Scanner',
+        scannerAlive: 'alive',
+        scannerStalled: 'stalled',
+        scannerAges: 'Last check {check} ago, last scan {scan} ago.',
+        noData: 'no data yet',
+        server: 'Server',
+        network: 'Network',
+        version: 'Version',
+        requestId: 'Request id',
+        showRaw: 'Show raw response',
+        hideRaw: 'Hide raw response',
+        refresh: 'Refresh',
+    },
+}
