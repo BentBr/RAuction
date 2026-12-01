@@ -23,7 +23,7 @@ use crate::routes::{
 #[derive(Debug, OpenApi)]
 #[openapi(
     info(
-        title = "rauction API",
+        title = "RAuction API",
         description = "Read-only JSON API over the WoW Forever auction house scans. Prices \
             are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. \
             Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a \

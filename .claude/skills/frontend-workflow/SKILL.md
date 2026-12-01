@@ -1,6 +1,6 @@
 ---
 name: frontend-workflow
-description: Use when working on the rauction frontend (Vue 3 / Vuetify, strict TypeScript) - the container-only tooling rule (never run pnpm or node on the host), and the conventions for money display, estimated sold figures, i18n and URL-driven filters.
+description: Use when working on the RAuction frontend (Vue 3 / Vuetify, strict TypeScript) - the container-only tooling rule (never run pnpm or node on the host), and the conventions for money display, estimated sold figures, i18n and URL-driven filters.
 paths:
   - "fe/**"
 ---

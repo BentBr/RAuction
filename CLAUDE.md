@@ -1,4 +1,4 @@
-# rauction
+# RAuction
 
 Auction house scanner for World of Warcraft: Forever (Blizzard's official game). It scans the
 auction houses of one region (all game rulesets, each with an Alliance, Horde and Blackwater house) through Blizzard's Game Data API on a schedule, keeps

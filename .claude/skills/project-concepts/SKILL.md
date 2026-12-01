@@ -1,9 +1,9 @@
 ---
 name: project-concepts
-description: Use when working anywhere in the rauction repo and you need the lay of the land - one installation per region scanning every ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
+description: Use when working anywhere in the RAuction repo and you need the lay of the land - one installation per region scanning every ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
 ---
 
-# rauction: project concepts
+# RAuction: project concepts
 
 This skill states the domain decisions. For build and test mechanics load `rust-foundations` or `frontend-workflow`, then the
 `crate-*` skill of the crate you touch.

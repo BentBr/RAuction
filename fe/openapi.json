@@ -1,7 +1,7 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "rauction API",
+    "title": "RAuction API",
     "description": "Read-only JSON API over the WoW Forever auction house scans. Prices are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a Blackwater (neutral) house each: pick a ruleset (`/rulesets`) and compare its three factions in the ruleset routes; listings and history stay per market. Every success body is `{ data, meta? }`; every list is paged (`page` from 1, `size` 1 to 100, default 50) and carries `meta.total`; every error is `{ error: { code, message, param? } }`.",
     "license": {
       "name": "BUSL-1.1",

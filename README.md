@@ -1,4 +1,4 @@
-# rauction
+# RAuction
 
 [![CI](https://github.com/BentBr/RAuction/actions/workflows/ci.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 [![Release Please](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml)

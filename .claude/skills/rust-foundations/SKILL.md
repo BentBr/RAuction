@@ -1,13 +1,13 @@
 ---
 name: rust-foundations
-description: Use when writing, building, testing or debugging any Rust crate in rauction - the strict clippy regime (no unwrap, expect, panic, print, indexing, float arithmetic), money as copper and ratios as basis points, the injected Clock, SQLx offline cache, the Postgres test harness and scripts/cargo-in-network.sh, error and ID conventions, lockfile discipline, and the arch-tests repo rules. Load before touching code under crates/.
+description: Use when writing, building, testing or debugging any Rust crate in RAuction - the strict clippy regime (no unwrap, expect, panic, print, indexing, float arithmetic), money as copper and ratios as basis points, the injected Clock, SQLx offline cache, the Postgres test harness and scripts/cargo-in-network.sh, error and ID conventions, lockfile discipline, and the arch-tests repo rules. Load before touching code under crates/.
 paths:
   - "crates/**"
   - "Cargo.toml"
   - "clippy.toml"
 ---
 
-# Rust foundations (rauction workspace)
+# Rust foundations (RAuction workspace)
 
 Cross-cutting backend conventions. For one crate's internals also load its `crate-*` skill; for the
 domain see `project-concepts`. Method: superpowers:systematic-debugging for bugs,
