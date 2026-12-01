@@ -48,7 +48,7 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
   other failure is an error, an ID that is not a positive `i32` is `None` without a request.
 - Number reading: only item class and subclass IDs read an unsigned 32-bit value as negative
   (`4294967295` is `-1`). Item, media and level values outside the `i32` range are missing; an auction
-  or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`).
+  or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`). An auction whose modifier type or value or bonus list ID does not fit `i32` is skipped and counted too (the snapshot still decodes).
 - A house without an `auctions` key is an empty snapshot; house names are plain text or one text per
   locale.
 
