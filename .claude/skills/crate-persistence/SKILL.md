@@ -75,8 +75,8 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   house or any daily row, else `None`.
 - `lookup_failures::{record_failed, clear_failed, LookupKind}` (table `lookup_failures`, migration 0017, one row per item and
   pass `name`, `recheck`, `icon`, `tooltip`, no foreign key): `items_to_resolve`, `items_due_for_name_check`,
-  `items_missing_icon` and `items_needing_tooltip` list items without a failure first and the longest-failed last
-  (`ORDER BY failed_at NULLS FIRST`, then their usual order); a success deletes the row.
+  `items_missing_icon` and `items_needing_tooltip` list items without a failure first (in their usual order, which keeps the plan that stops at the limit) and only fill up with
+  failed ones, never tried first, then the oldest failure, the most recently failed last (two steps, `crates/persistence/src/candidates.rs`); the listing window is probed per item with `EXISTS`; a success deletes the row, `prune_batch` removes rows older than the discovery window (`Pruned::lookup_failures`). No foreign key: the name pass fails on items without a catalogue row. The tooltip due rule is the SQL function `item_tooltip_needs_fetch` (migration 0018).
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
   a table delivered a full batch. A row exactly on the boundary stays; active listings are never pruned.

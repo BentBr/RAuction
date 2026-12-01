@@ -210,8 +210,9 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 - Syncs the item catalogue at start and then daily, in its own task. The item classes and the search pages
   need no listings and run at once; the passes on listed items (the lookups below, tooltips and icons) wait
   for the first scan round to store its listings, at most 30 minutes (a failing or very slow first round does
-  not hold them back), then run. A sync that finds no listing at all is repeated after 10 minutes instead of
-  after a day. On a fresh database, names of items the search missed, tooltips and icons therefore appear
+  not hold them back), then run; when listings are already stored (a restart) they run at once. A sync that
+  finds no listing at all repeats only these passes after 10 minutes instead of waiting a day, and a failed
+  search does not keep them from running (it is retried after an hour). On a fresh database, names of items the search missed, tooltips and icons therefore appear
   roughly one scan round plus the lookup time after the start (the lookups run at
   `ITEM_LOOKUPS_PER_SECOND`; the first fill of a large catalogue takes tens of minutes) and are not delayed
   to the next day. The sync: item search pages, a lookup of
@@ -241,16 +242,24 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   that first sighting, whichever pass sees it (the re-check of the name or the tooltip pass); a different worse
   result starts the wait over, so results that alternate never replace the stored tooltip. A failed request
   stores nothing; the item is recorded as failed (table `lookup_failures`, per pass) and the next candidate
-  list asks never-tried items first and the longest-failed last, so a few items that always fail cannot keep
-  the ones behind them from being served. The tooltip, name and icon passes end for the sync after 5 failed
-  requests in a row that say the service is unavailable or throttling (connection or timeout errors, HTTP 429
-  and 5xx); an error of one item (a body that does not decode, another 4xx), "not found" and any answer
-  skip the item without counting and reset the count. One `item tooltip pass finished` log line gives `looked_up`,
+  list asks never-tried items first, then the oldest failure, the most recently failed last, so a few items
+  that always fail cannot keep the ones behind them from being served (the daily prune removes failures older
+  than the 8 day discovery window; no foreign key, because the name pass also fails on items without a
+  catalogue row). The tooltip, name and icon passes end for the sync after 5 failed requests in a row that say
+  the service is unavailable or throttling (connection or timeout errors, HTTP 408, 429 and 5xx). An error of
+  one item (a body that does not decode, another 4xx) leaves that count unchanged and has its own limit: after
+  100 such errors in a row the pass ends for the sync with a log line (a changed response format or a
+  blanket refusal must not walk through every candidate); "not found" and any answer reset both counts. One `item tooltip pass finished` log line gives `looked_up`,
   `stored`, `missed`, `failed` and `stopped_by_failures`.
 - Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
 - `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
-- Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
-  check time. They never contain the client secret, the token or the database URL.
+- Logs go to `docker compose logs scanner`. Inside the hot window every endpoint has its own retry time, so
+  scan rounds fire every few seconds: a round that stored, failed or rejected something is an info
+  `scan round` line with the counts and the next check time; quiet rounds are debug lines (set `RUST_LOG=debug`
+  to see them) and one info line at most every 10 minutes sums them up ("N checks since the last summary, all
+  unchanged", with the next expected publication). The catalogue passes (search, names, re-checks, tooltips,
+  icons) log a start line, a progress line every 1,000 items or 60 seconds, and a summary line when the sync
+  ends. They never contain the client secret, the token or the database URL.
 
 ## API
 
