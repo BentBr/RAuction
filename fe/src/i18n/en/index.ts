@@ -11,6 +11,7 @@ import money from './money'
 import ruleset from './ruleset'
 import scans from './scans'
 import theme from './theme'
+import tooltip from './tooltip'
 import variant from './variant'
 
 export default {
@@ -27,5 +28,6 @@ export default {
     ...ruleset,
     ...scans,
     ...theme,
+    ...tooltip,
     ...variant,
 }
