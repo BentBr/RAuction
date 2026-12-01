@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import ItemName from '@/components/items/ItemName.vue'
+import source from '@/components/items/ItemName.vue?raw'
 
 import { mountApp } from '../helpers/mount'
 
@@ -33,11 +34,10 @@ describe('ItemName', () => {
         expect(wrapper.find('.item-name__variant').exists()).toBe(false)
     })
 
-    it('underlines the name only on hover and keyboard focus', async () => {
-        const css = (await import('node:fs')).readFileSync('src/components/items/ItemName.vue', 'utf8')
-        const rules = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => [selector?.trim(), body])
+    it('underlines the name only on hover and keyboard focus', () => {
+        const rules = [...source.matchAll(/([^{}]+)\{([^}]*)\}/g)].map(([, selector, body]) => [selector?.trim(), body])
         const underlined = rules.filter(([, body]) => body?.includes('underline')).map(([selector]) => selector)
         expect(underlined).toEqual(['.item-name:hover .item-name__text,\n.item-name:focus-visible .item-name__text'])
-        expect(css.match(/\.item-name__variant \{/g)).toHaveLength(1)
+        expect(source.match(/\.item-name__variant \{/g)).toHaveLength(1)
     })
 })

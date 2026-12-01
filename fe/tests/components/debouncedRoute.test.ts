@@ -32,10 +32,19 @@ describe('a pending value of a field that goes away', () => {
         get.mockResolvedValue({ data: { data: [], meta: { page: 1, size: 100, total: 0 } } })
         const { wrapper, router } = await mountApp(ItemFilters, { route: '/items/1' })
         await flushPromises()
-        await wrapper.get('input[type="search"]').setValue('sword')
         await router.push('/items/2')
-        await new Promise((resolve) => setTimeout(resolve, 450))
-        expect(router.currentRoute.value.fullPath).toBe('/items/2')
+        await router.push('/items/1')
+        await flushPromises()
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        try {
+            await wrapper.get('input[type="search"]').setValue('sword')
+            const pushed = router.push('/items/2')
+            await vi.advanceTimersByTimeAsync(450)
+            await pushed
+            expect(router.currentRoute.value.fullPath).toBe('/items/2')
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('is dropped when the route changed first, so the page the user went back to keeps its URL', async () => {
