@@ -25,11 +25,20 @@ describe('AppFooter', () => {
         expect(company.attributes('rel')).toContain('noopener')
     })
 
-    it('reads the current year, not a fixed one', async () => {
-        vi.useFakeTimers({ toFake: ['Date'] })
-        vi.setSystemTime(new Date('2031-06-15T12:00:00Z'))
-        const { wrapper } = await mountApp(AppFooter)
+    it('reads the year from the clock it is given', async () => {
+        const { wrapper } = await mountApp(AppFooter, { props: { now: new Date(2031, 5, 15, 12).getTime() } })
         expect(wrapper.get('.app-footer__copyright').text()).toBe('© 2031 Slothlike. All rights reserved.')
+    })
+
+    it('follows the app clock across a year change', async () => {
+        vi.useFakeTimers({
+            toFake: ['Date', 'setInterval', 'clearInterval'],
+            now: new Date(2026, 11, 31, 23, 59, 30).getTime(),
+        })
+        const { wrapper } = await mountApp(AppFooter)
+        expect(wrapper.get('.app-footer__copyright').text()).toContain('© 2026')
+        await vi.advanceTimersByTimeAsync(60_000)
+        expect(wrapper.get('.app-footer__copyright').text()).toContain('© 2027')
     })
 
     it('says what it is built with, with a decorative icon before each name', async () => {
@@ -51,6 +60,7 @@ describe('AppFooter', () => {
         expect(source).toMatch(/font-size: 13px/)
         expect(source).toMatch(/flex-wrap: wrap/)
         expect(source).toMatch(/height: 1\.2em/)
+        expect(source).toMatch(/\.app-footer__company \{[^}]*text-decoration: underline/)
         expect(source).toMatch(/CC0/)
         expect(source).toContain('@/assets/brand/ferris.svg')
         expect(source).toContain('@/assets/brand/vue.svg')

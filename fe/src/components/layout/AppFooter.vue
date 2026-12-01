@@ -1,5 +1,8 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { useNow } from '@/composables/useNow'
 
 // Small brand icons next to the names of the stack. The assets are imported so the build hashes their URLs.
 //   Ferris: CC0, from rustacean.net (the unofficial Rust mascot).
@@ -9,7 +12,10 @@ import vueIcon from '@/assets/brand/vue.svg'
 
 /** The footer of every page: copyright with the company link, and what the app is built with. */
 const { t } = useI18n()
-const year = new Date().getFullYear()
+/** `now` is the current time in ms; the app clock when not given. */
+const props = defineProps<{ now?: number }>()
+const now = useNow(() => props.now)
+const year = computed(() => new Date(now.value).getFullYear())
 // Names, the same in every language.
 const COMPANY = 'Slothlike'
 const RUST = 'Rust'
@@ -54,13 +60,12 @@ const VUE = 'Vue.js'
 }
 .app-footer__company {
     color: inherit;
-    text-decoration: none;
-    border-bottom: 1px dashed transparent;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }
 .app-footer__company:hover,
 .app-footer__company:focus-visible {
     color: rgb(var(--v-theme-primary));
-    border-bottom-color: currentColor;
 }
 .app-footer__stack {
     display: inline-flex;
