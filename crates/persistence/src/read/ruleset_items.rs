@@ -40,7 +40,7 @@ struct Request<'a> {
 /// lowest price across the factions; `listed_only` means listed by at least one faction, off
 /// it also lists named catalogue items nobody sells. Sorting is by the chosen column then item
 /// ID; prices, the spread and missing values come last in either direction. Sorting by sold
-/// per day uses the sum of the three factions' estimates.
+/// per day uses the sum of the selected factions' estimates.
 ///
 /// `query.factions` narrows everything derived across factions to the selected ones: the lowest
 /// price, the spread (only with two selected factions listing the item), `listed_only`, the

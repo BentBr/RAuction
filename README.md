@@ -184,6 +184,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `API_DB_STATEMENT_TIMEOUT_MS` | `5000` | Milliseconds after which the database cancels a statement of the API (1 to 600000), so a slow query cannot hold a connection indefinitely; the request answers 503 |
 | `RUST_LOG` | `info,sqlx::query=error` | Log filter of the API and of the scanner (compose passes it to the API; the scanner reads it from `.env`) |
 | `HTTP_PORT` | `8080` | Published HTTP port |
+| `FE_PNPM_STORE` | named volume `fe-pnpm` | Absolute host directory the compose `node` tooling service mounts as its pnpm store and corepack home instead of the named volume; CI sets it to a directory it caches. Leave it unset locally |
 | `HTTP_BIND` | `127.0.0.1` | Address the production frontend port is bound to (`compose.prod.yaml` only); `0.0.0.0` opens it to the network, the default suits a reverse proxy on the same host |
 | `RAUCTION_VERSION` | `latest` | Image tag of the published images (`compose.prod.yaml` only), for example `0.1.0` |
 
@@ -271,8 +272,10 @@ Security notes: the API has no authentication, so it binds to the compose networ
 through the frontend's proxy or a reverse proxy, never published to the internet as it is. It connects
 with the role of the other services, which may write, but every one of its database connections is
 opened with `default_transaction_read_only = on`, so Postgres refuses any write made through it. It
-therefore only checks the installation region (a database without a stored region passes; the scanner
-stores it) and never writes it. The scanner and the migrator connect normally.
+therefore only checks the installation region and never writes it. A database that stores no region
+yet passes the check, so an API started against an empty database accepts any `BNET_REGION` until
+the scanner has stored one; from then on a different region is refused at the API's next start. The
+scanner and the migrator connect normally.
 
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.

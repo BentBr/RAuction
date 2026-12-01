@@ -96,13 +96,13 @@ pub type RulesetHouses = PerFaction<Option<HouseId>>;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RulesetItemSort {
     Name,
-    /// The lowest price across the three factions.
+    /// The lowest price across the selected factions.
     LowestPrice,
     /// The price in one faction's house.
     Price(Faction),
-    /// The units listed over the three factions.
+    /// The units listed over the selected factions.
     Quantity,
-    /// The sum of the three factions' estimated sold per day.
+    /// The sum of the selected factions' estimated sold per day.
     SoldPerDay,
     /// Highest faction price minus lowest; items listed by fewer than two factions have none.
     Spread,
