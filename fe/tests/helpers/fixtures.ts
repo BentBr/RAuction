@@ -7,7 +7,6 @@ import type {
     HistoryPoint,
     Health,
     ItemVariant,
-    VariantLabel,
     Listing,
     Ruleset,
     RulesetDeal,
@@ -16,6 +15,7 @@ import type {
     RulesetMarket,
     Scan,
 } from '@/api/types'
+import type { VariantLabel } from '@/utils/variants'
 
 const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
 

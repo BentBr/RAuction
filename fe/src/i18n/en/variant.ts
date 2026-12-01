@@ -7,7 +7,6 @@ export default {
         levelOnly: 'Level {level}',
         named: '{name} ({stats})',
         listSeparator: ', ',
-        partSeparator: ' · ',
         stats: {
             agility: 'Agility',
             strength: 'Strength',

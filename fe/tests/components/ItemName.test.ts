@@ -21,6 +21,13 @@ describe('ItemName', () => {
         expect(wrapper.get('.item-name__variant').text()).toBe('b:5,12742')
     })
 
+    it('reads the caption from the variant label and keeps the raw key in the link', async () => {
+        const variantLabel = { name: 'of the Monkey', stats: ['agility', 'stamina'], level: 16 }
+        const { wrapper } = await mountApp(ItemName, { props: { ...BASE, variant: 'b:5,12742', variantLabel } })
+        expect(wrapper.get('a').attributes('href')).toBe('/items/7?variant=b:5,12742')
+        expect(wrapper.get('.item-name__variant').text()).toBe('of the Monkey (Agility, Stamina) · level 16')
+    })
+
     it('opens the item on the given house, after the variant', async () => {
         const { wrapper } = await mountApp(ItemName, { props: { ...BASE, faction: 'horde' } })
         expect(wrapper.get('a').attributes('href')).toBe('/items/7?faction=horde')

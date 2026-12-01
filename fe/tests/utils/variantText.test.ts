@@ -44,7 +44,10 @@ describe('variantLabels', () => {
         const label = { name: 'of Fire', stats: [], level: null }
         const map = variantLabels([
             [{ variant: 'b:1', variant_label: null }],
-            [{ variant: 'b:1', variant_label: label }, { variant: '', variant_label: null }],
+            [
+                { variant: 'b:1', variant_label: label },
+                { variant: '', variant_label: null },
+            ],
         ])
         expect(map.get('b:1')).toEqual(label)
         expect(map.get('')).toBeNull()

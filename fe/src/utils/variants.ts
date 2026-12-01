@@ -1,8 +1,13 @@
-import type { VariantLabel } from '@/api/types'
-
 interface VariantFigures {
     variant: string
     min_price: number | null
+}
+
+/** What the game data tells about a variant key; the stats are snake_case words. */
+export interface VariantLabel {
+    name: string | null
+    stats: string[]
+    level: number | null
 }
 
 /** A variant's label as the API sends it; `null` when the key is unknown. */
@@ -34,7 +39,7 @@ export function variantText(key: string, label: MaybeVariantLabel, translator: V
     if (name === null) return level === null ? key : t('variant.levelOnly', { level })
     const joined = stats.map((stat) => statText(stat, translator)).join(t('variant.listSeparator'))
     const head = stats.length === 0 ? name : t('variant.named', { name, stats: joined })
-    return level === null ? head : `${head}${t('variant.partSeparator')}${t('variant.level', { level })}`
+    return level === null ? head : `${head}${t('common.separator')}${t('variant.level', { level })}`
 }
 
 /** The label of each variant over the factions (the first one known wins), keyed by variant. */
