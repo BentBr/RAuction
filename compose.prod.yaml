@@ -8,10 +8,20 @@ name: rauction
 # POSTGRES_DB, the other BNET_*, SCAN_*, RETENTION_* and DEALS_* variables (defaults in
 # the README) and RAUCTION_VERSION to pin the image version (default: latest).
 
+# Rotated json-file logs for every service, so container logs cannot fill the disk.
+x-logging: &logging
+    driver: json-file
+    options:
+        max-size: 10m
+        max-file: "3"
+
 services:
     postgres:
         image: postgres:18-alpine
         restart: unless-stopped
+        logging: *logging
+        # Docker's default 64 MB of shared memory is too small for parallel queries and big sorts.
+        shm_size: 256mb
         # Only the database credentials reach this container, not the Blizzard secret.
         environment:
             POSTGRES_USER: ${POSTGRES_USER:-rauction}
@@ -31,6 +41,7 @@ services:
     # Applies the migrations once and exits.
     migrator:
         image: ghcr.io/bentbr/rauction-migrator:${RAUCTION_VERSION:-latest}
+        logging: *logging
         environment:
             DATABASE_URL: &database_url postgres://${POSTGRES_USER:-rauction}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-rauction}
         depends_on:
@@ -41,6 +52,7 @@ services:
     # The scan loop, the catalogue sync and pruning. Publishes no port.
     scanner:
         image: ghcr.io/bentbr/rauction-scanner:${RAUCTION_VERSION:-latest}
+        logging: *logging
         env_file:
             - path: .env
               required: false
@@ -66,6 +78,7 @@ services:
     # BNET_HOUSE_SETS values of the .env next to this file are passed on.
     api:
         image: ghcr.io/bentbr/rauction-api:${RAUCTION_VERSION:-latest}
+        logging: *logging
         environment:
             DATABASE_URL: *database_url
             # Only non-secret settings reach the API; the Blizzard credentials stay with
@@ -102,6 +115,7 @@ services:
     # published port; bind it to a reverse proxy (default loopback only, HTTP_BIND=0.0.0.0 opens it).
     fe:
         image: ghcr.io/bentbr/rauction-fe:${RAUCTION_VERSION:-latest}
+        logging: *logging
         ports:
             - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
         depends_on:

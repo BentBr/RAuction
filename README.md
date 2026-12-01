@@ -116,7 +116,7 @@ docker compose -f compose.prod.yaml pull
 docker compose -f compose.prod.yaml up -d
 ```
 
-Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
+Every service logs through Docker's `json-file` driver rotated at 10 MB and 3 files, and Postgres gets 256 MB of shared memory (`shm_size`). Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
 stop scanner` lets the current house finish before it exits. Check the file with
 `POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
 (dummy values; CI runs the same check).
