@@ -476,7 +476,7 @@ describe('ItemView listings', () => {
         expect(wrapper.findAll('section[aria-label="Current listings"] tbody tr')).toHaveLength(2)
     })
 
-    it('disables a faction without a house', async () => {
+    it('marks a faction without a house as unavailable', async () => {
         const item = rulesetItemDetail(42, {
             alliance: factionDetail(null, [variant('', null)], { house_id: null }),
             horde: factionDetail(5000, undefined, { house_id: HORDE }),
@@ -484,7 +484,8 @@ describe('ItemView listings', () => {
         respond({ item })
         const { wrapper } = await mountItem()
         const buttons = wrapper.findAll('section[aria-label="Current listings"] .faction-toggle button')
-        expect(buttons[0]?.attributes('disabled')).toBeDefined()
+        expect(buttons[0]?.attributes('aria-disabled')).toBe('true')
+        expect(buttons[0]?.attributes('disabled')).toBeUndefined()
     })
 
     it('pages the listings through the URL', async () => {

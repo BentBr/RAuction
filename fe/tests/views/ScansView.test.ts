@@ -262,16 +262,53 @@ describe('ScansView faction toggle', () => {
         })
     })
 
-    it('disables a faction whose house is not stored and ignores it in the URL', async () => {
+    it('marks a faction whose house is not stored as unavailable and ignores it in the URL', async () => {
         const markets = [rulesetMarket('alliance'), rulesetMarket('neutral')]
         respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
         const { wrapper } = await mountScans('/scans?faction=horde')
-        expect(buttons(wrapper).map((button) => button.attributes('disabled') !== undefined)).toEqual([
-            false,
-            true,
-            false,
+        expect(buttons(wrapper).map((button) => button.attributes('aria-disabled'))).toEqual([
+            undefined,
+            'true',
+            undefined,
         ])
         expect(get).toHaveBeenCalledWith(SCANS, scanParams(110))
+    })
+
+    it('keeps an unavailable faction focusable and does nothing when it is chosen', async () => {
+        const markets = [rulesetMarket('alliance'), rulesetMarket('neutral')]
+        respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
+        const { wrapper, router } = await mountScans()
+        const horde = buttons(wrapper)[1]
+        expect(horde?.attributes('disabled')).toBeUndefined()
+        expect(horde?.attributes('tabindex')).not.toBe('-1')
+        await horde?.trigger('click')
+        await flushPromises()
+        expect(router.currentRoute.value.query).toEqual({})
+        expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(110))
+    })
+
+    it('shows the explanation of an unavailable house when its button gets keyboard focus', async () => {
+        const markets = [rulesetMarket('alliance'), rulesetMarket('neutral')]
+        respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
+        const { wrapper } = await mountScans()
+        await buttons(wrapper)[1]?.trigger('focus')
+        await vi.waitFor(() => {
+            expect(document.body.textContent).toContain('No auction house data for this faction yet.')
+            expect(document.querySelector('.v-tooltip .v-overlay__content')).not.toBeNull()
+        })
+    })
+
+    it('says in visible text, not only in a tooltip, which house has no data', async () => {
+        const markets = [rulesetMarket('alliance'), rulesetMarket('neutral')]
+        respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
+        const { wrapper } = await mountScans()
+        expect(wrapper.get('.faction-toggle__note').text()).toBe('No auction house data yet for: Horde.')
+    })
+
+    it('shows no such note when every house has data', async () => {
+        respondWith([scan(1)])
+        const { wrapper } = await mountScans()
+        expect(wrapper.find('.faction-toggle__note').exists()).toBe(false)
     })
 
     it('names the cities on every house button and says why a missing house is disabled', async () => {
