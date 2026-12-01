@@ -14,7 +14,7 @@ const BUCKETS: [TimeLeft; 4] =
 
 /// Active listings of this house and kind that are staged with a lower quantity
 /// sold the difference at the price they had; a listing priced at 0 or below (stored before
-/// such auctions were skipped) is no sale. Must run before [`upsert`].
+/// such auctions were skipped) is no sale. Must run before [`update_changed`] writes the new quantities.
 const DECREASES: &str = "\
 INSERT INTO sales_est (scan_id, house_id, item_id, variant, quantity, unit_price, at, auction_id, cause)
 SELECT $1::int8, $2::int4, l.item_id, l.variant, l.quantity - s.quantity, l.unit_price,
@@ -27,7 +27,7 @@ WHERE l.house_id = $2::int4 AND l.kind = $3::text AND l.ended_at IS NULL
 /// Staged listings whose stored row is already ended come back: the sale that
 /// was recorded when they vanished was phantom. Its `vanished` rows go (the
 /// `decrease` rows are real and stay) and are returned so the daily rows of
-/// their days can be recomputed. Must run before [`upsert`] reactivates them.
+/// their days can be recomputed. Must run before [`update_changed`] reactivates them.
 const RETRACT: &str = "\
 DELETE FROM sales_est e
 USING listings l, scan_listing s

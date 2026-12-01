@@ -68,19 +68,18 @@ impl<'a> Columns<'a> {
     }
 }
 
-/// Settings for the rest of the snapshot's transaction only (`SET LOCAL`), so no other work
-/// of the connection's later users inherits them.
+/// A larger `work_mem` for the rest of the snapshot's transaction only (`SET LOCAL`), so the
+/// per-item sorts of the statistics (medians) and the joins against the staged listings stay in
+/// memory instead of spilling to temporary files, and no later user of the connection inherits it.
 ///
-/// - `synchronous_commit = off`: the commit returns before its write-ahead log reaches the
-///   disk. A crash can lose the last committed snapshots, never corrupt or half-store one; the
-///   market keeps its older modified time, so the next check fetches the snapshot again.
-/// - `work_mem`: the per-item sorts of the statistics (medians) and the joins against the staged
-///   listings stay in memory instead of spilling to temporary files.
+/// The commit stays synchronous on purpose: the scanner keeps each endpoint's newest stored
+/// publication in memory and asks Blizzard with `If-Modified-Since` for it. A commit lost in a
+/// crash of Postgres alone (the scanner keeps running) would be answered 304 at the next check
+/// and that publication never stored.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub(crate) async fn tune_session(conn: &mut PgConnection) -> Result<(), PersistenceError> {
-    sqlx::query!("SET LOCAL synchronous_commit = off").execute(&mut *conn).await?;
     sqlx::query!("SET LOCAL work_mem = '64MB'").execute(&mut *conn).await?;
     Ok(())
 }
