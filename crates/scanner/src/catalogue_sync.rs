@@ -7,7 +7,9 @@ use std::time::Duration;
 
 use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
 use rauction_persistence::Db;
-use rauction_persistence::catalogue::{items_missing_icon, set_icon, upsert_classes, upsert_items};
+use rauction_persistence::catalogue::{
+    has_active_listings, items_missing_icon, set_icon, upsert_classes, upsert_items,
+};
 use rauction_persistence::lookup_failures::LookupKind;
 use tracing::{info, warn};
 
@@ -52,13 +54,76 @@ pub async fn sync_catalogue(
     if stop.is_requested() {
         return Ok(0);
     }
+    let settings = CatalogueSettings { lookups_per_second, recheck_days, tooltip_recheck_days };
+    let searched = sync_search(db, source, clock, stop).await?;
+    let listed = sync_listed(db, source, clock, &settings, searched, stop).await?;
+    Ok(searched.saturating_add(listed.found))
+}
+
+/// The pace and re-check periods of the passes that work on listed items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CatalogueSettings {
+    /// Items looked up per second.
+    pub lookups_per_second: u32,
+    /// Days after which a fallback-named item and a Classic tooltip are looked up again.
+    pub recheck_days: u16,
+    /// Days after which a Forever tooltip is fetched again.
+    pub tooltip_recheck_days: u16,
+}
+
+/// What the passes on listed items did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ListedSync {
+    /// Items stored by single lookups of items the search missed.
+    pub found: u64,
+    /// Whether any listing exists. Without one the passes had nothing to work on, so the
+    /// sync is worth repeating soon, not only after the usual period.
+    pub had_listings: bool,
+}
+
+/// The first part of the sync, which needs no listings: the item classes and every item of
+/// the catalogue search. Returns the number of items stored.
+///
+/// # Errors
+/// As [`sync_catalogue`].
+pub async fn sync_search(
+    db: &Db,
+    source: &dyn CatalogueSource,
+    clock: &dyn Clock,
+    stop: &Shutdown,
+) -> Result<u64, ScannerError> {
+    if stop.is_requested() {
+        return Ok(0);
+    }
     upsert_classes(db, &source.classes().await?).await?;
-    let pause = lookup_pause(lookups_per_second);
-    let searched = sync_items(db, source, clock, stop).await?;
+    sync_items(db, source, clock, stop).await
+}
+
+/// The second part of the sync, which works on listed items.
+///
+/// Single lookups of the listed items
+/// the search missed, the re-check of fallback names, tooltips and icons. `searched` is only
+/// reported in the log line.
+///
+/// # Errors
+/// As [`sync_catalogue`].
+pub async fn sync_listed(
+    db: &Db,
+    source: &dyn CatalogueSource,
+    clock: &dyn Clock,
+    settings: &CatalogueSettings,
+    searched: u64,
+    stop: &Shutdown,
+) -> Result<ListedSync, ScannerError> {
+    let had_listings = has_active_listings(db).await?;
+    let pause = lookup_pause(settings.lookups_per_second);
     let looked_up = run_pass(db, source, clock, pause, stop, Pass::Missing).await?;
-    let rechecked =
-        run_pass(db, source, clock, pause, stop, Pass::Recheck { days: recheck_days }).await?;
-    let periods = TooltipPeriods { classic_days: recheck_days, forever_days: tooltip_recheck_days };
+    let recheck = Pass::Recheck { days: settings.recheck_days };
+    let rechecked = run_pass(db, source, clock, pause, stop, recheck).await?;
+    let periods = TooltipPeriods {
+        classic_days: settings.recheck_days,
+        forever_days: settings.tooltip_recheck_days,
+    };
     run_tooltip_pass(db, source, clock, pause, stop, periods).await?;
     let icons = sync_icons(db, source, clock, pause, stop).await?;
     info!(
@@ -67,10 +132,11 @@ pub async fn sync_catalogue(
         unresolved = looked_up.unresolved,
         rechecked = rechecked.found.saturating_add(rechecked.unresolved),
         icons,
+        had_listings,
         interrupted = stop.is_requested(),
         "catalogue sync finished"
     );
-    Ok(searched.saturating_add(looked_up.found))
+    Ok(ListedSync { found: looked_up.found, had_listings })
 }
 
 async fn sync_items(

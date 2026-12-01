@@ -294,6 +294,20 @@ pub async fn items_missing_icon(
     Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
 }
 
+/// Whether any listing is active: the scanner has stored a snapshot and the passes that work
+/// on listed items have something to look at.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn has_active_listings(pool: &PgPool) -> Result<bool, PersistenceError> {
+    let any = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM listings WHERE ended_at IS NULL) AS \"any!\""
+    )
+    .fetch_one(pool)
+    .await?;
+    Ok(any)
+}
+
 /// Store the icon URL of an item. `None` stores an empty string: the item was
 /// looked up and has no icon, so it is not looked up again.
 ///

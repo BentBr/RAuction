@@ -15,8 +15,8 @@ use fixtures::{item, t0};
 use listed::daily_row;
 use rauction_domain::{CatalogueItem, ItemClass, ItemId};
 use rauction_persistence::catalogue::{
-    items_missing_icon, items_to_resolve, record_lookup_failed, set_icon, upsert_classes,
-    upsert_items,
+    has_active_listings, items_missing_icon, items_to_resolve, record_lookup_failed, set_icon,
+    upsert_classes, upsert_items,
 };
 use time::OffsetDateTime;
 use time::macros::datetime;
@@ -393,5 +393,14 @@ async fn named_items_are_not_queried_again_by_either_pass() {
 
     assert!(items_to_resolve(&db.pool, retry_before(later), 10).await.unwrap().is_empty());
     assert!(items_missing_icon(&db.pool, retry_before(t0()), 10).await.unwrap().is_empty());
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn active_listings_are_detected_and_an_empty_database_has_none() {
+    let db = TestDb::new().await;
+    assert!(!has_active_listings(&db.pool).await.unwrap(), "nothing scanned yet");
+    list_items(&db, &[1]).await;
+    assert!(has_active_listings(&db.pool).await.unwrap(), "one active listing");
     db.teardown().await;
 }

@@ -207,7 +207,14 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
-- Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
+- Syncs the item catalogue at start and then daily, in its own task. The item classes and the search pages
+  need no listings and run at once; the passes on listed items (the lookups below, tooltips and icons) wait
+  for the first scan round to store its listings, at most 30 minutes (a failing or very slow first round does
+  not hold them back), then run. A sync that finds no listing at all is repeated after 10 minutes instead of
+  after a day. On a fresh database, names of items the search missed, tooltips and icons therefore appear
+  roughly one scan round plus the lookup time after the start (the lookups run at
+  `ITEM_LOOKUPS_PER_SECOND`; the first fill of a large catalogue takes tens of minutes) and are not delayed
+  to the next day. The sync: item search pages, a lookup of
   every item without a row that was listed in the last 8 days and the search misses (the main static
   namespace first, then `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder,
   outside every real category, that is asked for again after 7 days whether it is still listed or not), a

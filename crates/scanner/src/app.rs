@@ -2,27 +2,22 @@
 //! task and signal handling.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use rauction_blizzard::BlizzardClient;
-use rauction_domain::{AuctionSource, Clock, Schedule, SystemClock};
+use rauction_domain::{AuctionSource, CatalogueSource, Clock, Schedule, SystemClock};
 use rauction_persistence::{Db, ensure_installation};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing::{error, info};
 
-use crate::catalogue_sync::sync_catalogue;
+use crate::catalogue_loop::{CatalogueTiming, catalogue_loop};
+use crate::catalogue_sync::CatalogueSettings;
 use crate::error::ScannerError;
 use crate::prune::{PruneLimits, prune_loop};
 use crate::runner::Scanner;
 use crate::scan::ScanReport;
 use crate::settings::{Settings, blizzard_config, house_sets, schedule};
 use crate::shutdown::{Shutdown, ShutdownTrigger};
-
-/// The catalogue is synced again after this long.
-const CATALOGUE_PERIOD: Duration = Duration::from_hours(24);
-/// A failed catalogue sync is retried after this long.
-const CATALOGUE_RETRY: Duration = Duration::from_hours(1);
 
 /// Run until SIGTERM or SIGINT: the scan loop here, the catalogue sync in its
 /// own task so it never delays a scan.
@@ -75,18 +70,25 @@ pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), Scanner
         region = %settings.blizzard.region, "scanner started"
     );
 
+    // Both background tasks wait for the first scan round: the prune and the passes on listed
+    // items have nothing to work on before it has stored its listings.
+    let (round_done, first_round) = watch::channel(false);
+    let client_for_catalogue = Arc::clone(&client);
+    let catalogue_source: Arc<dyn CatalogueSource> = client_for_catalogue;
     let catalogue = tokio::spawn(catalogue_loop(
         db.clone(),
-        Arc::clone(&client),
+        catalogue_source,
         Arc::clone(&clock),
-        settings.scan.item_lookups_per_second,
-        settings.scan.item_fallback_recheck_days,
-        settings.scan.item_tooltip_recheck_days,
+        CatalogueSettings {
+            lookups_per_second: settings.scan.item_lookups_per_second,
+            recheck_days: settings.scan.item_fallback_recheck_days,
+            tooltip_recheck_days: settings.scan.item_tooltip_recheck_days,
+        },
+        CatalogueTiming::DEFAULT,
+        first_round.clone(),
         stop.clone(),
     ));
 
-    // The prune waits for the first scan round, then runs beside the scan loop.
-    let (round_done, first_round) = watch::channel(false);
     let prune = tokio::spawn(prune_loop(
         db.clone(),
         Arc::clone(&clock),
@@ -146,39 +148,6 @@ async fn scan_loop(
         }
         tokio::select! {
             () = tokio::time::sleep(scanner.sleep_for()) => {}
-            () = stop.wait() => {}
-        }
-    }
-}
-
-async fn catalogue_loop(
-    db: Db,
-    client: Arc<BlizzardClient>,
-    clock: Arc<dyn Clock>,
-    lookups_per_second: u32,
-    recheck_days: u16,
-    tooltip_recheck_days: u16,
-    mut stop: Shutdown,
-) {
-    while !stop.is_requested() {
-        let sync = sync_catalogue(
-            &db,
-            &*client,
-            &*clock,
-            lookups_per_second,
-            recheck_days,
-            tooltip_recheck_days,
-            &stop,
-        );
-        let wait = match sync.await {
-            Ok(_) => CATALOGUE_PERIOD,
-            Err(e) => {
-                error!(error = %e, "catalogue sync failed, retrying later");
-                CATALOGUE_RETRY
-            }
-        };
-        tokio::select! {
-            () = tokio::time::sleep(wait) => {}
             () = stop.wait() => {}
         }
     }
