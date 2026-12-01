@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import RulesetStatus from '@/components/layout/RulesetStatus.vue'
@@ -34,6 +34,9 @@ const SCAN = '2026-12-01T14:21:00Z'
 describe('RulesetStatus', () => {
     beforeEach(() => {
         get.mockReset()
+    })
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('says when the last scan was and when the next update is expected, with a relative hint', async () => {
@@ -100,7 +103,6 @@ describe('RulesetStatus', () => {
         expect(wrapper.text()).toContain('(in 53 min)')
         await vi.advanceTimersByTimeAsync(60_000)
         expect(wrapper.text()).toContain('(in 52 min)')
-        vi.useRealTimers()
     })
 
     it('shows nothing while the rulesets load or when they failed', async () => {
