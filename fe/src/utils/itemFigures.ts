@@ -38,3 +38,13 @@ export function totalSoldPerDay(item: Record<FactionKey, Figures>): number {
 function sum(item: Record<FactionKey, Figures>, pick: (figures: Figures) => number): number {
     return FACTIONS.reduce((total, faction) => total + pick(item[faction]), 0)
 }
+
+/** The factions with the lowest of the given prices (several on a tie); a `null` price is not listed. */
+export function cheapestOfPrices(prices: Record<FactionKey, number | null>): FactionKey[] {
+    const listed = FACTIONS.flatMap((faction) => {
+        const price = prices[faction]
+        return price === null ? [] : [{ faction, price }]
+    })
+    const lowest = Math.min(...listed.map(({ price }) => price))
+    return listed.filter(({ price }) => price === lowest).map(({ faction }) => faction)
+}

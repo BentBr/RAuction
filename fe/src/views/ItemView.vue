@@ -15,6 +15,7 @@ import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
 import { useRulesetStore } from '@/stores/ruleset'
 import { FACTIONS } from '@/utils/faction'
+import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
 import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
 import { useRoute } from 'vue-router'
@@ -56,13 +57,7 @@ const listingHouses = computed(() =>
         return houseId === null ? [] : [{ faction, houseId, empty: (prices.value?.[faction] ?? null) === null }]
     }),
 )
-const cheapest = computed(() => {
-    const listed = FACTIONS.flatMap((faction) => {
-        const price = prices.value?.[faction] ?? null
-        return price === null ? [] : [{ faction, price }]
-    })
-    return listed.sort((a, b) => a.price - b.price)[0]?.faction ?? null
-})
+const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrices(prices.value)[0] ?? null)))
 </script>
 
 <template>
@@ -83,7 +78,7 @@ const cheapest = computed(() => {
             >
                 <template v-if="item">
                     <ItemHeader :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
-                    <FactionCards :item="item" />
+                    <FactionCards :item="item" :variant="variants.length > 1 ? variant : null" />
                     <VariantSelect
                         v-if="variants.length > 1"
                         :variants="variants"

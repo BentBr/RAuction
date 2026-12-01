@@ -122,6 +122,27 @@ describe('ItemView variants', () => {
         expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ variant: 'b:5' })
     })
 
+    it('shows the chosen variant in the faction cards and marks the cheapest among those', async () => {
+        const item = rulesetItemDetail(42, {
+            alliance: factionDetail(100, [variant('', 100), { ...variant('b:5', 1200), quantity: 7 }]),
+            horde: factionDetail(300, [variant('', 300), { ...variant('b:5', 900), quantity: 2 }], { house_id: HORDE }),
+            neutral: factionDetail(500, [variant('', 500)], { house_id: NEUTRAL }),
+        })
+        respond({ item })
+        const { wrapper, router } = await mountItem('/items/42?variant=b%3A5')
+        const cards = wrapper.findAll('[data-faction]')
+        expect(cards[0]?.text()).toContain('12s 0c')
+        expect(cards[0]?.text()).toContain('7 units listed')
+        expect(cards[1]?.text()).toContain('9s 0c')
+        expect(cards[2]?.text()).toContain('Not listed')
+        expect(cards.map((card) => card.text().includes('Cheapest'))).toEqual([false, true, false])
+        await router.replace({ query: { variant: '' } })
+        await flushPromises()
+        const plain = wrapper.findAll('[data-faction]')
+        expect(plain[0]?.text()).toContain('1s 0c')
+        expect(plain.map((card) => card.text().includes('Cheapest'))).toEqual([true, false, false])
+    })
+
     it('applies the variant from the URL to the history and the listings', async () => {
         respond({ item: withVariants })
         await mountItem('/items/42?variant=b%3A5')

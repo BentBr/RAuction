@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
     cheapestFactions,
+    cheapestOfPrices,
     isEmphasised,
     listingFactionCount,
     totalQuantity,
@@ -33,5 +34,13 @@ describe('item figures', () => {
         const item = rulesetItem(1, { alliance: 500, horde: 300 })
         expect(totalQuantity(item)).toBe(24)
         expect(totalSoldPerDay(item)).toBe(6)
+    })
+})
+
+describe('cheapestOfPrices', () => {
+    it('names the lowest price, several on a tie, skipping unlisted factions', () => {
+        expect(cheapestOfPrices({ alliance: 500, horde: null, neutral: 300 })).toEqual(['neutral'])
+        expect(cheapestOfPrices({ alliance: 300, horde: 300, neutral: 900 })).toEqual(['alliance', 'horde'])
+        expect(cheapestOfPrices({ alliance: null, horde: null, neutral: null })).toEqual([])
     })
 })
