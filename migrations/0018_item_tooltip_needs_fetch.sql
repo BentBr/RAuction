@@ -3,8 +3,8 @@
 -- than `wanted_shape` or one that is no object of its own source, a worse result held since
 -- before `retry_before`, or a Classic or Forever tooltip older than its bound. Both steps of the
 -- candidate list (items never tried, then the failed ones) use it, so the rule is written once.
--- The low cost makes the planner test it before the listing probes, which is what lets the
--- list stop at its limit early and settle quickly when almost nothing is due.
+-- It is a single side-effect-free SELECT, so the planner inlines it into the calling query and
+-- plans the conditions like any others; nothing here steers the order they are tested in.
 CREATE FUNCTION item_tooltip_needs_fetch(
     t item_tooltips,
     retry_before timestamptz,
@@ -12,7 +12,7 @@ CREATE FUNCTION item_tooltip_needs_fetch(
     forever_before timestamptz,
     wanted_shape smallint
 ) RETURNS boolean
-LANGUAGE sql STABLE COST 1 AS $$
+LANGUAGE sql STABLE AS $$
     SELECT t.item_id IS NULL
         OR (t.body IS NOT NULL AND (t.shape < wanted_shape
             OR jsonb_typeof(t.body) <> 'object'

@@ -1,7 +1,9 @@
 //! Failed lookups of single items.
 //!
-//! A pass does not start with the same failing items every time: the passes order their candidates by these rows: items never tried or
-//! tried successfully first, then the failed ones, the longest-failed first.
+//! A pass does not start with the same failing items every time. It lists the items that
+//! never failed, or that were looked up successfully since, first; the failed ones only fill up
+//! what is left of the limit: the oldest failure first, the most recently failed last. The
+//! daily prune removes rows older than the discovery window.
 
 use rauction_domain::ItemId;
 use sqlx::PgPool;

@@ -1,7 +1,8 @@
 -- The IDs of the items that have an active listing or an `item_daily` row since `since`: the
 -- items a catalogue pass looks at. The distinct IDs of the active listings are found by
--- skipping from one ID to the next on the index (about twenty thousand probes), where reading
--- every active listing (a million and a half rows) took seconds.
+-- skipping from one ID to the next on the index (about eight thousand probes on the dev data),
+-- where reading every active listing (1.6 million rows there) took seconds. The daily rows are
+-- read by their window here; migration 0020 gives that half the same skipping.
 CREATE FUNCTION listed_item_ids(since date) RETURNS SETOF integer
 LANGUAGE sql STABLE AS $$
     WITH RECURSIVE active(item_id) AS (

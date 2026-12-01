@@ -14,12 +14,13 @@ mod listed;
 use common::TestDb;
 use fixtures::{item, t0};
 use listed::list_items_at;
-use rauction_domain::{ItemId, NameSource};
+use rauction_domain::{ItemId, NameSource, Tooltip, TooltipSource};
 use rauction_persistence::catalogue::{
-    items_due_for_name_check, items_missing_icon, items_to_resolve, upsert_items_from,
+    items_due_for_name_check, items_missing_icon, items_to_resolve, set_icon, upsert_items,
+    upsert_items_from,
 };
 use rauction_persistence::lookup_failures::{LookupKind, clear_failed, record_failed};
-use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip};
+use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip, upsert_tooltip};
 use time::Duration;
 
 fn ids(list: Vec<ItemId>) -> Vec<i32> {
@@ -119,5 +120,37 @@ async fn a_failure_row_of_an_item_that_is_no_candidate_any_more_is_not_returned(
     let due = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
 
     assert_eq!(ids(due), vec![1], "item 9 was never listed and has no row");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn failed_items_that_are_no_longer_due_are_left_out_of_every_list() {
+    let db = TestDb::new().await;
+    let items: Vec<_> = (1..=2).map(|i| item(i, "Item")).collect();
+    upsert_items_from(&db.pool, &items, NameSource::Fallback, t0()).await.unwrap();
+    list_items_at(&db, &[1, 2], t0()).await;
+    for kind in [LookupKind::Recheck, LookupKind::Icon, LookupKind::Tooltip] {
+        for id in [1, 2] {
+            record_failed(&db.pool, ItemId(id), kind, hours(1)).await.unwrap();
+        }
+    }
+    // Item 2 is settled in all three: named by the main namespace, with an icon, tooltip fresh.
+    upsert_items(&db.pool, &items[1..], t0()).await.unwrap();
+    set_icon(&db.pool, ItemId(2), Some("https://example.test/2.jpg")).await.unwrap();
+    let forever = Tooltip::empty(TooltipSource::Forever);
+    upsert_tooltip(&db.pool, ItemId(2), Some(&forever), t0()).await.unwrap();
+    let bounds = TooltipBounds {
+        retry_before: t0() - Duration::days(7),
+        classic_before: t0() - Duration::days(30),
+        forever_before: t0() - Duration::days(90),
+    };
+
+    let recheck = items_due_for_name_check(&db.pool, hours(1), 10).await.unwrap();
+    let icons = items_missing_icon(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
+    let tooltips = items_needing_tooltip(&db.pool, &bounds, 10).await.unwrap();
+
+    assert_eq!(ids(recheck), vec![1], "re-check: item 2 is named by the main namespace now");
+    assert_eq!(ids(icons), vec![1], "icons: item 2 has its icon");
+    assert_eq!(ids(tooltips), vec![1], "tooltips: item 2's tooltip is not due");
     db.teardown().await;
 }
