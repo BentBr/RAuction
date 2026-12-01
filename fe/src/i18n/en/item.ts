@@ -7,7 +7,7 @@ export default {
         cheapest: 'Cheapest',
         noHouse: 'No data for this auction house yet.',
         notListed: 'Not listed',
-        unitsListed: '{count} units listed',
+        unitsListed: '{count} unit listed | {count} units listed',
         soldPerDay: 'About {count} sold per day (estimated)',
         variant: 'Variant',
         documentTitle: '{name} {variant}',

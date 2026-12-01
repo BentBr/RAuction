@@ -53,9 +53,17 @@ function orderText(kind: DealFieldError): string {
         case 'order':
             return t('deals.settings.orderError')
         case 'overDefaultWindow':
-            return t('deals.settings.overDefaultWindow', { days: props.defaults?.window_days ?? '' })
+            return t(
+                'deals.settings.overDefaultWindow',
+                { days: props.defaults?.window_days ?? '' },
+                props.defaults?.window_days ?? 0,
+            )
         case 'underDefaultMinDays':
-            return t('deals.settings.underDefaultMinDays', { days: props.defaults?.min_days ?? '' })
+            return t(
+                'deals.settings.underDefaultMinDays',
+                { days: props.defaults?.min_days ?? '' },
+                props.defaults?.min_days ?? 0,
+            )
     }
 }
 

@@ -23,3 +23,18 @@ describe('i18n areas', () => {
         expect(duplicates).toEqual([])
     })
 })
+
+describe('count texts', () => {
+    it('use the singular for one and the plural otherwise', async () => {
+        const { createAppI18n } = await import('@/i18n')
+        const { t } = createAppI18n().global
+        expect(t('deals.settings.overDefaultWindow', { days: 1 }, 1)).toBe('Must not exceed the look-back of 1 day')
+        expect(t('deals.settings.overDefaultWindow', { days: 14 }, 14)).toBe('Must not exceed the look-back of 14 days')
+        expect(t('deals.settings.underDefaultMinDays', { days: 1 }, 1)).toBe(
+            'Must not be below the minimum of 1 day with data',
+        )
+        expect(t('deals.settings.underDefaultMinDays', { days: 0 }, 0)).toBe(
+            'Must not be below the minimum of 0 days with data',
+        )
+    })
+})

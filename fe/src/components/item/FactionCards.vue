@@ -82,7 +82,13 @@ const cheapest = computed<FactionKey[]>(() => {
                     <MoneyText :copper="figures[faction].min_price" />
                 </p>
                 <p class="text-body-2">
-                    {{ t('item.unitsListed', { count: formatCount(figures[faction].quantity) }) }}
+                    {{
+                        t(
+                            'item.unitsListed',
+                            { count: formatCount(figures[faction].quantity) },
+                            figures[faction].quantity,
+                        )
+                    }}
                 </p>
                 <p class="text-body-2">
                     {{ t('item.soldPerDay', { count: formatCount(figures[faction].estimated_sold_per_day) }) }}

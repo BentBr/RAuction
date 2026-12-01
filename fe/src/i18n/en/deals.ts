@@ -22,15 +22,17 @@ export default {
             rangeError: 'Enter a whole number from {min} to {max}.',
             rejectedValue: 'The server rejected this value.',
             orderError: 'The minimum days with data must not exceed the look-back days.',
-            overDefaultWindow: 'Must not exceed the look-back of {days} days',
-            underDefaultMinDays: 'Must not be below the minimum of {days} days with data',
+            overDefaultWindow:
+                'Must not exceed the look-back of {days} day | Must not exceed the look-back of {days} days',
+            underDefaultMinDays:
+                'Must not be below the minimum of {days} day with data | Must not be below the minimum of {days} days with data',
         },
         summary: {
             minDiscount: 'Discount ≥ {value} %',
             minSold: 'Sold/day ≥ {value}',
             maxShare: 'Share ≤ {value} %',
-            windowDays: 'Look-back {value} days',
-            minDays: 'Min. {value} days',
+            windowDays: 'Look-back {value} day | Look-back {value} days',
+            minDays: 'Min. {value} day | Min. {value} days',
         },
         columns: {
             item: 'Item',

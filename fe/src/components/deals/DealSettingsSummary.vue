@@ -14,7 +14,7 @@ const parts = computed(() =>
     effectiveDealSettings(props.settings, props.defaults).map(({ field, value, set }) => ({
         field,
         set,
-        text: t(`deals.summary.${field}`, { value }),
+        text: t(`deals.summary.${field}`, { value }, Number(value)),
     })),
 )
 </script>

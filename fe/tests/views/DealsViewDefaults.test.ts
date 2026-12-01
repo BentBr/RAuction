@@ -179,6 +179,12 @@ describe('DealsView default values', () => {
             expect(localStorage.getItem('rauction.dealSettingsCollapsed')).toBe('false')
         })
 
+        it('says "1 day" in the summary for a single day', async () => {
+            localStorage.setItem('rauction.dealSettingsCollapsed', 'true')
+            const { wrapper } = await mountDealsPage('/deals?window_days=1&min_days=1')
+            expect(wrapper.get('.deal-summary').text()).toContain('Look-back 1 day · Min. 1 day')
+        })
+
         it('emphasises a value the user set in the summary', async () => {
             localStorage.setItem('rauction.dealSettingsCollapsed', 'true')
             const { wrapper } = await mountDealsPage('/deals?min_discount=30&window_days=7')

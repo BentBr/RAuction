@@ -52,6 +52,21 @@ describe('RulesetPicker', () => {
         expect(options.join(' ')).not.toContain('Roleplay')
     })
 
+    it('says "1 listing" for a single listing', async () => {
+        const single = ruleset('pvp', {
+            name: 'PvP',
+            markets: [rulesetMarket('alliance', { items: 1, commodities: 0 })],
+        })
+        respondWithRulesets([single])
+        const { wrapper } = await mountApp(RulesetPicker)
+        await flushPromises()
+        await wrapper.get('.v-field').trigger('mousedown')
+        await flushPromises()
+        const options = Array.from(document.body.querySelectorAll('.v-list-item')).map((node) => node.textContent)
+        expect(options[0]).toContain('1 listing')
+        expect(options[0]).not.toContain('1 listings')
+    })
+
     it('stores the ruleset the user picks', async () => {
         respondWithRulesets([ruleset('pvp', { name: 'PvP' }), ruleset('normal', { name: 'Normal' })])
         const { wrapper, pinia } = await mountApp(RulesetPicker)
