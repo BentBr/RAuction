@@ -17,7 +17,7 @@ defineProps<{ copper: number | null; factions: readonly Faction[] }>()
         <span v-if="copper === null" class="lowest-price__price text-medium-emphasis">—</span>
         <template v-else>
             <MoneyText :copper="copper" class="lowest-price__price" />
-            <span class="lowest-price__badges">
+            <span v-if="factions.length > 0" class="lowest-price__badges">
                 <FactionChip v-for="faction in factions" :key="faction" :faction="faction" size="small" />
             </span>
         </template>

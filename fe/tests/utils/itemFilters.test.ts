@@ -42,6 +42,7 @@ describe('parseItemFilters', () => {
             listedOnly: false,
             sort: 'price_horde',
             desc: true,
+            factions: ['alliance', 'horde', 'neutral'],
         })
     })
 
@@ -177,5 +178,50 @@ describe('price range and repeated keys', () => {
 
     it('takes the first value of a repeated search key', () => {
         expect(parseItemFilters({ search: ['sword', 'axe'] }).search).toBe('sword')
+    })
+})
+
+describe('faction selection', () => {
+    it('selects all three by default and leaves the key out', () => {
+        expect(parseItemFilters({}).factions).toEqual(['alliance', 'horde', 'neutral'])
+        expect(filtersToQuery(DEFAULT_FILTERS)).not.toHaveProperty('factions')
+        expect(filtersToQuery({ ...DEFAULT_FILTERS, factions: ['alliance', 'horde', 'neutral'] })).toEqual({})
+    })
+
+    it('reads a subset, drops invalid names and normalises the order', () => {
+        expect(parseItemFilters({ factions: 'neutral,horde' }).factions).toEqual(['horde', 'neutral'])
+        expect(parseItemFilters({ factions: 'horde,bogus,horde' }).factions).toEqual(['horde'])
+        expect(parseItemFilters({ factions: ['neutral', 'alliance'] }).factions).toEqual(['neutral'])
+    })
+
+    it('falls back to all three when no valid name is left', () => {
+        expect(parseItemFilters({ factions: 'bogus' }).factions).toEqual(['alliance', 'horde', 'neutral'])
+        expect(parseItemFilters({ factions: '' }).factions).toEqual(['alliance', 'horde', 'neutral'])
+    })
+
+    it('writes a subset normalised and round trips', () => {
+        const filters = parseItemFilters({ factions: 'neutral,horde' })
+        expect(filtersToQuery(filters)).toEqual({ factions: 'horde,neutral' })
+        expect(parseItemFilters(filtersToQuery(filters))).toEqual(filters)
+    })
+
+    it('counts a subset as an active filter', () => {
+        expect(hasActiveFilters({ ...DEFAULT_FILTERS, factions: ['horde'] })).toBe(true)
+    })
+
+    it('falls back to the default sort for the price of a faction that is not selected', () => {
+        expect(parseItemFilters({ factions: 'horde', sort: 'price_alliance', desc: 'true' })).toMatchObject({
+            sort: null,
+            desc: false,
+        })
+        expect(parseItemFilters({ factions: 'horde', sort: 'price_horde' }).sort).toBe('price_horde')
+        expect(parseItemFilters({ factions: 'horde', sort: 'spread' }).sort).toBe('spread')
+    })
+
+    it('sends the subset to the API only when it is not all three', () => {
+        expect(toApiQuery(DEFAULT_FILTERS, 1, 50)).not.toHaveProperty('factions')
+        expect(toApiQuery({ ...DEFAULT_FILTERS, factions: ['horde', 'neutral'] }, 1, 50)).toMatchObject({
+            factions: 'horde,neutral',
+        })
     })
 })

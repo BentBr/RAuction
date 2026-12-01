@@ -2,14 +2,13 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { Faction, RulesetItem, RulesetSortColumn } from '@/api/types'
+import type { RulesetItem, RulesetSortColumn } from '@/api/types'
 import MoneyText from '@/components/common/MoneyText.vue'
 import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
 import { useFactionLabel } from '@/composables/useFactionLabel'
 import { useItemFilters } from '@/composables/useItemFilters'
-import { FACTIONS } from '@/utils/faction'
 import { cheapestFactions, isEmphasised, totalQuantity, totalSoldPerDay } from '@/utils/itemFigures'
-import { SORT_COLUMNS } from '@/utils/itemFilters'
+import { FACTION_SORT, SORT_COLUMNS } from '@/utils/itemFilters'
 import { formatCount } from '@/utils/number'
 
 import FactionPriceCell from './FactionPriceCell.vue'
@@ -29,28 +28,28 @@ const factionLabel = useFactionLabel()
 const { filters, update } = useItemFilters()
 const { page, size, setPage, setSize } = usePagination()
 
-const FACTION_SORT: Record<Faction, RulesetSortColumn> = {
-    alliance: 'price_alliance',
-    horde: 'price_horde',
-    neutral: 'price_neutral',
-}
+/** The houses that count; with only one, comparing them (spread, cheapest at) means nothing. */
+const factions = computed(() => filters.value.factions)
+const comparing = computed(() => factions.value.length > 1)
 
 const headers = computed(() => [
     { key: 'name', title: t('items.columns.item'), sortable: true },
-    ...FACTIONS.map((faction) => ({
+    ...factions.value.map((faction) => ({
         key: FACTION_SORT[faction],
         title: factionLabel.name(faction),
         sortable: true,
     })),
     { key: 'price', title: t('items.columns.lowest'), sortable: true },
-    { key: 'spread', title: t('items.columns.spread'), sortable: true, align: 'end' as const },
+    ...(comparing.value
+        ? [{ key: 'spread', title: t('items.columns.spread'), sortable: true, align: 'end' as const }]
+        : []),
     { key: 'quantity', title: t('items.columns.listed'), sortable: true, align: 'end' as const },
     { key: 'sold_per_day', title: t('items.columns.sold'), sortable: true, align: 'end' as const },
 ])
 
 /** Header hints that explain a column; the faction columns name their cities. */
 const hints = computed<Record<string, string>>(() => ({
-    ...Object.fromEntries(FACTIONS.map((faction) => [FACTION_SORT[faction], factionLabel.cities(faction)])),
+    ...Object.fromEntries(factions.value.map((faction) => [FACTION_SORT[faction], factionLabel.cities(faction)])),
     spread: t('items.spreadHint'),
     sold_per_day: t('items.soldHint'),
 }))
@@ -104,21 +103,21 @@ function changeSort(next: SortItem[]): void {
         <template #item.name="{ item }">
             <ItemName :item-id="item.item_id" :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
         </template>
-        <template v-for="faction in FACTIONS" :key="faction" #[`item.${FACTION_SORT[faction]}`]="{ item }">
-            <FactionPriceCell :figures="item[faction]" :emphasised="isEmphasised(item, faction)" />
+        <template v-for="faction in factions" :key="faction" #[`item.${FACTION_SORT[faction]}`]="{ item }">
+            <FactionPriceCell :figures="item[faction]" :emphasised="isEmphasised(item, faction, factions)" />
         </template>
         <template #item.price="{ item }">
-            <LowestPrice :copper="item.lowest_price" :factions="cheapestFactions(item)" />
+            <LowestPrice :copper="item.lowest_price" :factions="comparing ? cheapestFactions(item, factions) : []" />
         </template>
         <template #item.spread="{ item }">
             <span v-if="item.spread === null" class="text-medium-emphasis">—</span>
             <MoneyText v-else :copper="item.spread" />
         </template>
         <template #item.quantity="{ item }">
-            <span class="tabular">{{ formatCount(totalQuantity(item)) }}</span>
+            <span class="tabular">{{ formatCount(totalQuantity(item, factions)) }}</span>
         </template>
         <template #item.sold_per_day="{ item }">
-            <span class="tabular">{{ formatCount(totalSoldPerDay(item)) }}</span>
+            <span class="tabular">{{ formatCount(totalSoldPerDay(item, factions)) }}</span>
             <span class="visually-hidden">{{ t('items.estimated') }}</span>
         </template>
     </v-data-table-server>

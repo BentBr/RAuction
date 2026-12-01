@@ -37,6 +37,25 @@ describe('item figures', () => {
     })
 })
 
+describe('item figures over a subset of the factions', () => {
+    const item = rulesetItem(1, { alliance: 500, horde: 300, neutral: 900 })
+
+    it('sums only the selected factions', () => {
+        expect(totalQuantity(item, ['horde', 'neutral'])).toBe(24)
+        expect(totalSoldPerDay(item, ['horde'])).toBe(3)
+    })
+
+    it('emphasises the cheapest only when two selected factions list the item', () => {
+        expect(isEmphasised(item, 'horde', ['horde', 'neutral'])).toBe(true)
+        expect(isEmphasised(item, 'horde', ['horde'])).toBe(false)
+        expect(listingFactionCount(item, ['alliance'])).toBe(1)
+    })
+
+    it('names the cheapest of the selected factions', () => {
+        expect(cheapestFactions({ ...item, lowest_price: 500 }, ['alliance', 'neutral'])).toEqual(['alliance'])
+    })
+})
+
 describe('cheapestOfPrices', () => {
     it('names the lowest price, several on a tie, skipping unlisted factions', () => {
         expect(cheapestOfPrices({ alliance: 500, horde: null, neutral: 300 })).toEqual(['neutral'])

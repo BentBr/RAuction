@@ -14,6 +14,7 @@ export default {
             EPIC: 'Epic',
             LEGENDARY: 'Legendary',
         },
+        factionsGroup: 'Auction houses',
         levelGroup: 'Level',
         priceGroup: 'Price',
         from: 'From',

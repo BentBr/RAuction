@@ -6,6 +6,7 @@ import { useCategories } from '@/api/hooks/categories'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import CopperInput from '@/components/common/CopperInput.vue'
 import DigitsField from '@/components/common/DigitsField.vue'
+import FactionMultiToggle from '@/components/common/FactionMultiToggle.vue'
 import FilterGroup from '@/components/common/FilterGroup.vue'
 import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedText } from '@/composables/useDebouncedText'
@@ -116,6 +117,14 @@ function setLevel(key: (typeof levelFields)[number]['key'], typed: string): void
                 </template>
             </v-select>
         </div>
+        <div class="item-filters__row item-filters__row--factions">
+            <span class="text-caption text-medium-emphasis">{{ t('items.factionsGroup') }}</span>
+            <FactionMultiToggle
+                :model-value="filters.factions"
+                :label="t('items.factionsGroup')"
+                @update:model-value="update({ factions: $event })"
+            />
+        </div>
         <div class="item-filters__row item-filters__row--bottom">
             <FilterGroup :label="t('items.levelGroup')">
                 <DigitsField
@@ -177,6 +186,12 @@ function setLevel(key: (typeof levelFields)[number]['key'], typed: string): void
 }
 .item-filters__row--top {
     grid-template-columns: 2fr repeat(3, minmax(0, 1fr));
+}
+.item-filters__row--factions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
 }
 .item-filters__row--bottom {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) 20rem;

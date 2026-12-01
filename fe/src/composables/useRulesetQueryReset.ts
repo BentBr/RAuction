@@ -8,7 +8,7 @@ import { rulesetParam } from '@/utils/rulesetParam'
 import { useQueryPatch, withoutKeys } from './useQueryPatch'
 
 /** Query keys that belong to one ruleset's lists; a view that adds a list filter adds its key here. */
-export const RULESET_SCOPED_QUERY = ['page', 'faction', 'variant'] as const
+export const RULESET_SCOPED_QUERY = ['page', 'faction', 'factions', 'variant'] as const
 
 /**
  * Drop the given query keys from the URL when the user changes the ruleset, so the new ruleset

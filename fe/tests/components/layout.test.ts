@@ -217,6 +217,16 @@ describe('AppShell ruleset change', () => {
         })
     })
 
+    it('drops the faction selection of the item list when another ruleset is picked', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper, router } = await mountApp(AppShell, { route: '/items?factions=horde&quality=RARE' })
+        await flushPromises()
+        choose(wrapper, 'normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ quality: 'RARE', ruleset: 'normal' })
+        })
+    })
+
     it('clears the old ruleset keys after the user moved to another page', async () => {
         localStorage.setItem('rauction.ruleset', 'pvp')
         const { wrapper, router } = await mountApp(AppShell, { route: '/deals' })

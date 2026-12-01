@@ -2,51 +2,28 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import type { Category, RulesetItem } from '@/api/types'
-import ItemsView from '@/views/ItemsView.vue'
+import type { RulesetItem } from '@/api/types'
 
 import { rulesetItem } from '../helpers/fixtures'
-import { mountApp, withRuleset, pageQuery, switchRuleset } from '../helpers/mount'
+import {
+    CATEGORIES,
+    ITEMS,
+    itemCalls as itemCallsOf,
+    lastItemQuery,
+    mountItemsPage,
+    respondItems,
+} from '../helpers/itemsList'
+import { pageQuery, switchRuleset } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
-const ITEMS = '/api/v1/rulesets/{key}/items'
-const CATEGORIES: Category[] = [
-    {
-        id: 2,
-        name: 'Weapon',
-        subclasses: [
-            { id: 1, name: 'Sword' },
-            { id: 2, name: 'Axe' },
-        ],
-    },
-    { id: 4, name: 'Armor', subclasses: [] },
-]
-
-function respond(items: RulesetItem[], total = items.length): void {
-    get.mockImplementation((path: string) => {
-        if (path === '/api/v1/categories') {
-            return Promise.resolve({ data: { data: CATEGORIES, meta: { page: 1, size: 100, total: 2 } } })
-        }
-        return Promise.resolve({ data: { data: items, meta: { page: 1, size: 50, total } } })
-    })
+const respond = (items: RulesetItem[], total = items.length): void => {
+    respondItems(get, items, total)
 }
-
-function itemCalls(): { params: { path: { key: string }; query: Record<string, unknown> } }[] {
-    return get.mock.calls.filter(([path]) => path === ITEMS).map(([, options]) => options)
-}
-
-function lastQuery(): Record<string, unknown> {
-    return itemCalls().at(-1)?.params.query ?? {}
-}
-
-async function mountItems(route = '/items', rulesetKey: string | null = 'pvp') {
-    if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
-    const result = await mountApp(ItemsView, { route: rulesetKey === null ? route : withRuleset(route, rulesetKey) })
-    await flushPromises()
-    return result
-}
+const itemCalls = () => itemCallsOf(get)
+const lastQuery = () => lastItemQuery(get)
+const mountItems = mountItemsPage
 
 describe('ItemsView', () => {
     beforeEach(() => {
