@@ -30,7 +30,8 @@ function textOrDash(value: unknown): string {
 
 const overall = computed(() => {
     if (error.value) return { color: 'error', text: t('health.status.unreachable') }
-    const status = data.value?.health.status
+    // Typed as text: a newer API may send a status this page does not know yet.
+    const status: string | undefined = data.value?.health.status
     if (status === undefined) return null
     if (status === 'ok') return { color: 'success', text: t('health.status.ok') }
     if (status === 'degraded') return { color: 'warning', text: t('health.status.degraded') }
