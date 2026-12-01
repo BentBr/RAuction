@@ -37,7 +37,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 - Bad input is 400 (page below 1, size outside 1 to 100, unknown sort or range, a bps above 10 000,
   `window_days` above 30, text above 200 characters), an unknown house is 404; never a 500.
 - Time only from the injected `Clock`. `list_items` and `item_variants` get `state.today()`.
-- Deal defaults come from `DealSettings`, not constants. The candidate query is slow on a large
+- Deal defaults come from `DealSettings`, not constants. The auction house cut is chosen by the market's stored faction (`state.require_market` returns it; `DealsRequest::params(&settings, faction)` applies `domain::ah_cut_for`): neutral takes `ah_cut_neutral_bps`, anything else `ah_cut_bps`; the ruleset route scores each of its three houses with its own faction. The cut is part of the cache key. The candidate query is slow on a large
   market and grows with the window, so the ranked result is cached per (market, parameters) until the
   market's newest `ok` scan changes (`read::newest_ok_scan`) or 5 minutes pass (injected clock), at
   most 64 entries. Do not remove the cache.

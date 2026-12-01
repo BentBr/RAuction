@@ -57,8 +57,8 @@ services:
 
     # The read-only HTTP API on port 8080. Not published: the frontend proxy reaches it
     # as api:8080 on the compose network. Needs no Blizzard credential; the optional
-    # DEALS_*, AH_CUT_BPS, API_CORS_ORIGINS and BNET_REGION / BNET_HOUSE_SETS values of
-    # the .env next to this file are passed on.
+    # DEALS_*, AH_CUT_BPS, AH_CUT_NEUTRAL_BPS, API_CORS_ORIGINS and BNET_REGION /
+    # BNET_HOUSE_SETS values of the .env next to this file are passed on.
     api:
         image: ghcr.io/bentbr/rauction-api:${RAUCTION_VERSION:-latest}
         environment:
@@ -81,6 +81,7 @@ services:
             DEALS_MIN_DISCOUNT_BPS: ${DEALS_MIN_DISCOUNT_BPS:-2500}
             DEALS_MAX_SHARE_BPS: ${DEALS_MAX_SHARE_BPS:-2000}
             AH_CUT_BPS: ${AH_CUT_BPS:-500}
+            AH_CUT_NEUTRAL_BPS: ${AH_CUT_NEUTRAL_BPS:-1500}
         depends_on:
             migrator:
                 condition: service_completed_successfully

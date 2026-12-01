@@ -214,7 +214,7 @@
           "deals"
         ],
         "summary": "Suggested buys of a market, most profitable first.",
-        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings. The result is cached per market and parameters until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.",
+        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings. The result is cached per market and parameters until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.",
         "operationId": "list_deals",
         "parameters": [
           {
@@ -1063,7 +1063,7 @@
           "deals"
         ],
         "summary": "Suggested buys of the three markets of a ruleset, merged and ranked, most profitable first.",
-        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.",
+        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.",
         "operationId": "list_ruleset_deals",
         "parameters": [
           {
@@ -1604,7 +1604,7 @@
           "expected_profit": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated profit in copper: `quantity` times (reference price minus the auction\nhouse cut) minus the cost. Based on estimated sales, not a guarantee."
+            "description": "Estimated profit in copper: `quantity` times (reference price minus the auction\nhouse cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an\nAlliance or Horde house. Based on estimated sales, not a guarantee."
           },
           "icon_url": {
             "type": [

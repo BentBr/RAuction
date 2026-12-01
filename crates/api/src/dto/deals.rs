@@ -23,7 +23,8 @@ pub struct DealDto {
     /// What the units cost together, in copper.
     pub cost: i64,
     /// Estimated profit in copper: `quantity` times (reference price minus the auction
-    /// house cut) minus the cost. Based on estimated sales, not a guarantee.
+    /// house cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an
+    /// Alliance or Horde house. Based on estimated sales, not a guarantee.
     pub expected_profit: i64,
     /// The median of the daily median prices over the window, in copper.
     pub reference_price: i64,

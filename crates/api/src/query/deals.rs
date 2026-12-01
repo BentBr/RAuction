@@ -2,7 +2,7 @@
 
 use rauction_config::DealSettings;
 use rauction_domain::views::Page;
-use rauction_domain::{Bps, DealParams};
+use rauction_domain::{Bps, DealParams, Faction, ah_cut_for};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -99,11 +99,17 @@ impl QueryParams for DealsQuery {
 }
 
 impl DealsRequest {
-    /// The scoring parameters: what the request gave, the settings for the rest.
+    /// The scoring parameters: what the request gave, the settings for the rest. The auction
+    /// house cut is not a request parameter: it follows the market's `faction` (the neutral
+    /// houses take `AH_CUT_NEUTRAL_BPS`, every other market `AH_CUT_BPS`).
     ///
     /// # Errors
     /// [`ApiError::Misconfigured`] when a configured ratio is above 100 %.
-    pub fn params(&self, defaults: &DealSettings) -> Result<DealParams, ApiError> {
+    pub fn params(
+        &self,
+        defaults: &DealSettings,
+        faction: Option<Faction>,
+    ) -> Result<DealParams, ApiError> {
         let ratio = |value: u32| Bps::new(value).ok_or(ApiError::Misconfigured);
         Ok(DealParams {
             window_days: self.window_days.unwrap_or(defaults.window_days),
@@ -117,7 +123,11 @@ impl DealsRequest {
                 Some(given) => given,
                 None => ratio(defaults.max_share_bps)?,
             },
-            ah_cut: ratio(defaults.ah_cut_bps)?,
+            ah_cut: ah_cut_for(
+                faction,
+                ratio(defaults.ah_cut_bps)?,
+                ratio(defaults.ah_cut_neutral_bps)?,
+            ),
         })
     }
 }
@@ -141,7 +151,7 @@ mod tests {
 
     #[test]
     fn missing_thresholds_come_from_the_settings() {
-        let params = query("").unwrap().params(&defaults()).unwrap();
+        let params = query("").unwrap().params(&defaults(), None).unwrap();
         assert_eq!((params.window_days, params.min_days, params.min_sold_per_day), (14, 5, 20));
         assert_eq!(
             (params.min_discount.get(), params.max_share.get(), params.ah_cut.get()),
@@ -155,7 +165,7 @@ mod tests {
             "min_discount_bps=0&min_sold_per_day=1&max_share_bps=10000&window_days=30&min_days=2",
         )
         .unwrap();
-        let params = request.params(&defaults()).unwrap();
+        let params = request.params(&defaults(), None).unwrap();
         assert_eq!((params.window_days, params.min_days, params.min_sold_per_day), (30, 2, 1));
         assert_eq!((params.min_discount.get(), params.max_share.get()), (0, 10_000));
     }
@@ -179,8 +189,24 @@ mod tests {
     }
 
     #[test]
+    fn the_cut_follows_the_market_faction() {
+        let request = query("").unwrap();
+        let cut = |faction| request.params(&defaults(), faction).unwrap().ah_cut.get();
+        assert_eq!(cut(Some(Faction::Neutral)), 1500, "neutral");
+        assert_eq!(cut(Some(Faction::Alliance)), 500, "alliance");
+        assert_eq!(cut(Some(Faction::Horde)), 500, "horde");
+        assert_eq!(cut(None), 500, "no faction");
+    }
+
+    #[test]
+    fn a_neutral_cut_above_100_percent_is_a_server_fault_for_any_market() {
+        let broken = DealSettings { ah_cut_neutral_bps: 10_001, ..defaults() };
+        assert!(matches!(query("").unwrap().params(&broken, None), Err(ApiError::Misconfigured)));
+    }
+
+    #[test]
     fn a_ratio_above_100_percent_in_the_settings_is_a_server_fault() {
         let broken = DealSettings { ah_cut_bps: 10_001, ..defaults() };
-        assert!(matches!(query("").unwrap().params(&broken), Err(ApiError::Misconfigured)));
+        assert!(matches!(query("").unwrap().params(&broken, None), Err(ApiError::Misconfigured)));
     }
 }

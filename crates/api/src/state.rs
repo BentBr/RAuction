@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rauction_config::DealSettings;
 use rauction_domain::views::RulesetHouses;
-use rauction_domain::{Clock, HouseId, HouseSet, ItemId, MonotonicClock, SystemMonotonic};
+use rauction_domain::{Clock, Faction, HouseId, HouseSet, ItemId, MonotonicClock, SystemMonotonic};
 use rauction_persistence::Db;
 use time::{Date, OffsetDateTime, UtcOffset};
 
@@ -80,17 +80,18 @@ impl AppState {
         self.now().to_offset(UtcOffset::UTC).date()
     }
 
-    /// Fail with 404 unless `house` is a market of this installation.
+    /// Fail with 404 unless `house` is a market of this installation; otherwise the market's
+    /// stored faction (`None` for a house no configured set names).
     ///
     /// # Errors
     /// [`ApiError::NotFound`] for an unknown market, [`ApiError::Storage`] on a database failure.
-    pub async fn require_market(&self, house: HouseId) -> Result<(), ApiError> {
+    pub async fn require_market(&self, house: HouseId) -> Result<Option<Faction>, ApiError> {
         let markets = rauction_persistence::markets::list(&self.db).await?;
-        if markets.iter().any(|m| m.house_id == house) {
-            Ok(())
-        } else {
-            Err(ApiError::NotFound("market"))
-        }
+        markets
+            .iter()
+            .find(|m| m.house_id == house)
+            .map(|m| m.faction)
+            .ok_or(ApiError::NotFound("market"))
     }
 }
 

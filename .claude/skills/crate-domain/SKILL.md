@@ -46,7 +46,7 @@ regime: `rust-foundations`.
 - Deal scoring (`score`): threshold = reference minus `min_discount`; walk `cheapest` (price ascending)
   while price is at or below the threshold (boundary inclusive), taking units until the cap
   `floor(sold_per_day * max_share)`; `buy_up_to` is the price of the last unit taken; profit =
-  quantity times `reference.apply_bps(10 000 - ah_cut)` minus cost. `None` for too few days, too low
+  quantity times `reference.apply_bps(10 000 - ah_cut)` minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). `None` for too few days, too low
   sold per day, no cheap listing, cap 0, no positive profit or overflow. `rank` sorts by expected
   profit descending, then item ID ascending.
 - Repository-style I/O stays behind a trait here and is implemented elsewhere; add the trait method

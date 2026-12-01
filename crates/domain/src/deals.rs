@@ -4,7 +4,7 @@
 
 use std::cmp::Ordering;
 
-use crate::{Bps, Copper, ItemId, Variant};
+use crate::{Bps, Copper, Faction, ItemId, Variant};
 
 /// Tunable thresholds for [`score`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,6 +15,16 @@ pub struct DealParams {
     pub min_discount: Bps,
     pub max_share: Bps,
     pub ah_cut: Bps,
+}
+
+/// The auction house cut of a market: the neutral houses charge `neutral`, every other house
+/// (and a market without a faction) `standard`.
+#[must_use]
+pub const fn ah_cut_for(faction: Option<Faction>, standard: Bps, neutral: Bps) -> Bps {
+    match faction {
+        Some(Faction::Neutral) => neutral,
+        Some(Faction::Alliance | Faction::Horde) | None => standard,
+    }
 }
 
 /// Market facts for one item and variant.
@@ -137,6 +147,19 @@ mod tests {
             min_discount: Bps::new(2500).unwrap(),
             max_share: Bps::new(2000).unwrap(),
             ah_cut: Bps::new(500).unwrap(),
+        }
+    }
+
+    #[test]
+    fn only_a_neutral_market_takes_the_neutral_cut() {
+        let (standard, neutral) = (Bps::new(500).unwrap(), Bps::new(1500).unwrap());
+        for (faction, expected) in [
+            (Some(Faction::Neutral), neutral),
+            (Some(Faction::Alliance), standard),
+            (Some(Faction::Horde), standard),
+            (None, standard),
+        ] {
+            assert_eq!(ah_cut_for(faction, standard, neutral), expected, "{faction:?}");
         }
     }
 

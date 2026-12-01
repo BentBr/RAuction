@@ -4,13 +4,13 @@ use std::sync::Arc;
 
 use actix_web::{get, web};
 use rauction_domain::views::RulesetHouses;
-use rauction_domain::{Deal, DealParams, Faction, HouseId, deal_order};
+use rauction_domain::{Deal, Faction, HouseId, deal_order};
 
 use super::deals::{label_of, labels_of, ranked, total_of, window};
 use super::rulesets::RULESET_KEY;
 use crate::dto::RulesetDealDto;
 use crate::error::{ApiError, ErrorEnvelope};
-use crate::query::{Checked, RulesetDealsQuery};
+use crate::query::{Checked, RulesetDealsQuery, RulesetDealsRequest};
 use crate::response::{ApiResponse, envelope, meta};
 use crate::state::AppState;
 
@@ -24,7 +24,9 @@ envelope!(
 /// Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the
 /// figures mean) with the `faction` and `house_id` of the house that has the cheap listings,
 /// so the same item can appear once per faction. Thresholds work as for a market and default
-/// to the server's `DEALS_*` settings; `faction` limits the list to one house. Sold figures
+/// to the server's `DEALS_*` settings; `faction` limits the list to one house. Each house is scored
+/// with its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for
+/// Alliance and Horde, so neutral profits are lower for the same prices. Sold figures
 /// and profits are estimates. Each market's result comes from the per-market cache (until
 /// the market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs
 /// days of history.
@@ -48,12 +50,11 @@ pub async fn list_ruleset_deals(
     Checked(request): Checked<RulesetDealsQuery>,
 ) -> Result<ApiResponse<Vec<RulesetDealDto>>, ApiError> {
     let key = path.into_inner();
-    let params = request.deals.params(&state.deals)?;
     let houses = state.require_ruleset(&key).await?;
     let (alliance, horde, neutral) = tokio::try_join!(
-        of_faction(&state, &houses, request.faction, Faction::Alliance, &params),
-        of_faction(&state, &houses, request.faction, Faction::Horde, &params),
-        of_faction(&state, &houses, request.faction, Faction::Neutral, &params),
+        of_faction(&state, &houses, &request, Faction::Alliance),
+        of_faction(&state, &houses, &request, Faction::Horde),
+        of_faction(&state, &houses, &request, Faction::Neutral),
     )?;
     let mut merged: Vec<(Faction, HouseId, &Deal)> = Vec::new();
     for (faction, house, deals) in [&alliance, &horde, &neutral].into_iter().flatten() {
@@ -73,20 +74,20 @@ pub async fn list_ruleset_deals(
     Ok(ApiResponse::page(rows, meta(page, total_of(&merged))))
 }
 
-/// The ranked deals of `faction`'s house; nothing when the faction is filtered out or has no
-/// stored house.
+/// The ranked deals of `faction`'s house, scored with that faction's auction house cut;
+/// nothing when the faction is filtered out or has no stored house.
 async fn of_faction(
     state: &AppState,
     houses: &RulesetHouses,
-    wanted: Option<Faction>,
+    request: &RulesetDealsRequest,
     faction: Faction,
-    params: &DealParams,
 ) -> Result<Option<(Faction, HouseId, Arc<Vec<Deal>>)>, ApiError> {
     let Some(house) = *houses.get(faction) else { return Ok(None) };
-    if wanted.is_some_and(|only| only != faction) {
+    if request.faction.is_some_and(|only| only != faction) {
         return Ok(None);
     }
-    Ok(Some((faction, house, ranked(state, house, params).await?)))
+    let params = request.deals.params(&state.deals, Some(faction))?;
+    Ok(Some((faction, house, ranked(state, house, &params).await?)))
 }
 
 pub fn configure(cfg: &mut web::ServiceConfig) {

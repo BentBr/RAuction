@@ -27,7 +27,9 @@ envelope!(
 /// active listing at or below its reference price (the median of the daily medians) minus
 /// `min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the
 /// estimated sold per day; the expected profit is the quantity times the reference price
-/// minus the auction house cut minus the buy price, and only positive profits are listed.
+/// minus the auction house cut minus the buy price, and only positive profits are listed. The
+/// cut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)
+/// house and `AH_CUT_BPS` (5 %) for every other market.
 /// Sold figures are estimates, so the profit is too. Thresholds not given default to the
 /// server's `DEALS_*` settings. The result is cached per market and parameters until the
 /// market's newest scan changes or 5 minutes pass. Early on the list is empty: it needs
@@ -52,8 +54,8 @@ pub async fn list_deals(
     Checked(request): Checked<DealsQuery>,
 ) -> Result<ApiResponse<Vec<DealDto>>, ApiError> {
     let house = HouseId(path.into_inner());
-    let params = request.params(&state.deals)?;
-    state.require_market(house).await?;
+    let faction = state.require_market(house).await?;
+    let params = request.params(&state.deals, faction)?;
     let ranked = ranked(&state, house, &params).await?;
     let page = request.page;
     let shown = window(&ranked, page.offset(), page.limit());

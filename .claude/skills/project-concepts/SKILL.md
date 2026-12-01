@@ -89,11 +89,11 @@ listings never count, so the estimate is low by design; a scanner outage cannot 
 
 ## Suggested buys
 
-Per item (and variant) in a market, defaults from `DEALS_*` and `AH_CUT_BPS`, overridable per request:
+Per item (and variant) in a market, thresholds default from `DEALS_*` and can be overridden per request; the cut comes from `AH_CUT_BPS` (5 %) or, for a neutral house, `AH_CUT_NEUTRAL_BPS` (15 %):
 reference price = median of daily median prices over 14 days (needs 5 days of data); sold per day =
 average estimated sold quantity in the window (needs 20); cheap listings are at or below reference
 minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = quantity times
-(reference minus the 5 % cut minus buy price), skipped when not positive. Sorted by expected profit.
+(reference minus the market's cut minus buy price), skipped when not positive. Sorted by expected profit.
 
 ## Storage and retention
 
@@ -117,7 +117,7 @@ price but quantity and sold per day over all variants. Suggested buys are scored
 `deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
 Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
 `fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans is built; the others show a placeholder
-until built). A market picker in the header selects the house (empty houses hidden; the ruleset routes are meant to replace it). Prices render as
+until built). A ruleset picker in the header lets the user choose a game ruleset and shows its three houses. Prices render as
 gold, silver, copper. The frontend is served by nginx, which also proxies `/api/` to the API.
 
 ## Compose services
