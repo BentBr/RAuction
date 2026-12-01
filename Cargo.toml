@@ -52,6 +52,8 @@ url = "2.5"
 utoipa = { version = "6", features = ["actix_extras", "time"] }
 # `vendored` bundles the Swagger UI assets, so building needs no network access.
 utoipa-swagger-ui = { version = "10", features = ["actix-web", "vendored"] }
+# Request IDs: generated per request (v4) and parsed from the incoming header.
+uuid = { version = "1", features = ["v4"] }
 wiremock = "0.6"
 # Workflow YAML parsing for the arch-tests timeout rule.
 yaml-rust2 = "0.13"

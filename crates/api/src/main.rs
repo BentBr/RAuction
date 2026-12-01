@@ -69,7 +69,11 @@ async fn serve() -> anyhow::Result<()> {
         .iter()
         .map(|set| HouseSet::from_ids(&set.key, set.houses()))
         .collect();
-    let state = AppState::new(db, clock, deals).with_house_sets(house_sets);
+    let state =
+        AppState::new(db, clock, deals).with_house_sets(house_sets).with_scan_interval_seconds(
+            i64::try_from(api.scan_interval_seconds)
+                .context("SCAN_INTERVAL_SECONDS does not fit a duration")?,
+        );
     let origins = api.cors_origin_list();
     info!(
         bind = %api.bind, statement_timeout_ms = api.db_statement_timeout_ms, region = %installation.region,

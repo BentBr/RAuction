@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rauction_config::DealSettings;
 use rauction_domain::views::RulesetHouses;
-use rauction_domain::{Clock, HouseId, HouseSet, ItemId};
+use rauction_domain::{Clock, HouseId, HouseSet, ItemId, MonotonicClock, SystemMonotonic};
 use rauction_persistence::Db;
 use time::{Date, OffsetDateTime, UtcOffset};
 
@@ -22,7 +22,15 @@ pub struct AppState {
     pub deal_cache: Arc<DealCache>,
     /// The configured rulesets in configuration order (`BNET_HOUSE_SETS`).
     pub house_sets: Arc<Vec<HouseSet>>,
+    /// Times the health probe and handler; the wall clock is `clock`.
+    pub monotonic: Arc<dyn MonotonicClock>,
+    /// The scanner's fallback interval in seconds; the health endpoint calls the scanner dead
+    /// when no market was checked for twice this long.
+    pub scan_interval_seconds: i64,
 }
+
+/// The scanner's fallback interval when none is configured: ten minutes.
+const DEFAULT_SCAN_INTERVAL_SECONDS: i64 = 600;
 
 impl AppState {
     #[must_use]
@@ -33,6 +41,8 @@ impl AppState {
             deals,
             deal_cache: Arc::new(DealCache::default()),
             house_sets: Arc::new(Vec::new()),
+            monotonic: Arc::new(SystemMonotonic::new()),
+            scan_interval_seconds: DEFAULT_SCAN_INTERVAL_SECONDS,
         }
     }
 
@@ -40,6 +50,20 @@ impl AppState {
     #[must_use]
     pub fn with_house_sets(mut self, house_sets: Vec<HouseSet>) -> Self {
         self.house_sets = Arc::new(house_sets);
+        self
+    }
+
+    /// The state with another monotonic timer (tests use a stepping one).
+    #[must_use]
+    pub fn with_monotonic(mut self, monotonic: Arc<dyn MonotonicClock>) -> Self {
+        self.monotonic = monotonic;
+        self
+    }
+
+    /// The state with the scanner's fallback interval in seconds (`SCAN_INTERVAL_SECONDS`).
+    #[must_use]
+    pub const fn with_scan_interval_seconds(mut self, seconds: i64) -> Self {
+        self.scan_interval_seconds = seconds;
         self
     }
 

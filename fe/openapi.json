@@ -94,12 +94,12 @@
         "tags": [
           "health"
         ],
-        "summary": "API version, database reachability and the age of the newest successful scan.",
-        "description": "Answers 503 when the database cannot be reached.",
+        "summary": "API version, timings, database reachability and scanner state.",
+        "description": "Always answers 200 while the API process is up, so a container healthcheck means \"the API\nruns\" and a status page can render; the state is in the body. `status` is `degraded` when\nthe database probe failed or the scanner looks dead. The scanner counts as alive when some\nmarket's endpoint was checked less than twice `SCAN_INTERVAL_SECONDS` ago; before the\nfirst check there is no data, both ages are `null` and `scanner_ok` is false. Timings are\ninteger microseconds measured inside the API.",
         "operationId": "health",
         "responses": {
           "200": {
-            "description": "The API and its database are up",
+            "description": "The API is up; the body says how its parts are doing",
             "content": {
               "application/json": {
                 "schema": {
@@ -110,16 +110,6 @@
           },
           "500": {
             "description": "Internal error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The database cannot be reached",
             "content": {
               "application/json": {
                 "schema": {
@@ -1816,16 +1806,35 @@
       },
       "HealthDto": {
         "type": "object",
-        "description": "Liveness of the API and its database.",
+        "description": "Liveness of the API, its database and the scanner.",
         "required": [
+          "status",
           "version",
-          "database",
-          "last_scan_age_seconds"
+          "db_ok",
+          "db_latency_us",
+          "server_duration_us",
+          "scanner_ok",
+          "last_check_age_seconds",
+          "last_scan_age_seconds",
+          "request_id"
         ],
         "properties": {
-          "database": {
-            "type": "string",
-            "description": "`ok` when the database answered."
+          "db_latency_us": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Round trip of the probe query in microseconds (also measured when it failed)."
+          },
+          "db_ok": {
+            "type": "boolean",
+            "description": "`true` when the database answered the probe query."
+          },
+          "last_check_age_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds since the scanner last checked any market's endpoint, also when nothing had\nchanged; `null` when there is no data yet or the database failed."
           },
           "last_scan_age_seconds": {
             "type": [
@@ -1833,7 +1842,24 @@
               "null"
             ],
             "format": "int64",
-            "description": "Seconds since the newest successful scan of any market started; `null` when there\nis none yet."
+            "description": "Seconds since the newest successful scan started; `null` when there is none yet or the\ndatabase failed."
+          },
+          "request_id": {
+            "type": "string",
+            "description": "The ID of this request, the same as the `X-Request-Id` response header (a valid UUID\nsent in that request header is kept, otherwise a new one is generated)."
+          },
+          "scanner_ok": {
+            "type": "boolean",
+            "description": "`true` when the newest check of any market (`last_check_age_seconds`) is younger than\ntwice `SCAN_INTERVAL_SECONDS`. `false` when there is no data yet or the database failed."
+          },
+          "server_duration_us": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Duration of the whole health handler in microseconds, including the probe. It excludes\nthe network, proxies and everything before the handler."
+          },
+          "status": {
+            "type": "string",
+            "description": "`ok`, or `degraded` when the database probe failed or the scanner looks dead (see\n`scanner_ok`). The endpoint answers 200 either way while the process is up."
           },
           "version": {
             "type": "string",

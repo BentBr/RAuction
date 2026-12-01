@@ -172,6 +172,15 @@ pub struct MarketOverview {
     pub commodities_modified_at: Option<OffsetDateTime>,
 }
 
+/// When the scanner last did something: the newest time any market's endpoint was checked
+/// (also when nothing changed) and the newest time a successful scan started. `None` before
+/// there is any.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ScannerActivity {
+    pub last_checked_at: Option<OffsetDateTime>,
+    pub last_scan_at: Option<OffsetDateTime>,
+}
+
 /// What names an item: its catalogue name (empty when only a placeholder is
 /// stored), quality and icon.
 #[derive(Debug, Clone, PartialEq, Eq)]

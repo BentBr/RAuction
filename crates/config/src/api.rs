@@ -20,6 +20,11 @@ pub struct ApiSettings {
     /// pooled connection indefinitely; the request then answers 503.
     #[serde(rename = "api_db_statement_timeout_ms", default = "default_statement_timeout_ms")]
     pub db_statement_timeout_ms: u64,
+    /// The scanner's fallback interval in seconds (`SCAN_INTERVAL_SECONDS`, above 0), the same
+    /// variable the scanner reads. The health endpoint calls the scanner dead when no market was
+    /// checked for twice this long.
+    #[serde(rename = "scan_interval_seconds", default = "default_scan_interval_seconds")]
+    pub scan_interval_seconds: u64,
 }
 
 /// The largest accepted statement timeout: ten minutes.
@@ -27,6 +32,10 @@ const MAX_STATEMENT_TIMEOUT_MS: u64 = 600_000;
 
 const fn default_statement_timeout_ms() -> u64 {
     5000
+}
+
+const fn default_scan_interval_seconds() -> u64 {
+    600
 }
 
 fn default_bind() -> String {
@@ -64,6 +73,11 @@ impl ApiSettings {
             return Err(ConfigError::Validation(format!(
                 "API_DB_STATEMENT_TIMEOUT_MS must be between 1 and {MAX_STATEMENT_TIMEOUT_MS}"
             )));
+        }
+        if self.scan_interval_seconds == 0 {
+            return Err(ConfigError::Validation(
+                "SCAN_INTERVAL_SECONDS must be greater than 0".to_owned(),
+            ));
         }
         for origin in self.cors_origin_list() {
             let host = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"));
@@ -110,6 +124,17 @@ mod tests {
         }
         let edge = test_map(&[("API_DB_STATEMENT_TIMEOUT_MS", "600000")]);
         assert!(ApiSettings::from_map(&edge).is_ok(), "ten minutes is the limit");
+    }
+
+    #[test]
+    fn the_scan_interval_defaults_to_ten_minutes_and_must_be_above_zero() {
+        assert_eq!(ApiSettings::from_map(&HashMap::new()).unwrap().scan_interval_seconds, 600);
+        let set = test_map(&[("SCAN_INTERVAL_SECONDS", "120")]);
+        assert_eq!(ApiSettings::from_map(&set).unwrap().scan_interval_seconds, 120, "override");
+        for bad in ["0", "-1", "soon"] {
+            let rejected = test_map(&[("SCAN_INTERVAL_SECONDS", bad)]);
+            assert!(ApiSettings::from_map(&rejected).is_err(), "{bad} accepted");
+        }
     }
 
     #[test]

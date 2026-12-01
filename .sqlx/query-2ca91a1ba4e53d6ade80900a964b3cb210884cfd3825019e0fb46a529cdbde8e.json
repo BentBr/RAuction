@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT GREATEST(max(items_checked_at), max(commodities_checked_at)) FROM markets) AS last_checked_at, (SELECT max(started_at) FROM scans WHERE status = 'ok') AS last_scan_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_checked_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_scan_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "2ca91a1ba4e53d6ade80900a964b3cb210884cfd3825019e0fb46a529cdbde8e"
+}

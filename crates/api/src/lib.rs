@@ -9,6 +9,7 @@ pub mod extractors;
 pub mod openapi_doc;
 pub mod probe;
 pub mod query;
+pub mod request_id;
 pub mod response;
 pub mod routes;
 pub mod state;
@@ -18,7 +19,7 @@ use actix_cors::Cors;
 use actix_web::body::MessageBody;
 use actix_web::dev::{ServiceFactory, ServiceRequest, ServiceResponse};
 use actix_web::http::{Method, header};
-use actix_web::middleware::Condition;
+use actix_web::middleware::{Condition, from_fn};
 use actix_web::{App, web};
 pub use error::{ApiError, ErrorBody, ErrorCode, ErrorEnvelope};
 pub use openapi_doc::ApiDoc;
@@ -66,8 +67,9 @@ pub fn build_app(
     App::new()
         .app_data(web::Data::new(state))
         .app_data(extractors::path_config())
-        .wrap(tracing_actix_web::TracingLogger::default())
+        .wrap(tracing_actix_web::TracingLogger::<request_id::RequestSpan>::new())
         .wrap(cors(cors_origins))
+        .wrap(from_fn(request_id::request_id_middleware))
         .service(routes::api_scope())
         .service(routes::docs::docs_redirect)
         .service(SwaggerUi::new("/api/docs/{_:.*}").url("/api/openapi.json", ApiDoc::openapi()))

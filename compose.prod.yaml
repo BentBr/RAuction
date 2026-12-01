@@ -66,6 +66,8 @@ services:
             # Only non-secret settings reach the API; the Blizzard credentials stay with
             # the scanner. The defaults repeat those of crates/config.
             BNET_REGION: ${BNET_REGION:-eu}
+            # The health endpoint calls the scanner dead after twice this long without a check.
+            SCAN_INTERVAL_SECONDS: ${SCAN_INTERVAL_SECONDS:-600}
             # Empty means the default sets of crates/config.
             BNET_HOUSE_SETS: ${BNET_HOUSE_SETS:-}
             # Empty: the frontend is served from the same origin (nginx proxies /api), so no

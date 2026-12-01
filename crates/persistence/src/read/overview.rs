@@ -1,9 +1,8 @@
 //! Queries about the houses as a whole: the markets overview, the newest scan
 //! of a house, the scan log and the names of items.
 
-use rauction_domain::views::{ItemLabel, MarketOverview, Page, ScanRow};
+use rauction_domain::views::{ItemLabel, MarketOverview, Page, ScanRow, ScannerActivity};
 use rauction_domain::{HouseId, ItemId, ScanId};
-use time::OffsetDateTime;
 
 use crate::error::PersistenceError;
 use crate::pool::Db;
@@ -72,15 +71,29 @@ pub async fn newest_ok_scan(db: &Db, house: HouseId) -> Result<Option<ScanId>, P
     Ok(newest.map(ScanId))
 }
 
-/// When the newest `ok` scan of any house started; `None` before the first one.
+/// Round-trip probe of the database: one trivial statement.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure (also when the database is
-/// unreachable, which makes it a cheap liveness probe).
-pub async fn last_ok_scan_at(db: &Db) -> Result<Option<OffsetDateTime>, PersistenceError> {
-    Ok(sqlx::query_scalar!("SELECT max(started_at) FROM scans WHERE status = 'ok'")
-        .fetch_one(&**db)
-        .await?)
+/// [`PersistenceError::Sqlx`] when the database cannot be reached or does not answer.
+pub async fn ping(db: &Db) -> Result<(), PersistenceError> {
+    sqlx::query_scalar!("SELECT 1 AS \"one!\"").fetch_one(&**db).await?;
+    Ok(())
+}
+
+/// When the scanner last did something: the newest checked time over all markets and both
+/// kinds, and the newest `ok` scan start.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn scanner_activity(db: &Db) -> Result<ScannerActivity, PersistenceError> {
+    let row = sqlx::query!(
+        "SELECT (SELECT GREATEST(max(items_checked_at), max(commodities_checked_at)) \
+                 FROM markets) AS last_checked_at, \
+                (SELECT max(started_at) FROM scans WHERE status = 'ok') AS last_scan_at"
+    )
+    .fetch_one(&**db)
+    .await?;
+    Ok(ScannerActivity { last_checked_at: row.last_checked_at, last_scan_at: row.last_scan_at })
 }
 
 /// One page of the scans of `house` of any kind and status, newest first, and

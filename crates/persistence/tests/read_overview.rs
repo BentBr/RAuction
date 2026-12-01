@@ -14,10 +14,10 @@ mod fixtures;
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
 use fixtures::{HOUSE, handle, items_snapshot, snapshot, t0};
-use rauction_domain::views::Page;
+use rauction_domain::views::{Page, ScannerActivity};
 use rauction_domain::{House, HouseId, ItemId, SnapshotKind};
 use rauction_persistence::read::{
-    item_labels, last_ok_scan_at, markets_overview, newest_ok_scan, scan_log,
+    item_labels, markets_overview, newest_ok_scan, ping, scan_log, scanner_activity,
 };
 use rauction_persistence::{markets, record_failure};
 use time::Duration;
@@ -82,10 +82,10 @@ async fn the_newest_ok_scan_changes_with_each_stored_scan_and_ignores_failures()
 }
 
 #[tokio::test]
-async fn the_last_ok_scan_time_is_the_newest_start_over_all_houses() {
+async fn the_last_scan_time_is_the_newest_ok_start_over_all_houses() {
     let db = TestDb::new().await;
     houses(&db).await;
-    assert_eq!(last_ok_scan_at(&handle(&db)).await.unwrap(), None, "no scan");
+    assert_eq!(scanner_activity(&handle(&db)).await.unwrap().last_scan_at, None, "no scan");
 
     items_snapshot(&db, t0(), &[(1, 1, "", 1, 10)]).await;
     snapshot(&db, HouseId(2), SnapshotKind::Items, t0() + Duration::hours(2), &[(1, 1, "", 1, 1)])
@@ -95,7 +95,7 @@ async fn the_last_ok_scan_time_is_the_newest_start_over_all_houses() {
         .unwrap();
 
     assert_eq!(
-        last_ok_scan_at(&handle(&db)).await.unwrap(),
+        scanner_activity(&handle(&db)).await.unwrap().last_scan_at,
         Some(t0() + Duration::hours(2)),
         "failed scans do not count"
     );
@@ -146,5 +146,57 @@ async fn item_labels_give_name_quality_and_icon_of_the_known_items_only() {
         "ordered by ID, unknown item left out"
     );
     assert!(item_labels(&handle(&db), &[]).await.unwrap().is_empty(), "no IDs");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_probe_answers_on_a_working_pool_and_fails_on_a_closed_one() {
+    let db = TestDb::new().await;
+    ping(&handle(&db)).await.unwrap();
+
+    db.pool.close().await;
+
+    assert!(ping(&handle(&db)).await.unwrap_err().is_unavailable(), "a closed pool is unavailable");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_scanner_activity_is_the_newest_check_and_the_newest_ok_scan() {
+    let db = TestDb::new().await;
+    assert_eq!(
+        scanner_activity(&handle(&db)).await.unwrap(),
+        ScannerActivity { last_checked_at: None, last_scan_at: None },
+        "nothing stored yet"
+    );
+    houses(&db).await;
+    assert_eq!(
+        scanner_activity(&handle(&db)).await.unwrap().last_checked_at,
+        None,
+        "markets that were never checked"
+    );
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 10)]).await;
+    markets::touch_checked(
+        &db.pool,
+        HouseId(2),
+        SnapshotKind::Commodities,
+        t0() + Duration::minutes(7),
+    )
+    .await
+    .unwrap();
+    markets::touch_checked(&db.pool, HouseId(3), SnapshotKind::Items, t0() + Duration::minutes(3))
+        .await
+        .unwrap();
+    record_failure(&db.pool, HouseId(2), SnapshotKind::Items, t0() + Duration::minutes(9), "boom")
+        .await
+        .unwrap();
+
+    let activity = scanner_activity(&handle(&db)).await.unwrap();
+
+    assert_eq!(
+        activity.last_checked_at,
+        Some(t0() + Duration::minutes(7)),
+        "the newest checked time of any kind and market"
+    );
+    assert_eq!(activity.last_scan_at, Some(t0()), "a failed scan does not count");
     db.teardown().await;
 }

@@ -1,6 +1,6 @@
 ---
 name: project-concepts
-description: Use when working anywhere in the rauction repo and you need the lay of the land - one installation per region and ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
+description: Use when working anywhere in the rauction repo and you need the lay of the land - one installation per region scanning every ruleset, markets (auction houses), the Blizzard Forever API routes and namespaces, the scanner loop and its guards, the sold estimate and its limits, item variants, the suggested-buys formula, storage and retention, the API routes, and the compose services. Load this first when orienting.
 ---
 
 # rauction: project concepts
@@ -17,13 +17,23 @@ worker crate, no alerts. Other WoW versions are out of scope.
 
 ## Installation, markets, rulesets
 
-- One installation and one database serve exactly one region and one ruleset
-  (`BNET_REGION`, `BNET_RULESET_ID`: EU 1 PvP, 2 Normal, 3 Roleplay, 15 Roleplay PvP). A second
-  ruleset or region is a second compose project with its own `.env` and database.
-- The one-row `installation` table stores that pair; scanner and API refuse to start on mismatch.
-- A market is one auction house of the ruleset. Every auction row is keyed by house ID. Item auctions
+- One installation and one database serve one region (`BNET_REGION`) and scan ALL configured rulesets
+  of it. Blizzard lists fifteen numbered auction houses that are really five game rulesets with one
+  Alliance, one Horde and one Blackwater (neutral) house each, and ignores the ruleset in its route
+  path (`BNET_RULESET_ID` is only that path value; every ruleset lists the same houses and returns
+  identical auctions). `BNET_HOUSE_SETS` says which three houses (alliance, horde, neutral) belong to
+  which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125`
+  (`110,113,116` PvP is confirmed, `111,114,117` Normal likely, the two roleplay sets are not confirmed
+  which is which, `112,115,118` is empty). A second region is a second compose project with its own
+  `.env` and database.
+- The one-row `installation` table stores the region; scanner and API refuse to start on a different
+  region. The ruleset is not stored.
+- A market is one auction house. The scanner gives every configured market its `ruleset` key and `faction`
+  (`alliance`, `horde`, `neutral`) at start and on every house-index refresh; a house no set names has neither
+  and is not scanned. Users pick a ruleset, never a numbered house, and compare its three factions side by
+  side. Every auction row is keyed by house ID. Item auctions
   and commodity auctions of a house are fetched separately but belong to the same market. Several
-  houses share a name ("Alliance", "Horde", "Blackwater"); what tells them apart is still unknown.
+  houses share a name ("Alliance", "Horde", "Blackwater"); the ruleset and faction tell them apart.
   Empty houses are kept but hidden in the UI.
 
 ## Blizzard Forever API (undocumented, found by the community)
@@ -93,17 +103,21 @@ Windows are configurable; the scanner prunes daily, in batches.
 
 ## API and frontend
 
-Read-only JSON under `/api/v1` (`rauction-api`): `/health` (version, database, age of the newest
-successful scan), `/markets` (listing counts and times per kind, `empty`), `/categories`,
-`/markets/{id}/items`, `.../items/{item_id}` (with variants), `.../listings`, `.../history`,
-`/markets/{id}/deals` and `/markets/{id}/scans`. Success is `{ data, meta? }` with
+Read-only JSON under `/api/v1` (`rauction-api`): `/health` (always 200: `status` ok or degraded, timings in
+integer microseconds, scanner state, request ID), `/rulesets` (the configured rulesets with their three
+markets), `/rulesets/{key}/items` (one row per item with `alliance`, `horde` and `neutral` figures, `lowest_price`
+and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants per faction), `/rulesets/{key}/deals` (the
+three markets' suggested buys merged, each with `faction` and `house_id`), `/markets` (listing counts and times
+per kind, `empty`, `ruleset`, `faction`), `/categories`, `/markets/{id}/items`, `.../items/{item_id}` (with
+variants), `.../listings`, `.../history`, `/markets/{id}/deals` and `/markets/{id}/scans` (listings, history and
+scans stay per market). Success is `{ data, meta? }` with
 `meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
 `{ error: { code, message, param? } }`. The item list has one row per item: the cheapest variant's
 price but quantity and sold per day over all variants. Suggested buys are scored in the API from
 `deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
 Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
 `fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans is built; the others show a placeholder
-until built). A market picker in the header selects the house (empty houses hidden). Prices render as
+until built). A market picker in the header selects the house (empty houses hidden; the ruleset routes are meant to replace it). Prices render as
 gold, silver, copper. The frontend is served by nginx, which also proxies `/api/` to the API.
 
 ## Compose services

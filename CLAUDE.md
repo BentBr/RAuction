@@ -1,7 +1,7 @@
 # rauction
 
 Auction house scanner for World of Warcraft: Forever (Blizzard's official game). It scans the
-auction houses of one region and ruleset through Blizzard's Game Data API on a schedule, keeps
+auction houses of one region (all game rulesets, each with an Alliance, Horde and Blackwater house) through Blizzard's Game Data API on a schedule, keeps
 price and volume history, estimates sales and suggests buys. Rust workspace (Actix-web, SQLx,
 Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` skill.
 
@@ -90,7 +90,7 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
 
 ## Skills
 
-- `project-concepts`: installation, markets, Blizzard API facts, sold estimate, suggested buys, compose services.
+- `project-concepts`: installation, rulesets and factions, markets, Blizzard API facts, sold estimate, suggested buys, compose services.
 - `rust-foundations`: lint regime, SQLx offline, test harness, errors, IDs, money and time rules.
 - One skill per crate (`crates/<dir>` has `crate-<dir>`, enforced by arch-tests):
   - `crate-config`: settings structs, variables, defaults, validation.

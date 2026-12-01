@@ -22,6 +22,7 @@ regime: `rust-foundations`.
 | Variant key (`crates/domain/src/variant.rs`) | `Variant::from_parts(bonus_lists, modifiers)`: sorted bonus lists `b:5,12742`, sorted modifier pairs `m:28=5238`, joined with `;`; `Variant::none()` is empty; `from_stored` restores a stored key. |
 | Sold rule (`crates/domain/src/sold.rs`) | `Outcome` (`SoldEst`, `Unknown`) and `outcome_for_missing(elapsed_secs, last_seen)`. |
 | Clock (`crates/domain/src/clock.rs`) | `Clock` trait, `SystemClock` (the one reader of the wall clock), `FixedClock::set` for tests. |
+| Monotonic timer (`crates/domain/src/monotonic.rs`) | `MonotonicClock` (time since an origin, never backwards), `SystemMonotonic` (the one `Instant::now` reader), `StepMonotonic` (advances a fixed step per reading, for tests). |
 | Schedule (`crates/domain/src/schedule.rs`) | `Schedule` and `next_check`: when an endpoint is checked next. |
 | Rulesets (`crates/domain/src/rulesets.rs`) | `Faction` (`alliance`, `horde`, `neutral`), `HouseSet` (ruleset key and its three houses, `display_name`) and `assignments` (every configured house with its ruleset and faction). |
 | Failures (`crates/domain/src/failure.rs`) | `FailureKind` and the named texts the scanner stores (`STORAGE_FAILURE_PREFIX`, `NOT_MODIFIED_WITHOUT_SNAPSHOT`); every stored text has a category and a test fails when one has none. |

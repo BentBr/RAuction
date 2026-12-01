@@ -112,7 +112,7 @@ mod tests {
             ("VariantDto", vec!["min_price"]),
             ("ListingDto", vec!["bid"]),
             ("HistoryPointDto", vec!["estimated_sold"]),
-            ("HealthDto", vec!["last_scan_age_seconds"]),
+            ("HealthDto", vec!["last_check_age_seconds", "last_scan_age_seconds"]),
             ("KindStatusDto", vec!["last_checked_at", "last_modified_at"]),
             ("DealDto", vec!["quality", "icon_url"]),
             ("ScanDto", vec!["source_modified_at", "error"]),
@@ -227,9 +227,17 @@ mod tests {
         let doc = document();
         for (path, item) in doc["paths"].as_object().unwrap() {
             let operation = &item["get"];
-            let mut wanted = vec!["500", "503"];
-            if path != "/api/v1/health" {
-                wanted.push("400");
+            let mut wanted = vec!["500"];
+            if path == "/api/v1/health" {
+                // The health endpoint answers 200 with the state in the body, never 400 or 503.
+                for status in ["400", "503"] {
+                    assert!(
+                        operation["responses"].get(status).is_none(),
+                        "health documents no {status}"
+                    );
+                }
+            } else {
+                wanted.extend(["400", "503"]);
             }
             if path.contains("{house_id}") || path.contains("{key}") {
                 wanted.push("404");
