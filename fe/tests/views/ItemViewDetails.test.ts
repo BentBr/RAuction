@@ -46,6 +46,9 @@ describe('ItemView item details', () => {
             expect(panel(wrapper).text()).toContain('One-Hand')
         })
         expect(panel(wrapper).get('h2').text()).toBe('Item details')
+        // The spacing under the heading comes from its row, as under the other section headings (8px), not from the heading's own margin.
+        expect(panel(wrapper).get('h2').classes()).toContain('mb-0')
+        expect(panel(wrapper).get('h2').element.parentElement?.classList.contains('mb-2')).toBe(true)
         expect(callsTo(TOOLTIP)).toHaveLength(1)
         expect(callsTo(TOOLTIP)[0]?.params.path).toEqual({ item_id: 42 })
     })

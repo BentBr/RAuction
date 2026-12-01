@@ -27,7 +27,7 @@ const shown = computed(() => mdAndUp.value || opened.value)
 <template>
     <section class="item-details" :aria-labelledby="headingId">
         <div class="d-flex align-center justify-space-between ga-2 mb-2">
-            <h2 :id="headingId" class="text-subtitle-1">{{ t('tooltip.panelTitle') }}</h2>
+            <h2 :id="headingId" class="text-subtitle-1 mb-0">{{ t('tooltip.panelTitle') }}</h2>
             <v-btn
                 v-if="!mdAndUp"
                 class="item-details__toggle"
