@@ -8,6 +8,7 @@ import { dealRejection } from '@/api/dealRejection'
 import QueryState from '@/components/common/QueryState.vue'
 import RulesetGate from '@/components/common/RulesetGate.vue'
 import DealFilters from '@/components/deals/DealFilters.vue'
+import DealsIntro from '@/components/deals/DealsIntro.vue'
 import DealsTable from '@/components/deals/DealsTable.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
 import { usePagination } from '@/composables/usePagination'
@@ -38,6 +39,7 @@ const invalidSettings = computed(() => query.value === null && !holding.value)
 
 <template>
     <section>
+        <DealsIntro />
         <h1 class="text-h6">{{ t('deals.title') }}</h1>
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
         <RulesetGate>

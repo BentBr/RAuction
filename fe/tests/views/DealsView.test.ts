@@ -55,6 +55,13 @@ describe('DealsView', () => {
         expect(rows[0]?.find('.deal-profit').exists()).toBe(true)
     })
 
+    it('opens with the introduction above its own text', async () => {
+        respond([rulesetDeal(1)])
+        const { wrapper } = await mountDeals()
+        const headings = wrapper.findAll('h1, h2').map((heading) => heading.text())
+        expect(headings.slice(0, 2)).toEqual(['Welcome to RAuction', 'Suggested buys'])
+    })
+
     it('shows the total cost and expected profit of the page', async () => {
         respond([
             rulesetDeal(1, { cost: 10000, expected_profit: 2000 }),

@@ -2,6 +2,7 @@ import app from './app'
 import common from './common'
 import copperInput from './copperInput'
 import deals from './deals'
+import dealsIntro from './dealsIntro'
 import errors from './errors'
 import faction from './faction'
 import health from './health'
@@ -19,6 +20,7 @@ export default {
     ...common,
     ...copperInput,
     ...deals,
+    ...dealsIntro,
     ...errors,
     ...faction,
     ...health,
