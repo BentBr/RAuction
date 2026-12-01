@@ -10,6 +10,10 @@ import vueIcon from '@/assets/brand/vue.svg'
 /** The footer of every page: copyright with the company link, and what the app is built with. */
 const { t } = useI18n()
 const year = new Date().getFullYear()
+// Names, the same in every language.
+const COMPANY = 'Slothlike'
+const RUST = 'Rust'
+const VUE = 'Vue.js'
 </script>
 
 <template>
@@ -17,15 +21,16 @@ const year = new Date().getFullYear()
         <div class="app-footer__inner">
             <span class="app-footer__copyright"
                 >{{ t('footer.copyright', { year }) }}
-                <a class="app-footer__company" href="https://slothlike.eu" target="_blank" rel="noopener">Slothlike</a>.
-                {{ t('footer.rights') }}</span
+                <a class="app-footer__company" href="https://slothlike.eu" target="_blank" rel="noopener">{{
+                    COMPANY
+                }}</a>. {{ t('footer.rights') }}</span
             >
             <span class="app-footer__stack">
                 {{ t('footer.builtWith') }}
                 <img :src="ferrisIcon" class="app-footer__icon" alt="" />
-                Rust {{ t('footer.and') }}
+                {{ RUST }} {{ t('footer.and') }}
                 <img :src="vueIcon" class="app-footer__icon" alt="" />
-                Vue.js
+                {{ VUE }}
             </span>
         </div>
     </footer>
