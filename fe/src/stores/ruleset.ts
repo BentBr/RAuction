@@ -15,8 +15,14 @@ function readStoredRuleset(): string | null {
 /** The selected game ruleset, kept across visits. Server data stays in the query cache. */
 export const useRulesetStore = defineStore('ruleset', () => {
     const rulesetKey = ref<string | null>(readStoredRuleset())
+    /**
+     * Key of the ruleset shown instead of the one a link named, until the notice is dismissed or
+     * the selection moves to another ruleset.
+     */
+    const replacedBy = ref<string | null>(null)
 
     function setRuleset(key: string): void {
+        if (key !== replacedBy.value) replacedBy.value = null
         rulesetKey.value = key
         writeStorage(STORAGE_KEY, key)
     }
@@ -36,5 +42,5 @@ export const useRulesetStore = defineStore('ruleset', () => {
         setRuleset(first.key)
     }
 
-    return { rulesetKey, setRuleset, reconcile }
+    return { rulesetKey, replacedBy, setRuleset, reconcile }
 })

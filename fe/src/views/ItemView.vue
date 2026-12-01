@@ -13,19 +13,36 @@ import PriceHistory from '@/components/item/PriceHistory.vue'
 import VariantSelect from '@/components/item/VariantSelect.vue'
 import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
-import { useRulesetStore } from '@/stores/ruleset'
+import { useRulesetTo } from '@/composables/useRulesetTo'
+import { useActiveRuleset } from '@/composables/useActiveRuleset'
+import { previousPage } from '@/router/previousPage'
 import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
+import { rulesetParam } from '@/utils/rulesetParam'
 import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const { t } = useI18n()
 const route = useRoute()
-const store = useRulesetStore()
+const router = useRouter()
+const activeRuleset = useActiveRuleset()
+const rulesetTo = useRulesetTo()
+
+// The list the user came from, with its filters, when the previous page is the item list of the
+// ruleset the address names now; else the plain list of that ruleset.
+const backToList = computed(() => {
+    const previous = previousPage(router)
+    if (previous !== null) {
+        const from = new URL(previous, 'http://app')
+        if (from.pathname === '/items' && from.searchParams.get('ruleset') === rulesetParam(route.query))
+            return previous
+    }
+    return rulesetTo({ name: 'items' })
+})
 
 const itemId = computed(() => Number(route.params['itemId']))
-const query = useRulesetItem(() => store.rulesetKey, itemId)
+const query = useRulesetItem(activeRuleset, itemId)
 const item = computed(() => query.data.value)
 // An id the API cannot take is an item no ruleset knows.
 const unknown = computed(
@@ -65,7 +82,7 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
         <RulesetGate>
             <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')">
                 <template #append>
-                    <v-btn :to="{ name: 'items' }">{{ t('item.backToList') }}</v-btn>
+                    <v-btn :to="backToList">{{ t('item.backToList') }}</v-btn>
                 </template>
             </v-alert>
             <QueryState

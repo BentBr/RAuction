@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedCall } from '@/composables/useDebouncedCall'
+import { useEchoGuard } from '@/composables/useEchoGuard'
 import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
 
 /**
@@ -12,11 +13,21 @@ import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
  * after the user stopped typing. Text that is not a whole number (`1.5`, `1,5`) is not reported
  * and shows an error instead of being changed. `errorMessages` adds outside errors (a range that
  * contradicts itself). A pending amount is reported at once when focus leaves the three fields, on
- * Enter and when the input goes away; an amount equal to the current one is not reported.
+ * Enter and when the input goes away; an amount equal to the current one is not reported. The
+ * three fields form a group named like the field; the visible label belongs to the first field and
+ * a message is tied to every field (`aria-invalid`, `aria-describedby`).
  */
-const props = defineProps<{ modelValue: number | null; label: string; errorMessages?: readonly string[] }>()
+const props = defineProps<{
+    modelValue: number | null
+    label: string
+    /** The name the three fields carry for assistive technology, when the visible label is shorter. */
+    ariaLabel?: string
+    errorMessages?: readonly string[]
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
 const { t } = useI18n()
+const firstId = useId()
+const errorId = useId()
 
 const UNITS: readonly MoneyUnit[] = ['gold', 'silver', 'copper']
 /** Silver and copper are below 100; the gold digits fit the largest amount the URL accepts (15 digits of copper). */
@@ -49,15 +60,15 @@ const messages = computed(() => [
     ...(props.errorMessages ?? []),
 ])
 
-/** The last amount reported, until the model echoes it back. */
-let reported: { amount: number | null } | null = null
+/** The last amount reported, until the model echoes it back (or the echo window ends). */
+const { expectEcho, isEcho } = useEchoGuard<number | null>()
 
 const { schedule, flush, cancel } = useDebouncedCall(
     () => {
         if (notWhole.value) return
         const amount = combine(fields.value)
         if (amount === props.modelValue) return
-        reported = { amount }
+        expectEcho(amount)
         emit('update:modelValue', amount)
     },
     300,
@@ -69,9 +80,7 @@ const { schedule, flush, cancel } = useDebouncedCall(
 watch(
     () => props.modelValue,
     (next) => {
-        const echo = reported !== null && reported.amount === next
-        reported = null
-        if (echo) return
+        if (isEcho(next)) return
         if (notWhole.value || combine(fields.value) !== next) {
             cancel()
             fields.value = split(next)
@@ -79,41 +88,86 @@ watch(
     },
 )
 
+const focused = ref(false)
+const root = ref<HTMLElement | null>(null)
+const filled = computed(() => UNITS.some((unit) => fields.value[unit] !== ''))
+
 /** Focus moving between the gold, silver and copper fields is not leaving the input. */
 function leave(event: FocusEvent): void {
     const next = event.relatedTarget
     if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return
+    focused.value = false
     flush()
 }
 
-function update(unit: MoneyUnit, raw: string | null): void {
-    fields.value = { ...fields.value, [unit]: (raw ?? '').trim() }
+function update(unit: MoneyUnit, event: Event): void {
+    const raw = event.target instanceof HTMLInputElement ? event.target.value : ''
+    fields.value = { ...fields.value, [unit]: raw.trim() }
     schedule()
+}
+
+/** A click on the box (its label or padding) puts the cursor in the first field, as in a text field. */
+function focusFirst(event: MouseEvent): void {
+    if (event.target instanceof HTMLInputElement) return
+    root.value?.querySelector('input')?.focus()
 }
 </script>
 
 <template>
-    <fieldset class="copper-input" @focusout="leave" @keydown.enter="flush">
-        <legend class="copper-input__label text-caption text-medium-emphasis">{{ label }}</legend>
-        <div class="copper-input__fields">
-            <v-text-field
-                v-for="unit in UNITS"
-                :key="unit"
-                :model-value="fields[unit]"
-                :suffix="t(`money.${unit}`)"
-                :aria-label="`${label}: ${t(`copperInput.${unit}`)}`"
-                :maxlength="MAX_LENGTH[unit]"
-                :error="messages.length > 0"
-                inputmode="numeric"
-                density="compact"
+    <fieldset
+        ref="root"
+        class="copper-input"
+        role="group"
+        :aria-label="ariaLabel ?? label"
+        @focusin="focused = true"
+        @focusout="leave"
+        @keydown.enter="flush"
+    >
+        <v-input density="compact" hide-details>
+            <v-field
+                :id="firstId"
+                :label="label"
                 variant="outlined"
-                hide-details
-                @update:model-value="update(unit, $event)"
-            />
+                density="compact"
+                :dirty="filled"
+                :focused="focused"
+                :error="messages.length > 0"
+                @click="focusFirst"
+            >
+                <template #default="{ props: fieldProps }">
+                    <div :class="fieldProps.class" class="copper-input__fields">
+                        <label
+                            v-for="unit in UNITS"
+                            :key="unit"
+                            class="copper-input__unit"
+                            :class="`copper-input__unit--${unit}`"
+                        >
+                            <input
+                                :id="unit === 'gold' ? firstId : undefined"
+                                :value="fields[unit]"
+                                :aria-label="`${ariaLabel ?? label}: ${t(`copperInput.${unit}`)}`"
+                                :maxlength="MAX_LENGTH[unit]"
+                                :aria-invalid="messages.length > 0 ? 'true' : undefined"
+                                :aria-describedby="messages.length > 0 ? errorId : undefined"
+                                inputmode="numeric"
+                                placeholder="0"
+                                class="copper-input__input"
+                                :style="{ width: `${Math.max(fields[unit].length, 1) + 1}ch` }"
+                                @input="update(unit, $event)"
+                            />
+                            <span class="copper-input__suffix" :class="`copper-input__suffix--${unit}`">{{
+                                t(`money.${unit}`)
+                            }}</span>
+                        </label>
+                    </div>
+                </template>
+            </v-field>
+        </v-input>
+        <div v-if="messages.length > 0" :id="errorId" aria-live="polite">
+            <p v-for="message in messages" :key="message" class="text-caption text-error mt-1">
+                {{ message }}
+            </p>
         </div>
-        <p v-for="message in messages" :key="message" class="text-caption text-error mt-1" aria-live="polite">
-            {{ message }}
-        </p>
     </fieldset>
 </template>
 
@@ -125,8 +179,44 @@ function update(unit: MoneyUnit, raw: string | null): void {
     min-width: 0;
 }
 .copper-input__fields {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* The label sits in the box until a field has a value or the focus. */
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.v-field--active .copper-input__fields {
+    opacity: 1;
+}
+.copper-input__unit {
+    display: flex;
+    align-items: baseline;
+    gap: 1px;
+    min-width: 0;
+}
+.copper-input__input {
+    min-width: 2ch;
+    max-width: 100%;
+    padding: 0;
+    text-align: right;
+    outline: none;
+    color: inherit;
+}
+.copper-input__input::placeholder {
+    color: rgb(var(--v-theme-on-surface));
+    opacity: 0.38;
+}
+.copper-input__suffix {
+    font-size: 0.85em;
+}
+.copper-input__suffix--gold {
+    color: rgb(var(--v-theme-money-gold));
+}
+.copper-input__suffix--silver {
+    color: rgb(var(--v-theme-money-silver));
+}
+.copper-input__suffix--copper {
+    color: rgb(var(--v-theme-money-copper));
 }
 </style>

@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useHistory } from '@/api/hooks/history'
 import type { Faction } from '@/api/types'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import FactionChip from '@/components/common/FactionChip.vue'
+import { useHistoryMetric } from '@/composables/useHistoryMetric'
 import { useHistoryRange } from '@/composables/useHistoryRange'
 import { FACTIONS } from '@/utils/faction'
 import { buildHistorySeries, HISTORY_RANGES, type PriceMetric } from '@/utils/history'
@@ -27,7 +28,7 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { range, setRange } = useHistoryRange()
-const metric = ref<PriceMetric>('min')
+const { metric, setMetric } = useHistoryMetric()
 
 const histories = {
     alliance: useHistory(
@@ -53,9 +54,9 @@ const histories = {
 const series = computed(() =>
     buildHistorySeries(
         {
-            alliance: histories.alliance.data.value,
-            horde: histories.horde.data.value,
-            neutral: histories.neutral.data.value,
+            alliance: histories.alliance.data.value?.points,
+            horde: histories.horde.data.value?.points,
+            neutral: histories.neutral.data.value?.points,
         },
         metric.value,
     ),
@@ -64,14 +65,20 @@ const failed = computed(() => FACTIONS.filter((faction) => histories[faction].er
 const loading = computed(() => FACTIONS.some((faction) => histories[faction].isFetching.value))
 const noData = computed(() => !loading.value && failed.value.length === 0 && series.value.times.length === 0)
 const hasSold = computed(() => FACTIONS.some((faction) => series.value.sold[faction].some((value) => value !== null)))
-const withTime = computed(() => range.value === 'day' || range.value === 'week')
+// The axis follows the points on screen, which are still the previous range's while a new one loads.
+// Houses that disagree for a moment get dates only; the time of day shows only when every series
+// on screen is intraday.
+const withTime = computed(() => {
+    const shown = FACTIONS.flatMap((faction) => histories[faction].data.value?.range ?? [])
+    return shown.length > 0 && shown.every((shownRange) => shownRange === 'day' || shownRange === 'week')
+})
 
 function chooseRange(next: string | null): void {
     const found = HISTORY_RANGES.find((candidate) => candidate === next)
     if (found !== undefined) void setRange(found)
 }
 function chooseMetric(next: PriceMetric | null): void {
-    if (next !== null) metric.value = next
+    if (next !== null) void setMetric(next)
 }
 </script>
 
@@ -109,7 +116,12 @@ function chooseMetric(next: PriceMetric | null): void {
             <ApiErrorAlert :error="histories[faction].error.value" @retry="histories[faction].refetch()" />
         </div>
         <p v-if="noData" class="text-body-2 text-medium-emphasis py-4">{{ t('item.history.empty') }}</p>
-        <template v-else-if="series.times.length > 0">
+        <div
+            v-else-if="series.times.length > 0"
+            class="history-charts"
+            :class="{ 'history-charts--busy': loading }"
+            :aria-busy="loading"
+        >
             <HistoryChart kind="price" :series="series" :with-time="withTime" />
             <h3 class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
             <template v-if="hasSold">
@@ -118,6 +130,16 @@ function chooseMetric(next: PriceMetric | null): void {
             </template>
             <p v-else class="text-body-2 text-medium-emphasis">{{ t('item.history.soldPerDayOnly') }}</p>
             <HistorySummary :series="series" :metric="metric" />
-        </template>
+        </div>
     </section>
 </template>
+
+<style scoped>
+.history-charts {
+    transition: opacity 0.15s;
+}
+/* The previous range stays visible, dimmed, until the new points arrive. */
+.history-charts--busy {
+    opacity: 0.5;
+}
+</style>

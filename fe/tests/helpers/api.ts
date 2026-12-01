@@ -2,6 +2,8 @@ import type { Mock } from 'vitest'
 
 import type { Health, Ruleset, Scan } from '@/api/types'
 
+import { DEAL_SETTINGS } from './fixtures'
+
 interface Responses {
     rulesets?: Ruleset[]
     scans?: Scan[]
@@ -19,7 +21,11 @@ export function respondByPath(get: Mock, responses: Responses): void {
         if (path === '/api/v1/health') return Promise.resolve({ data: { data: responses.health } })
         const scans = responses.scans ?? []
         return Promise.resolve({
-            data: { data: scans, meta: { page: 1, size: 50, total: responses.scansTotal ?? scans.length } },
+            data: {
+                data: scans,
+                meta: { page: 1, size: 50, total: responses.scansTotal ?? scans.length },
+                settings: DEAL_SETTINGS,
+            },
         })
     })
 }

@@ -166,6 +166,17 @@ describe('CopperInput', () => {
         expect(inputs.map((input) => input.element.value)).toEqual(['2', '', ''])
     })
 
+    it('resyncs on an outside change to an amount it reported that was never echoed', async () => {
+        const { wrapper, inputs } = await mountInput(null)
+        await inputs[1]?.setValue('1')
+        await settle()
+        expect(emitted(wrapper)).toEqual([100])
+        await vi.advanceTimersByTimeAsync(5000)
+        await inputs[1]?.setValue('15')
+        await wrapper.setProps({ modelValue: 100 })
+        expect(inputs.map((input) => input.element.value)).toEqual(['', '1', ''])
+    })
+
     it('keeps what is typed after a commit when the echo of that commit arrives', async () => {
         const { wrapper, inputs } = await mountInput(null)
         await inputs[1]?.setValue('1')
@@ -175,5 +186,55 @@ describe('CopperInput', () => {
         expect(inputs[1]?.element.value).toBe('15')
         await settle()
         expect(emitted(wrapper)).toEqual([100, 1500])
+    })
+
+    describe('accessibility', () => {
+        it('is a group named like the field', async () => {
+            const { wrapper } = await mountInput(null)
+            const group = wrapper.get('[role="group"]')
+            expect(group.attributes('aria-label')).toBe('Minimum price')
+        })
+
+        it('prefers the explicit accessible name for the group', async () => {
+            const { wrapper } = await mountApp(CopperInput, {
+                props: { modelValue: null, label: 'From', ariaLabel: 'Price from' },
+            })
+            expect(wrapper.get('[role="group"]').attributes('aria-label')).toBe('Price from')
+        })
+
+        it('points the visible label at the first field', async () => {
+            const { wrapper, inputs } = await mountInput(null)
+            const label = wrapper.get('label.v-label')
+            const target = label.attributes('for')
+            expect(target).toBeTruthy()
+            expect(inputs[0]?.attributes('id')).toBe(target)
+            expect(inputs[1]?.attributes('id')).not.toBe(target)
+        })
+
+        it('has no error wiring while the amount is fine', async () => {
+            const { inputs } = await mountInput(500)
+            for (const input of inputs) {
+                expect(input.attributes('aria-invalid')).toBeUndefined()
+                expect(input.attributes('aria-describedby')).toBeUndefined()
+            }
+        })
+
+        it('ties an outside error to every field of the amount', async () => {
+            const { wrapper, inputs } = await mountInput(500, ['The minimum price is above the maximum price.'])
+            for (const input of inputs) {
+                expect(input.attributes('aria-invalid')).toBe('true')
+                const id = input.attributes('aria-describedby')
+                expect(id).toBeTruthy()
+                expect(wrapper.get(`#${id ?? ''}`).text()).toContain('above the maximum price')
+            }
+        })
+
+        it('ties the whole-number error to the fields as well', async () => {
+            const { wrapper, inputs } = await mountInput(null)
+            await inputs[0]?.setValue('1.5')
+            const id = inputs[0]?.attributes('aria-describedby')
+            expect(inputs[0]?.attributes('aria-invalid')).toBe('true')
+            expect(wrapper.get(`#${id ?? ''}`).text()).toContain('whole')
+        })
     })
 })

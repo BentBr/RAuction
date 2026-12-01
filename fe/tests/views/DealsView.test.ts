@@ -3,37 +3,29 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import type { RulesetDeal } from '@/api/types'
-import { useRulesetStore } from '@/stores/ruleset'
-import DealsView from '@/views/DealsView.vue'
 
 import { NO_VALUE } from '@/utils/duration'
 
 import { rulesetDeal } from '../helpers/fixtures'
-import { mountApp } from '../helpers/mount'
+import {
+    dealCalls as dealCallsOf,
+    DEALS,
+    dealsBody,
+    lastDealQuery,
+    mountDealsPage,
+    respondDeals,
+} from '../helpers/dealsPage'
+import { pageQuery, switchRuleset } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
-const DEALS = '/api/v1/rulesets/{key}/deals'
-
-function respond(deals: RulesetDeal[], total = deals.length): void {
-    get.mockResolvedValue({ data: { data: deals, meta: { page: 1, size: 50, total } } })
+const respond = (deals: RulesetDeal[], total = deals.length): void => {
+    respondDeals(get, deals, total)
 }
-
-function dealCalls(): { params: { path: { key: string }; query: Record<string, unknown> } }[] {
-    return get.mock.calls.filter(([path]) => path === DEALS).map(([, options]) => options)
-}
-
-function lastQuery(): Record<string, unknown> {
-    return dealCalls().at(-1)?.params.query ?? {}
-}
-
-async function mountDeals(route = '/deals', rulesetKey: string | null = 'pvp') {
-    if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
-    const result = await mountApp(DealsView, { route })
-    await flushPromises()
-    return result
-}
+const dealCalls = () => dealCallsOf(get)
+const lastQuery = () => lastDealQuery(get)
+const mountDeals = mountDealsPage
 
 describe('DealsView', () => {
     beforeEach(() => {
@@ -78,7 +70,10 @@ describe('DealsView', () => {
         respond([rulesetDeal(7, { faction: 'horde' }), rulesetDeal(8, { variant: 'b:5,12742', faction: 'neutral' })])
         const { wrapper } = await mountDeals()
         const links = wrapper.findAll('tbody a').map((link) => link.attributes('href'))
-        expect(links).toEqual(['/items/7?faction=horde', '/items/8?variant=b:5,12742&faction=neutral'])
+        expect(links).toEqual([
+            '/items/7?faction=horde&ruleset=pvp',
+            '/items/8?variant=b:5,12742&faction=neutral&ruleset=pvp',
+        ])
         expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('b:5,12742')
     })
 
@@ -97,8 +92,12 @@ describe('DealsView', () => {
     })
 
     it('shows the error and retries', async () => {
-        get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
-        respond([rulesetDeal(1)])
+        let failures = 1
+        get.mockImplementation((_path: string, options: { params: { query: { size?: number } } }) =>
+            options.params.query.size !== 1 && failures-- > 0
+                ? Promise.reject(new ApiError(503, { code: 'unavailable', message: 'down' }))
+                : Promise.resolve({ data: dealsBody([rulesetDeal(1)]) }),
+        )
         const { wrapper } = await mountDeals()
         expect(wrapper.text()).toContain('The service is unavailable')
         await wrapper.get('[role="alert"] button').trigger('click')
@@ -108,7 +107,8 @@ describe('DealsView', () => {
 
     it('keeps the rows while paging and drops them for another ruleset', async () => {
         respond([rulesetDeal(1)], 120)
-        const { wrapper, pinia } = await mountDeals()
+        const mounted = await mountDeals()
+        const { wrapper } = mounted
         get.mockReturnValue(new Promise(() => {}))
         await wrapper.get('button[aria-label="Next page"]').trigger('click')
         await vi.waitFor(() => {
@@ -116,7 +116,7 @@ describe('DealsView', () => {
         })
         expect(lastQuery()).toMatchObject({ page: 2 })
         expect(wrapper.findAll('tbody tr')).toHaveLength(1)
-        useRulesetStore(pinia).setRuleset('normal')
+        await switchRuleset(mounted, 'normal')
         await vi.waitFor(() => {
             expect(dealCalls().at(-1)?.params.path.key).toBe('normal')
         })
@@ -154,7 +154,7 @@ describe('DealsView', () => {
         const { wrapper, router } = await mountDeals('/deals?page=3')
         wrapper.findComponent({ name: 'VDataTableServer' }).vm.$emit('update:itemsPerPage', 25)
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+            expect(pageQuery(router)).toEqual({ size: '25' })
         })
     })
 })
@@ -191,13 +191,13 @@ describe('DealsView filters', () => {
         const button = (name: string) => wrapper.findAll('.faction-toggle button').find((b) => b.text().includes(name))
         await button('Horde')?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ faction: 'horde' })
+            expect(pageQuery(router)).toEqual({ faction: 'horde' })
         })
         await flushPromises()
         expect(lastQuery()).toMatchObject({ faction: 'horde', page: 1 })
         await button('All')?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(pageQuery(router)).toEqual({})
         })
     })
 
@@ -206,16 +206,21 @@ describe('DealsView filters', () => {
         expect(wrapper.text()).toContain('A Horde or Alliance player can also buy in the neutral Blackwater house.')
     })
 
-    it('keeps the settings collapsed with server defaults as placeholders when none is set', async () => {
+    it('opens the settings by default, with the server defaults as placeholders', async () => {
         const { wrapper } = await mountDeals()
         const panel = wrapper.get('.v-expansion-panel')
-        expect(panel.classes()).not.toContain('v-expansion-panel--active')
+        expect(panel.classes()).toContain('v-expansion-panel--active')
         const inputs = wrapper.findAll('.deal-settings input')
-        expect(inputs).toHaveLength(5)
-        expect(inputs.every((input) => input.attributes('placeholder') === 'Server default')).toBe(true)
+        expect(inputs.map((input) => input.attributes('placeholder'))).toEqual([
+            'Default: 25',
+            'Default: 20',
+            'Default: 20',
+            'Default: 14',
+            'Default: 5',
+        ])
     })
 
-    it('opens the settings when one is set', async () => {
+    it('keeps the settings open when one is set', async () => {
         const { wrapper } = await mountDeals('/deals?min_days=2')
         expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
     })
@@ -228,13 +233,13 @@ describe('DealsView filters', () => {
         await input?.setValue('30')
         const before = dealCalls().length
         await vi.advanceTimersByTimeAsync(299)
-        expect(router.currentRoute.value.query).toEqual({ page: '2', min_days: '2' })
+        expect(pageQuery(router)).toEqual({ page: '2', min_days: '2' })
         expect(dealCalls()).toHaveLength(before)
         await vi.advanceTimersByTimeAsync(2)
-        expect(router.currentRoute.value.query).toEqual({ min_discount: '30', min_days: '2' })
+        expect(pageQuery(router)).toEqual({ min_discount: '30', min_days: '2' })
         await input?.setValue('')
         await vi.advanceTimersByTimeAsync(301)
-        expect(router.currentRoute.value.query).toEqual({ min_days: '2' })
+        expect(pageQuery(router)).toEqual({ min_days: '2' })
         vi.useRealTimers()
         await flushPromises()
         expect(lastQuery()).toMatchObject({ page: 1 })
@@ -247,7 +252,7 @@ describe('DealsView filters', () => {
         await inputs[0]?.setValue('30')
         await inputs[1]?.setValue('5')
         await vi.advanceTimersByTimeAsync(301)
-        expect(router.currentRoute.value.query).toEqual({ min_discount: '30', min_sold: '5' })
+        expect(pageQuery(router)).toEqual({ min_discount: '30', min_sold: '5' })
     })
 
     it('does not leave a rejected character visible when the value did not change', async () => {
@@ -266,7 +271,7 @@ describe('DealsView filters', () => {
 
     function rejectWith(param: string | undefined, message = 'rejected by the server'): void {
         get.mockImplementation((path: string) =>
-            path === '/api/v1/rulesets/{key}/deals'
+            path === DEALS
                 ? Promise.reject(
                       new ApiError(400, {
                           code: 'invalid_parameter',
@@ -344,7 +349,7 @@ describe('DealsView filters', () => {
         const reset = wrapper.findAll('button').find((button) => button.text() === 'Reset to defaults')
         await reset?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ faction: 'horde', size: '25' })
+            expect(pageQuery(router)).toEqual({ faction: 'horde', size: '25' })
         })
         await flushPromises()
         expect(lastQuery()).not.toHaveProperty('min_discount_bps')

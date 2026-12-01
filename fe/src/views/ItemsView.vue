@@ -10,15 +10,15 @@ import ItemFilters from '@/components/items/ItemFilters.vue'
 import ItemsTable from '@/components/items/ItemsTable.vue'
 import { useItemFilters } from '@/composables/useItemFilters'
 import { usePagination } from '@/composables/usePagination'
-import { useRulesetStore } from '@/stores/ruleset'
+import { useActiveRuleset } from '@/composables/useActiveRuleset'
 
 const { t } = useI18n()
-const store = useRulesetStore()
+const activeRuleset = useActiveRuleset()
 const { filters } = useItemFilters()
 const { page, size } = usePagination()
 
 const query = computed(() => toApiQuery(filters.value, page.value, size.value))
-const items = useRulesetItems(() => store.rulesetKey, query)
+const items = useRulesetItems(activeRuleset, query)
 const { data } = items
 </script>
 

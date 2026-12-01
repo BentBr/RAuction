@@ -3,6 +3,7 @@ import { computed } from 'vue'
 
 import type { Faction } from '@/api/types'
 import ItemIcon from '@/components/common/ItemIcon.vue'
+import { useRulesetTo } from '@/composables/useRulesetTo'
 import { qualityVar } from '@/utils/quality'
 
 /**
@@ -16,9 +17,10 @@ const props = defineProps<{
     quality: string | null
     iconUrl: string | null
     variant?: string
-    faction?: Faction
+    faction?: Faction | undefined
 }>()
 
+const rulesetTo = useRulesetTo()
 const query = computed(() => ({
     ...(props.variant ? { variant: props.variant } : {}),
     ...(props.faction ? { faction: props.faction } : {}),
@@ -27,7 +29,7 @@ const query = computed(() => ({
 
 <template>
     <router-link
-        :to="{ name: 'item', params: { itemId }, query }"
+        :to="rulesetTo({ name: 'item', params: { itemId }, query })"
         class="item-name"
         :style="{ '--quality': qualityVar(quality) }"
     >
@@ -55,7 +57,8 @@ const query = computed(() => ({
 .item-name__text {
     color: rgb(var(--quality));
     font-weight: 500;
-    overflow-wrap: anywhere;
+    /* Break between words; a single word breaks only when it alone is wider than the cell. */
+    overflow-wrap: break-word;
 }
 .item-name__variant {
     overflow-wrap: anywhere;

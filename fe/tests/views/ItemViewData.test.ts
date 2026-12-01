@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
+import { pageQuery } from '../helpers/mount'
 import { factionDetail, historyPoint, listing, rulesetItemDetail, variant } from '../helpers/fixtures'
 import { ALLIANCE, HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
 
@@ -60,7 +61,7 @@ describe('ItemView price history', () => {
             .find((button) => button.text() === 'Month')
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ range: 'month' })
+            expect(pageQuery(router)).toEqual({ range: 'month' })
         })
         await flushPromises()
         expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ range: 'month' })
@@ -69,8 +70,103 @@ describe('ItemView price history', () => {
             .find((button) => button.text() === 'Week')
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(pageQuery(router)).toEqual({})
         })
+    })
+
+    it('keeps the median choice in the URL, with the lowest price as the absent default', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        const { wrapper, router } = await mountItem()
+        const choose = async (text: string) =>
+            wrapper
+                .findAll('button')
+                .find((button) => button.text() === text)
+                ?.trigger('click')
+        await choose('Median price')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ metric: 'median' })
+        })
+        await choose('Lowest price')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({})
+        })
+    })
+
+    it('opens on the median from the URL and ignores a junk metric', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        const median = await mountItem('/items/42?metric=median')
+        expect(chartData(median.wrapper, 'line').datasets[0]?.data).toEqual([1050, 1150])
+        const junk = await mountItem('/items/42?metric=mean')
+        expect(chartData(junk.wrapper, 'line').datasets[0]?.data).toEqual([1000, 1100])
+    })
+
+    it('keeps the previous chart, dimmed with a progress bar, while another range loads', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        const { wrapper } = await mountItem()
+        expect(wrapper.find('.history-charts--busy').exists()).toBe(false)
+        get.mockReturnValue(new Promise(() => undefined))
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await vi.waitFor(() => {
+            expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
+        })
+        expect(wrapper.find('.history-charts').attributes('aria-busy')).toBe('true')
+        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([1000, 1100])
+        expect(wrapper.find('.chart-bar').exists()).toBe(true)
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
+    })
+
+    it('keeps the axis format of the points on screen while another range loads', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        const { wrapper } = await mountItem('/items/42?range=week')
+        const labels = () =>
+            (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] }).labels
+        const TIME_OF_DAY = /\d{1,2}:\d{2}/
+        expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
+        get.mockReturnValue(new Promise(() => undefined))
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await vi.waitFor(() => {
+            expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
+        })
+        expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
+    })
+
+    it('uses the date-only axis while the houses show different ranges', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4), [HORDE]: days(2000, 4) } })
+        const { wrapper } = await mountItem('/items/42?range=week')
+        const answer = get.getMockImplementation()
+        get.mockImplementation(
+            (path: string, options: { params: { path: { house_id?: number }; query: { range?: string } } }) =>
+                path === HISTORY && options.params.query.range === 'month' && options.params.path.house_id === HORDE
+                    ? new Promise(() => undefined)
+                    : answer?.(path, options),
+        )
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await flushPromises()
+        const labels = (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] })
+            .labels
+        expect(labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
+    })
+
+    it('switches to the date-only axis once the points of a daily range have arrived', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        const { wrapper } = await mountItem('/items/42?range=week')
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await flushPromises()
+        const labels = (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] })
+            .labels
+        expect(labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
     })
 
     it('falls back to a week for a junk range', async () => {
@@ -269,7 +365,7 @@ describe('ItemView listings', () => {
         const { wrapper, router } = await mountItem()
         await wrapper.get('section[aria-label="Current listings"] .faction-toggle button').trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ faction: 'alliance' })
+            expect(pageQuery(router)).toEqual({ faction: 'alliance' })
         })
         await flushPromises()
         expect(callsTo(LISTINGS).at(-1)?.params.path['house_id']).toBe(ALLIANCE)
@@ -293,7 +389,7 @@ describe('ItemView listings', () => {
         const { wrapper, router } = await mountItem()
         await wrapper.get('button[aria-label="Next page"]').trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ page: '2' })
+            expect(pageQuery(router)).toEqual({ page: '2' })
         })
         await flushPromises()
         expect(callsTo(LISTINGS).at(-1)?.params.query).toMatchObject({ page: 2 })

@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import HistoryChart from '@/components/item/HistoryChart.vue'
 import { buildHistorySeries } from '@/utils/history'
@@ -99,6 +99,23 @@ describe('HistoryChart', () => {
         expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).not.toContain('today so far')
     })
 
+    it('moves the today mark on when the page stays open across UTC midnight', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+        try {
+            vi.setSystemTime(Date.parse('2026-12-02T23:59:30Z'))
+            const { wrapper } = await mountApp(HistoryChart, { props: { kind: 'sold', series, withTime: false } })
+            const title = () =>
+                (
+                    wrapper.findComponent({ name: 'bar-stub' }).props('options') as ChartOptions
+                ).plugins.tooltip.callbacks.title([{ dataIndex: 1 }])
+            expect(title()).toContain('today so far')
+            await vi.advanceTimersByTimeAsync(60_000)
+            expect(title()).not.toContain('today so far')
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it('does not mark a point of a price line as partial', async () => {
         const { options } = await mountChart('price')
         expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).not.toContain('today so far')
@@ -119,5 +136,38 @@ describe('HistoryChart', () => {
         expect(options.plugins.legend.labels.color).toBe('#000')
         // The grid is the text colour made translucent, in a short hex colour too.
         expect(options.scales.y.grid.color).toBe('#00000026')
+    })
+})
+
+describe('HistoryChart over time', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+    })
+
+    async function mountClockChart(kind: 'price' | 'sold') {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+        vi.setSystemTime(Date.parse('2026-12-02T10:00:00Z'))
+        const { wrapper } = await mountApp(HistoryChart, { props: { kind, series, withTime: false } })
+        return wrapper.findComponent({ name: kind === 'price' ? 'line-stub' : 'bar-stub' })
+    }
+
+    it('does not rebuild the sold chart every minute, only when the UTC day changes', async () => {
+        const stub = await mountClockChart('sold')
+        const before = stub.props('data')
+        await vi.advanceTimersByTimeAsync(5 * 60_000)
+        expect(stub.props('data')).toBe(before)
+        await vi.advanceTimersByTimeAsync(14 * 60 * 60_000)
+        expect(stub.props('data')).not.toBe(before)
+    })
+
+    it('marks the bar of a new current day as unfinished when midnight passes', async () => {
+        const stub = await mountClockChart('sold')
+        const colorsOf = () =>
+            (stub.props('data') as { datasets: { backgroundColor: string[] }[] }).datasets[0]?.backgroundColor ?? []
+        const [first, second] = colorsOf()
+        expect(first).not.toBe(second)
+        await vi.advanceTimersByTimeAsync(14 * 60 * 60_000)
+        const [afterFirst, afterSecond] = colorsOf()
+        expect(afterFirst).toBe(afterSecond)
     })
 })

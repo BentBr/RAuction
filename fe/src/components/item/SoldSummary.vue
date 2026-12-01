@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useUtcToday } from '@/composables/useNow'
 import { useFactionLabel } from '@/composables/useFactionLabel'
 import { FACTIONS } from '@/utils/faction'
 import { type HistorySeries, historyFormats, isCurrentUtcDay } from '@/utils/history'
@@ -12,14 +13,14 @@ const props = defineProps<{ series: HistorySeries; now?: number | undefined }>()
 const NO_FIGURE = '\u2014'
 const { t } = useI18n()
 const factionLabel = useFactionLabel()
+const today = useUtcToday(() => props.now)
 
 const rows = computed(() => {
     const format = historyFormats(false).tooltip
-    const now = props.now ?? Date.now()
     return props.series.times.map((time, index) => ({
         time,
         day: format.format(time),
-        partial: isCurrentUtcDay(time, now),
+        partial: isCurrentUtcDay(time, today.value),
         sold: FACTIONS.map((faction) => {
             const value = props.series.sold[faction][index]
             return value === null || value === undefined ? NO_FIGURE : formatCount(value)

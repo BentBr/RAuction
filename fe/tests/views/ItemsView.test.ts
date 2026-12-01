@@ -2,52 +2,28 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import type { Category, RulesetItem } from '@/api/types'
-import { useRulesetStore } from '@/stores/ruleset'
-import ItemsView from '@/views/ItemsView.vue'
+import type { RulesetItem } from '@/api/types'
 
 import { rulesetItem } from '../helpers/fixtures'
-import { mountApp } from '../helpers/mount'
+import {
+    CATEGORIES,
+    ITEMS,
+    itemCalls as itemCallsOf,
+    lastItemQuery,
+    mountItemsPage,
+    respondItems,
+} from '../helpers/itemsList'
+import { pageQuery, switchRuleset } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
-const ITEMS = '/api/v1/rulesets/{key}/items'
-const CATEGORIES: Category[] = [
-    {
-        id: 2,
-        name: 'Weapon',
-        subclasses: [
-            { id: 1, name: 'Sword' },
-            { id: 2, name: 'Axe' },
-        ],
-    },
-    { id: 4, name: 'Armor', subclasses: [] },
-]
-
-function respond(items: RulesetItem[], total = items.length): void {
-    get.mockImplementation((path: string) => {
-        if (path === '/api/v1/categories') {
-            return Promise.resolve({ data: { data: CATEGORIES, meta: { page: 1, size: 100, total: 2 } } })
-        }
-        return Promise.resolve({ data: { data: items, meta: { page: 1, size: 50, total } } })
-    })
+const respond = (items: RulesetItem[], total = items.length): void => {
+    respondItems(get, items, total)
 }
-
-function itemCalls(): { params: { path: { key: string }; query: Record<string, unknown> } }[] {
-    return get.mock.calls.filter(([path]) => path === ITEMS).map(([, options]) => options)
-}
-
-function lastQuery(): Record<string, unknown> {
-    return itemCalls().at(-1)?.params.query ?? {}
-}
-
-async function mountItems(route = '/items', rulesetKey: string | null = 'pvp') {
-    if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
-    const result = await mountApp(ItemsView, { route })
-    await flushPromises()
-    return result
-}
+const itemCalls = () => itemCallsOf(get)
+const lastQuery = () => lastItemQuery(get)
+const mountItems = mountItemsPage
 
 describe('ItemsView', () => {
     beforeEach(() => {
@@ -83,7 +59,7 @@ describe('ItemsView', () => {
     it('links the item name to the item page', async () => {
         respond([rulesetItem(7, { alliance: 100 })])
         const { wrapper } = await mountItems()
-        expect(wrapper.get('tbody a').attributes('href')).toBe('/items/7')
+        expect(wrapper.get('tbody a').attributes('href')).toBe('/items/7?ruleset=pvp')
     })
 
     it('emphasises the cheapest faction only when two list the item', async () => {
@@ -182,14 +158,15 @@ describe('ItemsView', () => {
 
     it('does not show the rows of the previous ruleset after switching, also while a page request is in flight', async () => {
         respond([rulesetItem(1, { alliance: 100 })], 120)
-        const { wrapper, pinia } = await mountItems()
+        const mounted = await mountItems()
+        const { wrapper } = mounted
         get.mockReturnValue(new Promise(() => {}))
         await wrapper.get('button[aria-label="Next page"]').trigger('click')
         await vi.waitFor(() => {
             expect(itemCalls()).toHaveLength(2)
         })
         expect(wrapper.findAll('tbody tr')).toHaveLength(1)
-        useRulesetStore(pinia).setRuleset('normal')
+        await switchRuleset(mounted, 'normal')
         await vi.waitFor(() => {
             expect(itemCalls().at(-1)?.params.path.key).toBe('normal')
         })
@@ -231,9 +208,9 @@ describe('ItemsView filters', () => {
         await input.setValue('  swo')
         await input.setValue('  sword  ')
         await vi.advanceTimersByTimeAsync(299)
-        expect(router.currentRoute.value.query).toEqual({ page: '3' })
+        expect(pageQuery(router)).toEqual({ page: '3' })
         await vi.advanceTimersByTimeAsync(2)
-        expect(router.currentRoute.value.query).toEqual({ search: 'sword' })
+        expect(pageQuery(router)).toEqual({ search: 'sword' })
         vi.useRealTimers()
         await flushPromises()
         expect(lastQuery()).toMatchObject({ search: 'sword', page: 1 })
@@ -246,7 +223,7 @@ describe('ItemsView filters', () => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         await wrapper.get('.v-field__clearable .v-icon').trigger('click')
         await vi.advanceTimersByTimeAsync(301)
-        expect(router.currentRoute.value.query).toEqual({})
+        expect(pageQuery(router)).toEqual({})
         expect((input.element as HTMLInputElement).value).toBe('')
     })
 
@@ -277,7 +254,7 @@ describe('ItemsView filters', () => {
         const select = wrapper.findAllComponents({ name: 'VSelect' })
         select[0]?.vm.$emit('update:modelValue', 4)
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ class: '4' })
+            expect(pageQuery(router)).toEqual({ class: '4' })
         })
         await flushPromises()
         expect(lastQuery()).toMatchObject({ class: 4 })
@@ -304,7 +281,7 @@ describe('ItemsView filters', () => {
         const { wrapper, router } = await mountItems()
         wrapper.findAllComponents({ name: 'VSelect' })[2]?.vm.$emit('update:modelValue', 'EPIC')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ quality: 'EPIC' })
+            expect(pageQuery(router)).toEqual({ quality: 'EPIC' })
         })
     })
 
@@ -316,13 +293,13 @@ describe('ItemsView filters', () => {
         await max?.setValue('5')
         await max?.setValue('500')
         await vi.advanceTimersByTimeAsync(299)
-        expect(router.currentRoute.value.query).toEqual({})
+        expect(pageQuery(router)).toEqual({})
         await vi.advanceTimersByTimeAsync(2)
-        expect(router.currentRoute.value.query).toEqual({ level_min: '5', level_max: '100' })
+        expect(pageQuery(router)).toEqual({ level_min: '5', level_max: '100' })
         expect((max?.element as HTMLInputElement).value).toBe('100')
         await min?.setValue('')
         await vi.advanceTimersByTimeAsync(301)
-        expect(router.currentRoute.value.query).toEqual({ level_max: '100' })
+        expect(pageQuery(router)).toEqual({ level_max: '100' })
     })
 
     it('does not fire a request for every keystroke of a level', async () => {
@@ -364,13 +341,13 @@ describe('ItemsView filters', () => {
         const inputs = wrapper.findAll('input[inputmode="numeric"]')
         await inputs[2]?.setValue('2')
         await vi.advanceTimersByTimeAsync(100)
-        expect(router.currentRoute.value.query).toEqual({})
+        expect(pageQuery(router)).toEqual({})
         await vi.advanceTimersByTimeAsync(201)
-        expect(router.currentRoute.value.query).toEqual({ price_min: '20000' })
+        expect(pageQuery(router)).toEqual({ price_min: '20000' })
         await inputs[5]?.setValue('1')
         await inputs[6]?.setValue('50')
         await vi.advanceTimersByTimeAsync(301)
-        expect(router.currentRoute.value.query).toEqual({ price_min: '20000', price_max: '15000' })
+        expect(pageQuery(router)).toEqual({ price_min: '20000', price_max: '15000' })
     })
 
     it('rejects a decimal price with an error instead of changing it', async () => {
@@ -379,7 +356,7 @@ describe('ItemsView filters', () => {
         await wrapper.findAll('input[inputmode="numeric"]')[2]?.setValue('1.5')
         await vi.advanceTimersByTimeAsync(301)
         expect(wrapper.text()).toContain('Enter whole numbers only.')
-        expect(router.currentRoute.value.query).toEqual({})
+        expect(pageQuery(router)).toEqual({})
     })
 
     it('shows listed only on and writes it off to the URL', async () => {
@@ -388,7 +365,7 @@ describe('ItemsView filters', () => {
         expect((toggle.element as HTMLInputElement).checked).toBe(true)
         await toggle.setValue(false)
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ listed_only: 'false' })
+            expect(pageQuery(router)).toEqual({ listed_only: 'false' })
         })
     })
 
@@ -400,7 +377,7 @@ describe('ItemsView filters', () => {
         const reset = wrapper.findAll('button').find((button) => button.text() === 'Reset filters')
         await reset?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ sort: 'price', size: '25' })
+            expect(pageQuery(router)).toEqual({ sort: 'price', size: '25' })
         })
         expect((wrapper.get('input[type="search"]').element as HTMLInputElement).value).toBe('')
     })
@@ -427,7 +404,7 @@ describe('ItemsView table', () => {
         const header = wrapper.findAll('thead button').find((button) => button.text().includes('Spread'))
         await header?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ sort: 'spread' })
+            expect(pageQuery(router)).toEqual({ sort: 'spread' })
         })
         await flushPromises()
         expect(lastQuery()).toMatchObject({ sort: 'spread', desc: false })
@@ -436,14 +413,14 @@ describe('ItemsView table', () => {
             .find((button) => button.text().includes('Spread'))
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ sort: 'spread', desc: 'true' })
+            expect(pageQuery(router)).toEqual({ sort: 'spread', desc: 'true' })
         })
         await wrapper
             .findAll('thead button')
             .find((button) => button.text().includes('Spread'))
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(pageQuery(router)).toEqual({})
         })
     })
 
@@ -455,7 +432,7 @@ describe('ItemsView table', () => {
             ?.get('button')
             .trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ sort: 'price_horde' })
+            expect(pageQuery(router)).toEqual({ sort: 'price_horde' })
         })
     })
 
@@ -474,7 +451,7 @@ describe('ItemsView table', () => {
         const { wrapper, router } = await mountItems('/items?page=3')
         wrapper.findComponent({ name: 'VDataTableServer' }).vm.$emit('update:itemsPerPage', 25)
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+            expect(pageQuery(router)).toEqual({ size: '25' })
         })
     })
 })

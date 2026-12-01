@@ -2,11 +2,13 @@ import { useQuery } from '@tanstack/vue-query'
 import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
+import { isRetryable } from '../errors'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
-import type { Page, RulesetDeal, RulesetDealQuery } from '../types'
+import type { DealPage, DealThresholds, RulesetDealQuery } from '../types'
 import { unwrap } from '../unwrap'
 
 const STALE_MS = 60_000
+const DEFAULTS_STALE_MS = 3_600_000
 
 /**
  * One page of a ruleset's suggested buys, best first. Idle while no ruleset is selected or `params`
@@ -26,13 +28,38 @@ export function useRulesetDeals(
             queryKey: ['rulesetDeals', selection, { page, size }],
             enabled: key !== null && query !== null,
             staleTime: STALE_MS,
-            placeholderData: keepPreviousWhileSame<Page<RulesetDeal>>(selection),
-            queryFn: async (): Promise<Page<RulesetDeal>> => {
+            placeholderData: keepPreviousWhileSame<DealPage>(selection),
+            queryFn: async (): Promise<DealPage> => {
                 if (key === null || query === null) throw new Error('no ruleset selected')
                 const body = await unwrap(
                     client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query } }),
                 )
-                return { items: body.data, meta: body.meta }
+                return { items: body.data, meta: body.meta, settings: body.settings }
+            },
+        }
+    })
+}
+
+/**
+ * The server's default thresholds of the suggested buys, read from a one-row page of a ruleset's
+ * deals without any setting, so they are known whatever the filtered request does (it is not sent
+ * for an invalid setting, and an error carries no settings). Idle while no ruleset is selected.
+ */
+export function useDealDefaults(rulesetKey: MaybeRefOrGetter<string | null>) {
+    return useQuery(() => {
+        const key = toValue(rulesetKey)
+        return {
+            queryKey: ['dealDefaults', key],
+            enabled: key !== null,
+            staleTime: DEFAULTS_STALE_MS,
+            // A held lone days value waits for these: give up after one retry.
+            retry: (count: number, error: unknown) => count < 1 && isRetryable(error),
+            queryFn: async (): Promise<DealThresholds> => {
+                if (key === null) throw new Error('no ruleset selected')
+                const body = await unwrap(
+                    client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query: { size: 1 } } }),
+                )
+                return body.settings.defaults
             },
         }
     })

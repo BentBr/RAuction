@@ -1,9 +1,14 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
+import { trackPreviousPage } from './previousPage'
+import { addRulesetGuard } from './rulesetGuard'
+
 declare module 'vue-router' {
     interface RouteMeta {
         /** i18n key of the page name: the document title and the navigation label. */
         titleKey?: string
+        /** The page shows one game ruleset's data, so its address carries `?ruleset=`. */
+        rulesetScoped?: boolean
     }
 }
 
@@ -12,25 +17,25 @@ export const routes: RouteRecordRaw[] = [
     {
         path: '/deals',
         name: 'deals',
-        meta: { titleKey: 'nav.deals' },
+        meta: { titleKey: 'nav.deals', rulesetScoped: true },
         component: () => import('@/views/DealsView.vue'),
     },
     {
         path: '/items',
         name: 'items',
-        meta: { titleKey: 'nav.items' },
+        meta: { titleKey: 'nav.items', rulesetScoped: true },
         component: () => import('@/views/ItemsView.vue'),
     },
     {
         path: '/items/:itemId(\\d+)',
         name: 'item',
-        meta: { titleKey: 'nav.item' },
+        meta: { titleKey: 'nav.item', rulesetScoped: true },
         component: () => import('@/views/ItemView.vue'),
     },
     {
         path: '/scans',
         name: 'scans',
-        meta: { titleKey: 'nav.scans' },
+        meta: { titleKey: 'nav.scans', rulesetScoped: true },
         component: () => import('@/views/ScansView.vue'),
     },
     {
@@ -43,3 +48,5 @@ export const routes: RouteRecordRaw[] = [
 ]
 
 export const router = createRouter({ history: createWebHistory(), routes })
+addRulesetGuard(router)
+trackPreviousPage(router)

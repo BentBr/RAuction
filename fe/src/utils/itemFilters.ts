@@ -1,3 +1,4 @@
+import { factionListParam, FACTIONS, type FactionKey, parseFactionList } from './faction'
 import { parseBoolParam, parseChoiceParam, parseOptionalInt } from './query'
 
 export const QUALITIES = ['POOR', 'COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY'] as const
@@ -16,6 +17,13 @@ export const SORT_COLUMNS = [
 
 export type SortColumn = (typeof SORT_COLUMNS)[number]
 
+/** The sort column of each faction's own price. */
+export const FACTION_SORT = {
+    alliance: 'price_alliance',
+    horde: 'price_horde',
+    neutral: 'price_neutral',
+} as const satisfies Record<FactionKey, SortColumn>
+
 export const MAX_SEARCH_LENGTH = 100
 export const MAX_LEVEL = 100
 const MAX_COPPER_DIGITS = 15
@@ -31,6 +39,8 @@ export interface ItemFilters {
     priceMin: number | null
     priceMax: number | null
     listedOnly: boolean
+    /** The houses that count; all three unless the user narrowed it, never empty. */
+    factions: readonly FactionKey[]
     sort: SortColumn | null
     desc: boolean
 }
@@ -49,6 +59,7 @@ export const FILTER_QUERY_KEYS = [
     'price_min',
     'price_max',
     'listed_only',
+    'factions',
     'sort',
     'desc',
 ] as const
@@ -63,8 +74,20 @@ export const DEFAULT_FILTERS: ItemFilters = {
     priceMin: null,
     priceMax: null,
     listedOnly: true,
+    factions: FACTIONS,
     sort: null,
     desc: false,
+}
+
+/**
+ * Whether a sort can apply to the selected houses: the price of a house that is not selected is not
+ * shown, and with one house the spread (a difference between houses) is empty everywhere. The
+ * default sort applies instead.
+ */
+export function sortAvailable(sort: SortColumn | null, factions: readonly FactionKey[]): boolean {
+    if (sort === null) return true
+    if (sort === 'spread') return factions.length > 1
+    return !FACTIONS.some((faction) => FACTION_SORT[faction] === sort && !factions.includes(faction))
 }
 
 /** A search text as it is sent: trimmed and cut to the longest length the API accepts. */
@@ -77,7 +100,9 @@ export function parseItemFilters(query: QueryLike): ItemFilters {
     const raw = Array.isArray(query['search']) ? query['search'][0] : query['search']
     const search = normalizeSearch(typeof raw === 'string' ? raw : '')
     const classId = parseOptionalInt(query['class'], { min: 0 })
-    const sort = parseChoiceParam(query['sort'], SORT_COLUMNS)
+    const factions = parseFactionList(query['factions'])
+    const parsedSort = parseChoiceParam(query['sort'], SORT_COLUMNS)
+    const sort = sortAvailable(parsedSort, factions) ? parsedSort : null
     return {
         search,
         classId,
@@ -88,6 +113,7 @@ export function parseItemFilters(query: QueryLike): ItemFilters {
         priceMin: parseOptionalInt(query['price_min'], { min: 0, maxDigits: MAX_COPPER_DIGITS }),
         priceMax: parseOptionalInt(query['price_max'], { min: 0, maxDigits: MAX_COPPER_DIGITS }),
         listedOnly: parseBoolParam(query['listed_only']) ?? true,
+        factions,
         sort,
         desc: sort !== null && parseBoolParam(query['desc']) === true,
     }
@@ -108,8 +134,10 @@ export function filtersToQuery(filters: ItemFilters): Record<string, string> {
     put('price_min', filters.priceMin)
     put('price_max', filters.priceMax)
     if (!filters.listedOnly) query['listed_only'] = 'false'
-    put('sort', filters.sort)
-    if (filters.sort !== null && filters.desc) query['desc'] = 'true'
+    put('factions', factionListParam(filters.factions))
+    const sort = sortAvailable(filters.sort, filters.factions) ? filters.sort : null
+    put('sort', sort)
+    if (sort !== null && filters.desc) query['desc'] = 'true'
     return query
 }
 
@@ -123,7 +151,8 @@ export function hasActiveFilters(filters: ItemFilters): boolean {
         filters.levelMax !== null ||
         filters.priceMin !== null ||
         filters.priceMax !== null ||
-        !filters.listedOnly
+        !filters.listedOnly ||
+        factionListParam(filters.factions) !== null
     )
 }
 

@@ -3,17 +3,20 @@ import { useRoute } from 'vue-router'
 
 import { useRulesetStore } from '@/stores/ruleset'
 
+import { RULESET_QUERY, rulesetParam } from '@/utils/rulesetParam'
+
 import { useQueryPatch, withoutKeys } from './useQueryPatch'
 
 /** Query keys that belong to one ruleset's lists; a view that adds a list filter adds its key here. */
-export const RULESET_SCOPED_QUERY = ['page', 'faction', 'variant'] as const
+export const RULESET_SCOPED_QUERY = ['page', 'faction', 'factions', 'variant'] as const
 
 /**
- * Drop the given query keys from the URL when the user changes the ruleset, so the new ruleset
- * starts on its first page with its default faction and an item's default variant. The first selection (nothing was selected
- * before, as on a first visit) keeps the URL as it is. A user's choice in the picker goes through
- * `useRulesetChoice`, which clears the URL before the ruleset changes; this watcher covers any other
- * change of the key.
+ * Keep the address in step with the chosen ruleset on a ruleset page. When the chosen ruleset
+ * changes while the address names another one (the store changed by a path other than the picker,
+ * which rewrites the address first), the address takes the new ruleset and drops the given query
+ * keys, so the new ruleset starts on its first page with its default faction and an item's default
+ * variant. The first selection (nothing was selected before, as on a first visit) keeps the other
+ * keys, and an address without a ruleset is left to `useRulesetUrl`, which writes the chosen one.
  */
 export function useRulesetQueryReset(keys: readonly string[] = RULESET_SCOPED_QUERY): void {
     const store = useRulesetStore()
@@ -23,9 +26,13 @@ export function useRulesetQueryReset(keys: readonly string[] = RULESET_SCOPED_QU
     watch(
         () => store.rulesetKey,
         async (next, previous) => {
-            if (previous === null || next === previous) return
-            if (!keys.some((key) => key in route.query)) return
-            await replaceQuery((latest) => withoutKeys(latest, keys))
+            if (next === null || next === previous || route.meta.rulesetScoped !== true) return
+            const named = rulesetParam(route.query)
+            if (named === null || named === next) return
+            await replaceQuery((latest) => ({
+                ...(previous === null ? latest : withoutKeys(latest, keys)),
+                [RULESET_QUERY]: next,
+            }))
         },
     )
 }

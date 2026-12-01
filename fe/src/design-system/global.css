@@ -26,3 +26,11 @@
     border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
     border-radius: 8px;
 }
+
+/*
+ * A table wider than its container scrolls inside the wrapper. The wrapper is the containing block of
+ * the visually hidden text in its cells, so that text is clipped with the cells and never widens the page.
+ */
+.card-table .v-table__wrapper {
+    position: relative;
+}

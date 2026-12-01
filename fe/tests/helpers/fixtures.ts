@@ -1,4 +1,6 @@
 import type {
+    DealSettingsInfo,
+    DealThresholds,
     Faction,
     FactionDetail,
     FactionFigures,
@@ -196,3 +198,15 @@ export function rulesetDeal(id: number, overrides: Partial<RulesetDeal> = {}): R
         ...overrides,
     }
 }
+
+/** The server defaults the deals responses carry. */
+export const DEAL_DEFAULTS: DealThresholds = {
+    min_discount_bps: 2500,
+    min_sold_per_day: 20,
+    max_share_bps: 2000,
+    window_days: 14,
+    min_days: 5,
+}
+
+/** The `settings` block of a deals response: the defaults applied as they are. */
+export const DEAL_SETTINGS: DealSettingsInfo = { applied: DEAL_DEFAULTS, defaults: DEAL_DEFAULTS }

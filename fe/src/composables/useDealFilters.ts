@@ -1,9 +1,10 @@
-import { computed } from 'vue'
+import { computed, type MaybeRefOrGetter, toValue } from 'vue'
 import { useRoute } from 'vue-router'
 
 import type { Faction } from '@/api/types'
 import {
     DEAL_QUERY_KEYS,
+    type DealDefaults,
     type DealField,
     DEAL_FIELD_SPECS,
     MAX_FIELD_LENGTH,
@@ -17,15 +18,16 @@ import { useQueryPatch } from './useQueryPatch'
 /**
  * The suggested-buys filters, kept in the URL so a link reproduces the view: the faction
  * (`?faction=`, absent means all three houses) and the optional thresholds (absent means the server
- * default). Any change starts again at the first page.
+ * default). Any change starts again at the first page. With the server `defaults` (known once a
+ * response arrived) the days fields are also checked against the other one's default.
  */
-export function useDealFilters() {
+export function useDealFilters(defaults: MaybeRefOrGetter<DealDefaults | null> = null) {
     const route = useRoute()
     const { replaceQuery } = useQueryPatch()
 
     const faction = computed<Faction | null>(() => parseFaction(route.query['faction']))
     const settings = computed(() => parseDealSettings(route.query))
-    const errors = computed(() => validateDealSettings(settings.value))
+    const errors = computed(() => validateDealSettings(settings.value, toValue(defaults)))
 
     function write(patch: Record<string, string | null>): Promise<void> {
         return replaceQuery((latest) => {

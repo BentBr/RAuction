@@ -1,13 +1,17 @@
 import { computed, ref, type WritableComputedRef, watch } from 'vue'
 
 import { useDebouncedCall } from './useDebouncedCall'
+import { useEchoGuard } from './useEchoGuard'
 
 /**
  * A text field that reports its value after the user stopped typing for `delayMs`, at once on
  * `flush` (blur, Enter) and when the field goes away. A value equal to the current one is not
  * reported. It follows `source` (the value the URL holds): a reset, a link or the back button
  * replaces what is typed and drops a pending report, while the echo of its own report changes
- * nothing. A value typed on another page than the one it is due on is dropped (`routeKey`). A cleared field (`null`, as `v-text-field clearable` sets it) reads as an empty text.
+ * nothing. A report the source never echoes (it was rejected or normalised away) stops counting
+ * as an echo after a short while, so a later outside change to the same value resyncs the
+ * field. A value typed on another page than the one it is due on is dropped (`routeKey`). A
+ * cleared field (`null`, as `v-text-field clearable` sets it) reads as an empty text.
  */
 export function useDebouncedText(
     source: () => string,
@@ -17,12 +21,12 @@ export function useDebouncedText(
     routeKey: () => string = () => '',
 ): { text: WritableComputedRef<string, string | null | undefined>; flush: () => void } {
     const text = ref(source())
-    let reported: string | null = null
+    const { expectEcho, isEcho } = useEchoGuard<string>()
     const { schedule, flush, cancel } = useDebouncedCall(
         (typed: string) => {
             const value = normalize(typed)
             if (value === source()) return
-            reported = value
+            expectEcho(value)
             commit(value)
         },
         delayMs,
@@ -30,11 +34,7 @@ export function useDebouncedText(
     )
 
     watch(source, (next) => {
-        if (next === reported) {
-            reported = null
-            return
-        }
-        reported = null
+        if (isEcho(next)) return
         if (normalize(text.value) === next) return
         cancel()
         text.value = next

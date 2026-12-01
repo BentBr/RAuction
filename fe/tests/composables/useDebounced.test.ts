@@ -141,6 +141,20 @@ describe('useDebouncedText', () => {
         expect(commit).toHaveBeenLastCalledWith('swo')
     })
 
+    it('resyncs on an outside change to a value it committed that was never echoed', async () => {
+        const { text, source, commit } = setup()
+        text.value = 'sw'
+        await nextTick()
+        vi.advanceTimersByTime(300)
+        expect(commit).toHaveBeenCalledWith('sw')
+        vi.advanceTimersByTime(5000)
+        text.value = 'swo'
+        await nextTick()
+        source.value = 'sw'
+        await nextTick()
+        expect(text.value).toBe('sw')
+    })
+
     it('reads a cleared field as empty', async () => {
         const { text, commit } = setup('x')
         text.value = null

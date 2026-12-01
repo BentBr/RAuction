@@ -10,7 +10,9 @@ export default {
         pageTotal: 'This page: cost {cost}, expected profit {profit} (estimated).',
         settings: {
             title: 'Settings',
-            placeholder: 'Server default',
+            placeholder: 'Default',
+            placeholderValue: 'Default: {value}',
+            defaultsHint: 'Empty fields use the defaults shown.',
             reset: 'Reset to defaults',
             minDiscount: 'Minimum discount (%)',
             minSold: 'Minimum sold per day (estimated)',
@@ -20,6 +22,15 @@ export default {
             rangeError: 'Enter a whole number from {min} to {max}.',
             rejectedValue: 'The server rejected this value.',
             orderError: 'The minimum days with data must not exceed the look-back days.',
+            overDefaultWindow: 'Must not exceed the look-back of {days} days',
+            underDefaultMinDays: 'Must not be below the minimum of {days} days with data',
+        },
+        summary: {
+            minDiscount: 'Discount ≥ {value} %',
+            minSold: 'Sold/day ≥ {value}',
+            maxShare: 'Share ≤ {value} %',
+            windowDays: 'Look-back {value} days',
+            minDays: 'Min. {value} days',
         },
         columns: {
             item: 'Item',
