@@ -17,6 +17,7 @@ export default {
         levelMin: 'Minimum level',
         levelMax: 'Maximum level',
         levelRangeError: 'The minimum level is above the maximum level.',
+        priceRangeError: 'The minimum price is above the maximum price.',
         priceMin: 'Minimum price',
         priceMax: 'Maximum price',
         listedOnly: 'Only items that are listed',

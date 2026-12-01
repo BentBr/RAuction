@@ -70,7 +70,7 @@ const headers = computed(() => [
                     :page="page"
                     :items-per-page="size"
                     :items-per-page-options="[...PAGE_SIZES]"
-                    :no-data-text="t('scans.empty')"
+                    :no-data-text="t('common.noRowsOnPage')"
                     item-value="id"
                     @update:page="setPage"
                     @update:items-per-page="setSize"

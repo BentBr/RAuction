@@ -5,11 +5,13 @@ import { useI18n } from 'vue-i18n'
 import { useCategories } from '@/api/hooks/categories'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import CopperInput from '@/components/common/CopperInput.vue'
+import DigitsField from '@/components/common/DigitsField.vue'
 import { useDebouncedText } from '@/composables/useDebouncedText'
 import { useItemFilters } from '@/composables/useItemFilters'
 import {
     hasActiveFilters,
     levelRangeInvalid,
+    priceRangeInvalid,
     MAX_LEVEL,
     MAX_SEARCH_LENGTH,
     normalizeSearch,
@@ -32,17 +34,20 @@ const subclassItems = computed(() => {
     const selected = categories.data.value?.find(({ id }) => id === filters.value.classId)
     return (selected?.subclasses ?? []).map(({ id, name }) => ({ title: name, value: id }))
 })
-const qualityItems = QUALITIES.map((quality) => ({ title: t(`items.quality.${quality}`), value: quality }))
+const qualityItems = computed(() =>
+    QUALITIES.map((quality) => ({ title: t(`items.quality.${quality}`), value: quality })),
+)
 const levelError = computed(() => (levelRangeInvalid(filters.value) ? [t('items.levelRangeError')] : []))
+const priceError = computed(() => (priceRangeInvalid(filters.value) ? [t('items.priceRangeError')] : []))
 
 const levelFields = [
     { key: 'levelMin', label: 'items.levelMin' },
     { key: 'levelMax', label: 'items.levelMax' },
 ] as const
 
-function setLevel(key: (typeof levelFields)[number]['key'], raw: string | null): void {
-    const number = Number.parseInt(raw ?? '', 10)
-    const level = Number.isNaN(number) ? null : Math.min(MAX_LEVEL, Math.max(0, number))
+/** A typed level as a number, held to the levels that exist; empty is no limit. */
+function setLevel(key: (typeof levelFields)[number]['key'], typed: string): void {
+    const level = typed === '' ? null : Math.min(MAX_LEVEL, Number(typed))
     void update(key === 'levelMin' ? { levelMin: level } : { levelMax: level })
 }
 </script>
@@ -104,16 +109,13 @@ function setLevel(key: (typeof levelFields)[number]['key'], raw: string | null):
                     <span :style="{ '--quality': qualityVar(item.value) }" class="quality-text">{{ item.title }}</span>
                 </template>
             </v-select>
-            <v-text-field
+            <DigitsField
                 v-for="field in levelFields"
                 :key="field.key"
-                :model-value="filters[field.key] ?? ''"
+                :model-value="String(filters[field.key] ?? '')"
+                :max-length="String(MAX_LEVEL).length"
                 :label="t(field.label)"
                 :error-messages="field.key === 'levelMin' ? levelError : []"
-                :min="0"
-                :max="MAX_LEVEL"
-                type="number"
-                step="1"
                 density="compact"
                 variant="outlined"
                 hide-details="auto"
@@ -122,6 +124,7 @@ function setLevel(key: (typeof levelFields)[number]['key'], raw: string | null):
             <CopperInput
                 :model-value="filters.priceMin"
                 :label="t('items.priceMin')"
+                :error-messages="priceError"
                 @update:model-value="update({ priceMin: $event })"
             />
             <CopperInput

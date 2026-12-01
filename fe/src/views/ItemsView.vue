@@ -33,6 +33,8 @@ const { data } = items
                 :pending="items.isPending.value && query !== null"
                 :fetching="items.isFetching.value"
                 :has-data="data !== undefined"
+                :empty="data !== undefined && data.items.length === 0 && data.meta.total === 0"
+                :empty-text="t('items.empty')"
                 @retry="items.refetch()"
             >
                 <ItemsTable v-if="query !== null" :items="data?.items ?? []" :total="data?.meta.total ?? 0" />

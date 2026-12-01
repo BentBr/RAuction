@@ -51,7 +51,7 @@ function rowKey(deal: RulesetDeal): string {
         :page="page"
         :items-per-page="size"
         :items-per-page-options="[...PAGE_SIZES]"
-        :no-data-text="t('deals.empty')"
+        :no-data-text="t('common.noRowsOnPage')"
         :item-value="rowKey"
         mobile-breakpoint="md"
         @update:page="setPage"

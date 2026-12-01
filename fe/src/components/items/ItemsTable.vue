@@ -86,7 +86,7 @@ function changeSort(next: SortItem[]): void {
         :items-per-page="size"
         :items-per-page-options="[...PAGE_SIZES]"
         :sort-by="sortBy"
-        :no-data-text="t('items.empty')"
+        :no-data-text="t('common.noRowsOnPage')"
         mobile-breakpoint="md"
         item-value="item_id"
         @update:page="setPage"

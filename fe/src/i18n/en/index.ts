@@ -1,4 +1,5 @@
 import app from './app'
+import common from './common'
 import copperInput from './copperInput'
 import deals from './deals'
 import errors from './errors'
@@ -13,6 +14,7 @@ import theme from './theme'
 
 export default {
     ...app,
+    ...common,
     ...copperInput,
     ...deals,
     ...errors,

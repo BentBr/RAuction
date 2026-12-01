@@ -134,6 +134,13 @@ describe('ItemsView', () => {
         expect(wrapper.text()).toContain('No items match the filters.')
     })
 
+    it('says there are no rows on this page, not that nothing matches, for a page past the end', async () => {
+        respond([], 120)
+        const { wrapper } = await mountItems('/items?page=9')
+        expect(wrapper.text()).toContain('No rows on this page.')
+        expect(wrapper.text()).not.toContain('No items match the filters.')
+    })
+
     it('asks to select a ruleset when none is selected', async () => {
         respond([])
         const { wrapper } = await mountItems('/items', null)
@@ -153,9 +160,16 @@ describe('ItemsView', () => {
     })
 
     it('retries a failed request', async () => {
-        get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
+        let failures = 1
         respond([rulesetItem(1, { alliance: 100 })])
+        const answer = get.getMockImplementation()
+        get.mockImplementation((path: string, options: unknown) =>
+            path === ITEMS && failures-- > 0
+                ? Promise.reject(new ApiError(503, { code: 'unavailable', message: 'down' }))
+                : answer?.(path, options),
+        )
         const { wrapper } = await mountItems()
+        expect(wrapper.text()).toContain('The service is unavailable')
         await wrapper.get('[role="alert"] button').trigger('click')
         await flushPromises()
         expect(wrapper.findAll('tbody tr')).toHaveLength(1)
@@ -232,6 +246,33 @@ describe('ItemsView filters', () => {
         expect(lastQuery()).toMatchObject({ search: 'sword', page: 1 })
     })
 
+    it('clears the search with the clear control without an error and leaves no search in the URL', async () => {
+        const { wrapper, router } = await mountItems('/items?search=sword')
+        const input = wrapper.get('input[type="search"]')
+        expect((input.element as HTMLInputElement).value).toBe('sword')
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await wrapper.get('.v-field__clearable .v-icon').trigger('click')
+        await vi.advanceTimersByTimeAsync(301)
+        expect(router.currentRoute.value.query).toEqual({})
+        expect((input.element as HTMLInputElement).value).toBe('')
+    })
+
+    it('takes the first value of a repeated search key', async () => {
+        await mountItems('/items?search=sword&search=axe')
+        expect(lastQuery()).toMatchObject({ search: 'sword' })
+    })
+
+    it('ignores a subclass the chosen class does not have once the classes are loaded', async () => {
+        await mountItems('/items?class=2&subclass=99')
+        expect(lastQuery()).toMatchObject({ class: 2 })
+        expect(lastQuery()).not.toHaveProperty('subclass')
+    })
+
+    it('keeps a subclass the chosen class has', async () => {
+        await mountItems('/items?class=2&subclass=1')
+        expect(lastQuery()).toMatchObject({ class: 2, subclass: 1 })
+    })
+
     it('limits the search text to 100 characters', async () => {
         const { wrapper } = await mountItems()
         expect(wrapper.get('input[type="search"]').attributes('maxlength')).toBe('100')
@@ -274,21 +315,41 @@ describe('ItemsView filters', () => {
         })
     })
 
-    it('writes the levels clamped, and clears one', async () => {
+    it('writes the levels clamped after a pause in typing, and clears one', async () => {
         const { wrapper, router } = await mountItems()
-        const [min, max] = wrapper.findAll('input[type="number"]')
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        const [min, max] = wrapper.findAll('input[inputmode="numeric"]')
         await min?.setValue('5')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ level_min: '5' })
-        })
+        await max?.setValue('5')
         await max?.setValue('500')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ level_min: '5', level_max: '100' })
-        })
+        await vi.advanceTimersByTimeAsync(299)
+        expect(router.currentRoute.value.query).toEqual({})
+        await vi.advanceTimersByTimeAsync(2)
+        expect(router.currentRoute.value.query).toEqual({ level_min: '5', level_max: '100' })
+        expect((max?.element as HTMLInputElement).value).toBe('100')
         await min?.setValue('')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ level_max: '100' })
-        })
+        await vi.advanceTimersByTimeAsync(301)
+        expect(router.currentRoute.value.query).toEqual({ level_max: '100' })
+    })
+
+    it('does not fire a request for every keystroke of a level', async () => {
+        const { wrapper } = await mountItems()
+        const before = itemCalls().length
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        const [min] = wrapper.findAll('input[inputmode="numeric"]')
+        await min?.setValue('1')
+        await min?.setValue('12')
+        await min?.setValue('120')
+        expect(itemCalls()).toHaveLength(before)
+        expect(wrapper.find('table').exists()).toBe(true)
+    })
+
+    it('drops a letter typed into a level at once', async () => {
+        const { wrapper } = await mountItems('/items?level_min=30')
+        const [min] = wrapper.findAll('input[inputmode="numeric"]')
+        await min?.setValue('30x')
+        await flushPromises()
+        expect((min?.element as HTMLInputElement).value).toBe('30')
     })
 
     it('shows a field error and sends no request when the minimum level is above the maximum', async () => {
@@ -298,18 +359,34 @@ describe('ItemsView filters', () => {
         expect(wrapper.find('table').exists()).toBe(false)
     })
 
-    it('writes the prices as copper', async () => {
+    it('shows a field error and sends no request when the minimum price is above the maximum', async () => {
+        const { wrapper } = await mountItems('/items?price_min=500&price_max=100')
+        expect(wrapper.text()).toContain('The minimum price is above the maximum price.')
+        expect(itemCalls()).toHaveLength(0)
+    })
+
+    it('writes the prices as copper after a pause in typing', async () => {
         const { wrapper, router } = await mountItems()
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
         const inputs = wrapper.findAll('input[inputmode="numeric"]')
-        await inputs[0]?.setValue('2')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ price_min: '20000' })
-        })
-        await inputs[3]?.setValue('1')
-        await inputs[4]?.setValue('50')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ price_min: '20000', price_max: '15000' })
-        })
+        await inputs[2]?.setValue('2')
+        await vi.advanceTimersByTimeAsync(100)
+        expect(router.currentRoute.value.query).toEqual({})
+        await vi.advanceTimersByTimeAsync(201)
+        expect(router.currentRoute.value.query).toEqual({ price_min: '20000' })
+        await inputs[5]?.setValue('1')
+        await inputs[6]?.setValue('50')
+        await vi.advanceTimersByTimeAsync(301)
+        expect(router.currentRoute.value.query).toEqual({ price_min: '20000', price_max: '15000' })
+    })
+
+    it('rejects a decimal price with an error instead of changing it', async () => {
+        const { wrapper, router } = await mountItems()
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await wrapper.findAll('input[inputmode="numeric"]')[2]?.setValue('1.5')
+        await vi.advanceTimersByTimeAsync(301)
+        expect(wrapper.text()).toContain('Enter whole numbers only.')
+        expect(router.currentRoute.value.query).toEqual({})
     })
 
     it('shows listed only on and writes it off to the URL', async () => {

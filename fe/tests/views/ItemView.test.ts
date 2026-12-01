@@ -440,6 +440,13 @@ describe('ItemView listings', () => {
         expect(wrapper.text()).toContain('No active listings of this variant in this auction house.')
     })
 
+    it('says there are no rows on this page for a page past the end', async () => {
+        respond({ item: THREE, listings: { [HORDE]: [] }, listingsTotal: 120 })
+        const { wrapper } = await mountItem('/items/42?page=9')
+        expect(wrapper.text()).toContain('No rows on this page.')
+        expect(wrapper.text()).not.toContain('No active listings')
+    })
+
     it('shows a listings error with a retry', async () => {
         respond({ item: THREE, listings: { [HORDE]: new ApiError(503, { code: 'unavailable', message: 'down' }) } })
         const { wrapper } = await mountItem()

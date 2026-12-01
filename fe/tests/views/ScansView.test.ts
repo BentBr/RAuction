@@ -111,6 +111,13 @@ describe('ScansView', () => {
         expect(wrapper.text()).toContain('far smaller than the previous one')
     })
 
+    it('says there are no rows on this page, not that no scans are stored, for a page past the end', async () => {
+        respondWith([], 120)
+        const { wrapper } = await mountScans('/scans?page=9')
+        expect(wrapper.text()).toContain('No rows on this page.')
+        expect(wrapper.text()).not.toContain('No scans stored')
+    })
+
     it('shows the empty text only when the request worked and there are no scans', async () => {
         respondWith([])
         const { wrapper } = await mountScans()

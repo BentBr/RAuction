@@ -1,27 +1,38 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useDebouncedCall } from '@/composables/useDebouncedCall'
 import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
 
 /**
- * An amount entered as gold, silver and copper, bound as copper. Empty fields mean no amount (`null`);
- * a unit left empty counts as zero once another one is filled in.
+ * An amount entered as gold, silver and copper, bound as copper. Empty fields mean no amount
+ * (`null`); a unit left empty counts as zero once another one is filled in. The amount is reported
+ * after the user stopped typing. Text that is not a whole number (`1.5`, `1,5`) is not reported
+ * and shows an error instead of being changed. `errorMessages` adds outside errors (a range that
+ * contradicts itself).
  */
-const props = defineProps<{ modelValue: number | null; label: string }>()
+const props = defineProps<{ modelValue: number | null; label: string; errorMessages?: readonly string[] }>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
 const { t } = useI18n()
 
 const UNITS: readonly MoneyUnit[] = ['gold', 'silver', 'copper']
-const MAX_DIGITS = 9
+/** Silver and copper are below 100; the gold digits fit the largest amount the URL accepts (15 digits of copper). */
+const MAX_LENGTH: Record<MoneyUnit, number> = { gold: 11, silver: 2, copper: 2 }
 
 type Fields = Record<MoneyUnit, string>
 
+/** The units of an amount; units that are zero stay empty (an amount of zero shows `0` copper). */
 function split(copper: number | null): Fields {
     if (copper === null) return { gold: '', silver: '', copper: '' }
     const money = formatMoney(copper)
-    return { gold: String(money.gold), silver: String(money.silver), copper: String(money.copper) }
+    const show = (unit: MoneyUnit): string => (money[unit] > 0 ? String(money[unit]) : '')
+    return copper === 0
+        ? { gold: '', silver: '', copper: '0' }
+        : { gold: show('gold'), silver: show('silver'), copper: show('copper') }
 }
+
+const isWhole = (text: string): boolean => /^\d*$/.test(text)
 
 function combine(values: Fields): number | null {
     if (UNITS.every((unit) => values[unit] === '')) return null
@@ -30,19 +41,27 @@ function combine(values: Fields): number | null {
 }
 
 const fields = ref<Fields>(split(props.modelValue))
+const notWhole = computed(() => !UNITS.every((unit) => isWhole(fields.value[unit])))
+const messages = computed(() => [
+    ...(notWhole.value ? [t('copperInput.wholeNumbers')] : []),
+    ...(props.errorMessages ?? []),
+])
+
+const { schedule } = useDebouncedCall(() => {
+    if (!notWhole.value) emit('update:modelValue', combine(fields.value))
+})
 
 // An outside change (a reset, a link) replaces what was typed; the echo of our own change does not.
 watch(
     () => props.modelValue,
     (next) => {
-        if (combine(fields.value) !== next) fields.value = split(next)
+        if (notWhole.value || combine(fields.value) !== next) fields.value = split(next)
     },
 )
 
-function update(unit: MoneyUnit, raw: string): void {
-    const digits = raw.replace(/\D/g, '').slice(0, MAX_DIGITS)
-    fields.value = { ...fields.value, [unit]: digits }
-    emit('update:modelValue', combine(fields.value))
+function update(unit: MoneyUnit, raw: string | null): void {
+    fields.value = { ...fields.value, [unit]: (raw ?? '').trim() }
+    schedule()
 }
 </script>
 
@@ -56,6 +75,8 @@ function update(unit: MoneyUnit, raw: string): void {
                 :model-value="fields[unit]"
                 :suffix="t(`money.${unit}`)"
                 :aria-label="`${label}: ${t(`copperInput.${unit}`)}`"
+                :maxlength="MAX_LENGTH[unit]"
+                :error="messages.length > 0"
                 inputmode="numeric"
                 density="compact"
                 variant="outlined"
@@ -63,6 +84,9 @@ function update(unit: MoneyUnit, raw: string): void {
                 @update:model-value="update(unit, $event)"
             />
         </div>
+        <p v-for="message in messages" :key="message" class="text-caption text-error mt-1" aria-live="polite">
+            {{ message }}
+        </p>
     </fieldset>
 </template>
 

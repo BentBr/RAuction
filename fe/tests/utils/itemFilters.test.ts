@@ -8,6 +8,7 @@ import {
     levelRangeInvalid,
     normalizeSearch,
     parseItemFilters,
+    priceRangeInvalid,
 } from '@/utils/itemFilters'
 
 describe('parseItemFilters', () => {
@@ -66,7 +67,7 @@ describe('parseItemFilters', () => {
 
     it('cuts the search to 100 characters and ignores a repeated key', () => {
         expect(parseItemFilters({ search: 'a'.repeat(150) }).search).toHaveLength(100)
-        expect(parseItemFilters({ search: ['a', 'b'] }).search).toBe('')
+        expect(parseItemFilters({ search: ['a', 'b'] }).search).toBe('a')
     })
 })
 
@@ -160,5 +161,21 @@ describe('toApiQuery', () => {
 
     it('sends nothing when the level range contradicts itself', () => {
         expect(toApiQuery({ ...DEFAULT_FILTERS, levelMin: 9, levelMax: 1 }, 1, 50)).toBeNull()
+    })
+})
+
+describe('price range and repeated keys', () => {
+    it('detects a minimum price above the maximum price', () => {
+        expect(priceRangeInvalid({ ...DEFAULT_FILTERS, priceMin: 500, priceMax: 100 })).toBe(true)
+        expect(priceRangeInvalid({ ...DEFAULT_FILTERS, priceMin: 100, priceMax: 100 })).toBe(false)
+        expect(priceRangeInvalid({ ...DEFAULT_FILTERS, priceMin: 500 })).toBe(false)
+    })
+
+    it('sends nothing when the price range contradicts itself', () => {
+        expect(toApiQuery({ ...DEFAULT_FILTERS, priceMin: 9, priceMax: 1 }, 1, 50)).toBeNull()
+    })
+
+    it('takes the first value of a repeated search key', () => {
+        expect(parseItemFilters({ search: ['sword', 'axe'] }).search).toBe('sword')
     })
 })

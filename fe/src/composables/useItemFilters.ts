@@ -1,6 +1,8 @@
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
+import { useCategories } from '@/api/hooks/categories'
+import { useQueryPatch } from './useQueryPatch'
 import {
     DEFAULT_FILTERS,
     FILTER_QUERY_KEYS,
@@ -11,30 +13,42 @@ import {
 
 /**
  * The item list filters, kept in the URL so a link reproduces the view. Any change starts again at
- * the first page; choosing another class clears the subclass.
+ * the first page; choosing another class clears the subclass, and a subclass the chosen class does
+ * not have is ignored once the classes are loaded.
  */
 export function useItemFilters() {
     const route = useRoute()
-    const router = useRouter()
+    const { replaceQuery } = useQueryPatch()
 
-    const filters = computed(() => parseItemFilters(route.query))
+    const categories = useCategories()
 
-    async function write(next: ItemFilters): Promise<void> {
-        const rest = Object.fromEntries(
-            Object.entries(route.query).filter(([key]) => key !== 'page' && !FILTER_QUERY_KEYS.some((k) => k === key)),
-        )
-        await router.replace({ query: { ...rest, ...filtersToQuery(next) } })
+    // Once the classes are known, a subclass that does not belong to the chosen class is dropped.
+    const filters = computed(() => {
+        const parsed = parseItemFilters(route.query)
+        const selected = categories.data.value?.find(({ id }) => id === parsed.classId)
+        const foreign = selected !== undefined && !selected.subclasses.some(({ id }) => id === parsed.subclassId)
+        return foreign && parsed.subclassId !== null ? { ...parsed, subclassId: null } : parsed
+    })
+
+    function write(change: (latest: ItemFilters) => ItemFilters): Promise<void> {
+        return replaceQuery((latest) => {
+            const rest = Object.fromEntries(
+                Object.entries(latest).filter(([key]) => key !== 'page' && !FILTER_QUERY_KEYS.some((k) => k === key)),
+            )
+            return { ...rest, ...filtersToQuery(change(parseItemFilters(latest))) }
+        })
     }
 
     function update(patch: Partial<ItemFilters>): Promise<void> {
-        const classChanged = patch.classId !== undefined && patch.classId !== filters.value.classId
-        return write({ ...filters.value, ...(classChanged ? { subclassId: null } : {}), ...patch })
+        return write((latest) => {
+            const classChanged = patch.classId !== undefined && patch.classId !== latest.classId
+            return { ...latest, ...(classChanged ? { subclassId: null } : {}), ...patch }
+        })
     }
 
     /** Back to the defaults; the sort order stays, it is not a filter. */
     function reset(): Promise<void> {
-        const { sort, desc } = filters.value
-        return write({ ...DEFAULT_FILTERS, sort, desc })
+        return write(({ sort, desc }) => ({ ...DEFAULT_FILTERS, sort, desc }))
     }
 
     return { filters, update, reset }

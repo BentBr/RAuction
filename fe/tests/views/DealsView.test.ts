@@ -129,6 +129,13 @@ describe('DealsView', () => {
         expect(wrapper.findAll('tbody tr')).toHaveLength(0)
     })
 
+    it('says there are no rows on this page, not that there are no deals, for a page past the end', async () => {
+        respond([], 120)
+        const { wrapper } = await mountDeals('/deals?page=9')
+        expect(wrapper.text()).toContain('No rows on this page.')
+        expect(wrapper.text()).not.toContain('No suggested buys right now')
+    })
+
     it('does not keep the rows of another faction while the new ones load', async () => {
         respond([rulesetDeal(1)], 120)
         const { wrapper, router } = await mountDeals()

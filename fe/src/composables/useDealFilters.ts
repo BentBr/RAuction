@@ -1,5 +1,5 @@
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import type { Faction } from '@/api/types'
 import {
@@ -12,6 +12,8 @@ import {
 } from '@/utils/dealSettings'
 import { parseFaction } from '@/utils/faction'
 
+import { useQueryPatch } from './useQueryPatch'
+
 /**
  * The suggested-buys filters, kept in the URL so a link reproduces the view: the faction
  * (`?faction=`, absent means all three houses) and the optional thresholds (absent means the server
@@ -19,16 +21,18 @@ import { parseFaction } from '@/utils/faction'
  */
 export function useDealFilters() {
     const route = useRoute()
-    const router = useRouter()
+    const { replaceQuery } = useQueryPatch()
 
     const faction = computed<Faction | null>(() => parseFaction(route.query['faction']))
     const settings = computed(() => parseDealSettings(route.query))
     const errors = computed(() => validateDealSettings(settings.value))
 
-    async function write(patch: Record<string, string | null>): Promise<void> {
-        const rest = Object.entries(route.query).filter(([key]) => key !== 'page' && !(key in patch))
-        const set = Object.entries(patch).filter((entry): entry is [string, string] => entry[1] !== null)
-        await router.replace({ query: Object.fromEntries([...rest, ...set]) })
+    function write(patch: Record<string, string | null>): Promise<void> {
+        return replaceQuery((latest) => {
+            const rest = Object.entries(latest).filter(([key]) => key !== 'page' && !(key in patch))
+            const set = Object.entries(patch).filter((entry): entry is [string, string] => entry[1] !== null)
+            return Object.fromEntries([...rest, ...set])
+        })
     }
 
     function setFaction(next: Faction | null): Promise<void> {

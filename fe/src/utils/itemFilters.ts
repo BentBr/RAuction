@@ -74,7 +74,7 @@ export function normalizeSearch(value: string): string {
 
 /** The filters a URL describes; a junk value falls back to its default. A subclass needs a class. */
 export function parseItemFilters(query: QueryLike): ItemFilters {
-    const raw = query['search']
+    const raw = Array.isArray(query['search']) ? query['search'][0] : query['search']
     const search = normalizeSearch(typeof raw === 'string' ? raw : '')
     const classId = parseOptionalInt(query['class'], { min: 0 })
     const sort = parseChoiceParam(query['sort'], SORT_COLUMNS)
@@ -125,6 +125,11 @@ export function hasActiveFilters(filters: ItemFilters): boolean {
         filters.priceMax !== null ||
         !filters.listedOnly
     )
+}
+
+/** The minimum price is above the maximum price. */
+export function priceRangeInvalid(filters: ItemFilters): boolean {
+    return filters.priceMin !== null && filters.priceMax !== null && filters.priceMin > filters.priceMax
 }
 
 /** The minimum level is above the maximum level. */

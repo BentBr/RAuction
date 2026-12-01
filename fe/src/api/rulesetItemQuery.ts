@@ -1,10 +1,10 @@
-import { type ItemFilters, levelRangeInvalid } from '@/utils/itemFilters'
+import { type ItemFilters, levelRangeInvalid, priceRangeInvalid } from '@/utils/itemFilters'
 
 import type { RulesetItemQuery } from './types'
 
-/** The API query of the filters and paging, or `null` when the filters contradict each other. */
+/** The API query of the filters and paging, or `null` when a minimum is above its maximum. */
 export function toApiQuery(filters: ItemFilters, page: number, size: number): RulesetItemQuery | null {
-    if (levelRangeInvalid(filters)) return null
+    if (levelRangeInvalid(filters) || priceRangeInvalid(filters)) return null
     return {
         ...(filters.search !== '' ? { search: filters.search } : {}),
         ...(filters.classId !== null ? { class: filters.classId } : {}),
