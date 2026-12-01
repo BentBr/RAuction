@@ -1,4 +1,4 @@
-import type { Faction, Health, Ruleset, RulesetMarket, Scan } from '@/api/types'
+import type { Faction, FactionFigures, Health, Ruleset, RulesetItem, RulesetMarket, Scan } from '@/api/types'
 
 const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
 
@@ -59,6 +59,41 @@ export function health(overrides: Partial<Health> = {}): Health {
         last_check_age_seconds: 42,
         last_scan_age_seconds: 300,
         request_id: '123e4567-e89b-12d3-a456-426614174000',
+        ...overrides,
+    }
+}
+
+/** The figures of one faction; listed at `price` copper, or not listed when it is `null`. */
+export function figures(price: number | null, overrides: Partial<FactionFigures> = {}): FactionFigures {
+    return {
+        house_id: 110,
+        min_price: price,
+        quantity: price === null ? 0 : 12,
+        estimated_sold_per_day: price === null ? 0 : 3,
+        ...overrides,
+    }
+}
+
+/** An item list row with the lowest price and spread derived from the three faction prices. */
+export function rulesetItem(
+    id: number,
+    prices: { alliance?: number | null; horde?: number | null; neutral?: number | null } = {},
+    overrides: Partial<RulesetItem> = {},
+): RulesetItem {
+    const { alliance = null, horde = null, neutral = null } = prices
+    const listed = [alliance, horde, neutral].filter((price): price is number => price !== null)
+    return {
+        item_id: id,
+        name: `Item ${String(id)}`,
+        quality: 'EPIC',
+        class_id: 2,
+        subclass_id: 1,
+        icon_url: null,
+        lowest_price: listed.length === 0 ? null : Math.min(...listed),
+        spread: listed.length < 2 ? null : Math.max(...listed) - Math.min(...listed),
+        alliance: figures(alliance),
+        horde: figures(horde, { house_id: 113 }),
+        neutral: figures(neutral, { house_id: 116 }),
         ...overrides,
     }
 }

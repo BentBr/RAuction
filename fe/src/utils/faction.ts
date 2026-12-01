@@ -1,7 +1,7 @@
 /** The three auction houses of a ruleset, in the order they are shown. */
 export const FACTIONS = ['alliance', 'horde', 'neutral'] as const
 
-type FactionKey = (typeof FACTIONS)[number]
+export type FactionKey = (typeof FACTIONS)[number]
 
 /** The faction a query value names, or `null` for anything else. */
 export function parseFaction(value: string | null | (string | null)[] | undefined): FactionKey | null {
