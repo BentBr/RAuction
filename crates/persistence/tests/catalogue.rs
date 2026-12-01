@@ -144,7 +144,7 @@ async fn items_missing_icon_only_returns_listed_items_without_an_icon() {
     set_icon(&db.pool, ItemId(4), Some("https://example.test/4.jpg")).await.unwrap();
     set_icon(&db.pool, ItemId(5), None).await.unwrap();
 
-    let missing = items_missing_icon(&db.pool, 10).await.unwrap();
+    let missing = items_missing_icon(&db.pool, t0(), 10).await.unwrap();
     assert_eq!(missing, vec![ItemId(1), ItemId(3)], "never-listed, iconed and '' are skipped");
     assert_eq!(icon_of(&db, 5).await.as_deref(), Some(""), "None is stored as an empty string");
     db.teardown().await;
@@ -156,13 +156,13 @@ async fn items_missing_icon_counts_items_that_were_only_in_item_daily() {
     upsert_items(&db.pool, &[item(1, "Was listed"), item(2, "Never")], t0()).await.unwrap();
     sqlx::query!(
         "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
-         avg_quantity) VALUES (1, '2026-11-01', 1, '', 10, 10, 1)"
+         avg_quantity) VALUES (1, '2026-11-29', 1, '', 10, 10, 1)"
     )
     .execute(&db.pool)
     .await
     .unwrap();
 
-    let missing = items_missing_icon(&db.pool, 10).await.unwrap();
+    let missing = items_missing_icon(&db.pool, t0(), 10).await.unwrap();
     assert_eq!(missing, vec![ItemId(1)], "item_daily history counts as was listed");
     db.teardown().await;
 }
@@ -173,9 +173,9 @@ async fn items_missing_icon_respects_the_limit_and_orders_by_id() {
     upsert_items(&db.pool, &[item(3, "c"), item(1, "a"), item(2, "b")], t0()).await.unwrap();
     list_items(&db, &[1, 2, 3]).await;
 
-    let missing = items_missing_icon(&db.pool, 2).await.unwrap();
+    let missing = items_missing_icon(&db.pool, t0(), 2).await.unwrap();
     assert_eq!(missing, vec![ItemId(1), ItemId(2)], "first two by id");
-    assert!(items_missing_icon(&db.pool, 0).await.unwrap().is_empty(), "limit 0");
+    assert!(items_missing_icon(&db.pool, t0(), 0).await.unwrap().is_empty(), "limit 0");
     db.teardown().await;
 }
 
@@ -257,20 +257,20 @@ async fn items_to_resolve_are_listed_ids_without_a_row_in_id_order() {
     list_items(&db, &[5, 1, 3]).await;
     sqlx::query!(
         "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
-         avg_quantity) VALUES (1, '2026-11-01', 4, '', 10, 10, 1)"
+         avg_quantity) VALUES (1, '2026-11-30', 4, '', 10, 10, 1)"
     )
     .execute(&db.pool)
     .await
     .unwrap();
 
-    let ids = items_to_resolve(&db.pool, retry_before(t0()), 10).await.unwrap();
+    let ids = items_to_resolve(&db.pool, t0(), retry_before(t0()), 10).await.unwrap();
 
     assert_eq!(
         ids,
         vec![ItemId(3), ItemId(4), ItemId(5)],
         "listed or in item_daily, no row, by id"
     );
-    let limited = items_to_resolve(&db.pool, retry_before(t0()), 2).await.unwrap();
+    let limited = items_to_resolve(&db.pool, t0(), retry_before(t0()), 2).await.unwrap();
     assert_eq!(limited, vec![ItemId(3), ItemId(4)], "limit applies");
     db.teardown().await;
 }
@@ -295,18 +295,21 @@ async fn a_failed_lookup_leaves_a_placeholder_that_is_retried_only_after_seven_d
     let day_6 = failed_at + time::Duration::days(6);
     let day_7 = failed_at + time::Duration::days(7);
     let day_8 = failed_at + time::Duration::days(8);
-    assert!(items_to_resolve(&db.pool, retry_before(day_6), 10).await.unwrap().is_empty(), "day 6");
     assert!(
-        items_to_resolve(&db.pool, retry_before(day_7), 10).await.unwrap().is_empty(),
+        items_to_resolve(&db.pool, t0(), retry_before(day_6), 10).await.unwrap().is_empty(),
+        "day 6"
+    );
+    assert!(
+        items_to_resolve(&db.pool, t0(), retry_before(day_7), 10).await.unwrap().is_empty(),
         "exactly 7 days"
     );
     assert_eq!(
-        items_to_resolve(&db.pool, retry_before(day_8), 10).await.unwrap(),
+        items_to_resolve(&db.pool, t0(), retry_before(day_8), 10).await.unwrap(),
         vec![ItemId(7)],
         "day 8: due again"
     );
     assert_eq!(
-        items_missing_icon(&db.pool, 10).await.unwrap(),
+        items_missing_icon(&db.pool, t0(), 10).await.unwrap(),
         vec![ItemId(7)],
         "the icon lookup runs for a placeholder"
     );
@@ -323,7 +326,7 @@ async fn a_named_item_with_an_old_failure_time_is_not_resolved_again() {
         .await
         .unwrap();
 
-    let ids = items_to_resolve(&db.pool, retry_before(t0() + time::Duration::days(30)), 10)
+    let ids = items_to_resolve(&db.pool, t0(), retry_before(t0() + time::Duration::days(30)), 10)
         .await
         .unwrap();
 
@@ -371,5 +374,35 @@ async fn resolving_a_placeholder_fills_it_in_clears_the_failure_and_keeps_the_ic
     assert_eq!(row.name, "Found at last", "name");
     assert_eq!(row.lookup_failed_at, None, "failure cleared");
     assert_eq!(row.icon_url.as_deref(), Some("https://example.test/7.jpg"), "icon kept");
+    db.teardown().await;
+}
+
+async fn daily_row(db: &TestDb, item: i32, day: time::Date) {
+    sqlx::query!(
+        "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
+         avg_quantity) VALUES (1, $1, $2, '', 10, 10, 1)",
+        day,
+        item,
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn only_items_seen_today_or_yesterday_are_looked_up_and_iconed() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(2, "Yesterday"), item(3, "Three days ago")], t0()).await.unwrap();
+    // 1 has no catalogue row and was seen today; 2 yesterday; 3 and 4 only three days ago.
+    daily_row(&db, 1, t0().date()).await;
+    daily_row(&db, 2, t0().date() - time::Duration::days(1)).await;
+    daily_row(&db, 3, t0().date() - time::Duration::days(3)).await;
+    daily_row(&db, 4, t0().date() - time::Duration::days(3)).await;
+
+    let to_resolve = items_to_resolve(&db.pool, t0(), retry_before(t0()), 10).await.unwrap();
+    let missing_icon = items_missing_icon(&db.pool, t0(), 10).await.unwrap();
+
+    assert_eq!(to_resolve, vec![ItemId(1)], "item 4 was last seen three days ago: left alone");
+    assert_eq!(missing_icon, vec![ItemId(2)], "item 3 was last seen three days ago: left alone");
     db.teardown().await;
 }

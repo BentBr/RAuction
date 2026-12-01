@@ -60,6 +60,7 @@ pub async fn prune(
         scans_days: settings.retention_scans_days,
         ended_listings_days: settings.retention_ended_listings_days,
         item_stats_days: settings.retention_item_stats_days,
+        item_daily_days: settings.retention_item_daily_days,
     };
     let mut waiting = stop.clone();
     let mut total = Pruned::default();
@@ -112,6 +113,7 @@ pub async fn prune_loop(
                         listings = run.pruned.listings,
                         item_stats = run.pruned.item_stats,
                         sales_est = run.pruned.sales_est,
+                        item_daily = run.pruned.item_daily,
                         completed = run.completed,
                         "pruned"
                     );

@@ -98,7 +98,7 @@ minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = q
 ## Storage and retention
 
 Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 30 days),
-`item_stats` (30 days), `item_daily` (always), `sales_est` (30 days), `items`, `item_classes`.
+`item_stats` (8 days), `item_daily` (400 days), `sales_est` (8 days, with `item_stats`), `items`, `item_classes`.
 Windows are configurable; the scanner prunes daily, in batches.
 
 ## API and frontend

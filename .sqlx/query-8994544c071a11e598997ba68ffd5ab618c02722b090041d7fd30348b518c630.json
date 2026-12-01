@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, avg_quantity) VALUES (1, '2026-11-30', 4, '', 10, 10, 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "8994544c071a11e598997ba68ffd5ab618c02722b090041d7fd30348b518c630"
+}

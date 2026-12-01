@@ -109,6 +109,35 @@ async fn each_configured_window_applies_to_its_own_table() {
     test_db.teardown().await;
 }
 
+#[tokio::test]
+async fn the_daily_window_applies_to_item_daily_rows() {
+    let test_db = TestDb::new().await;
+    let db = Db::from(test_db.pool.clone());
+    let cfg = settings(&[("RETENTION_ITEM_DAILY_DAYS", "40")]);
+    for (item, age) in [(1_i32, 35_i64), (2, 45)] {
+        sqlx::query!(
+            "INSERT INTO item_daily (house_id, day, item_id, min_price, median_price, \
+             avg_quantity) VALUES (1, $1, $2, 1, 1, 1)",
+            ago(age).date(),
+            item
+        )
+        .execute(&test_db.pool)
+        .await
+        .unwrap();
+    }
+
+    let run = prune(&db, &FixedClock::new(NOW), &cfg, &QUICK, &never()).await.unwrap();
+
+    assert!(run.completed, "ran to the end");
+    assert_eq!(run.pruned.item_daily, 1, "the 45-day-old daily row is counted");
+    let items = sqlx::query_scalar!("SELECT item_id FROM item_daily")
+        .fetch_all(&test_db.pool)
+        .await
+        .unwrap();
+    assert_eq!(items, vec![1], "the 35-day-old daily row stays");
+    test_db.teardown().await;
+}
+
 #[test]
 fn prune_runs_on_the_first_round_of_each_utc_day() {
     assert!(prune_due(None, datetime!(2026-11-30 00:00:01 UTC)), "never pruned");

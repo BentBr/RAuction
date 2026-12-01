@@ -33,7 +33,16 @@ pub struct ScanSettings {
     pub retention_ended_listings_days: u16,
     #[serde(rename = "retention_scans_days", default = "default_scans_days")]
     pub retention_scans_days: u16,
+    /// Daily summary rows (`item_daily`), the history behind the month, quarter and
+    /// all-time charts and the deal windows.
+    #[serde(rename = "retention_item_daily_days", default = "default_daily_days")]
+    pub retention_item_daily_days: u16,
 }
+
+/// The week history reads the 7 days before today plus today's scans.
+const MIN_ITEM_STATS_DAYS: u16 = 8;
+/// Deal windows reach 30 complete days before today; one more day of margin.
+const MIN_ITEM_DAILY_DAYS: u16 = 31;
 
 /// A rate above this pauses less than a millisecond between items, which the
 /// timer cannot tell apart from no pause.
@@ -58,7 +67,7 @@ const fn default_recheck_days() -> u16 {
     30
 }
 const fn default_stats_days() -> u16 {
-    30
+    MIN_ITEM_STATS_DAYS
 }
 const fn default_ended_days() -> u16 {
     30
@@ -66,17 +75,22 @@ const fn default_ended_days() -> u16 {
 const fn default_scans_days() -> u16 {
     90
 }
+const fn default_daily_days() -> u16 {
+    400
+}
 
 impl ScanSettings {
     /// # Errors
-    /// Returns an error on unparsable values a zero cadence, retention, re-check or lookup value, a lookup rate above 1000, or an
+    /// Returns an error on unparsable values, a zero cadence, re-check or lookup value, a lookup rate
+    /// above 1000, a retention below its minimum (item statistics 8 days, daily rows 31) or an
     /// inconsistent window or retention pair.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::validated(load_env()?)
     }
 
     /// # Errors
-    /// Returns an error on unparsable values a zero cadence, retention, re-check or lookup value, a lookup rate above 1000, or an
+    /// Returns an error on unparsable values, a zero cadence, re-check or lookup value, a lookup rate
+    /// above 1000, a retention below its minimum (item statistics 8 days, daily rows 31) or an
     /// inconsistent window or retention pair.
     pub fn from_map(map: &HashMap<String, String>) -> Result<Self, ConfigError> {
         Self::validated(load_map(map)?)
@@ -100,6 +114,18 @@ impl ScanSettings {
             u64::from(self.retention_ended_listings_days),
         )?;
         require_positive("RETENTION_SCANS_DAYS", u64::from(self.retention_scans_days))?;
+        if self.retention_item_stats_days < MIN_ITEM_STATS_DAYS {
+            return Err(ConfigError::Validation(format!(
+                "RETENTION_ITEM_STATS_DAYS must be at least {MIN_ITEM_STATS_DAYS} \
+                 (the week history reads 7 days plus today)"
+            )));
+        }
+        if self.retention_item_daily_days < MIN_ITEM_DAILY_DAYS {
+            return Err(ConfigError::Validation(format!(
+                "RETENTION_ITEM_DAILY_DAYS must be at least {MIN_ITEM_DAILY_DAYS} \
+                 (deal windows reach 30 days)"
+            )));
+        }
         if self.retention_scans_days < self.retention_item_stats_days {
             return Err(ConfigError::Validation(
                 "RETENTION_SCANS_DAYS must be at least RETENTION_ITEM_STATS_DAYS \
@@ -133,9 +159,48 @@ mod tests {
         assert_eq!(s.interval_seconds, 600);
         assert_eq!(s.item_lookups_per_second, 10);
         assert_eq!(
-            (s.retention_item_stats_days, s.retention_ended_listings_days, s.retention_scans_days),
-            (30, 30, 90)
+            (
+                s.retention_item_stats_days,
+                s.retention_ended_listings_days,
+                s.retention_scans_days,
+                s.retention_item_daily_days
+            ),
+            (8, 30, 90, 400)
         );
+    }
+
+    #[test]
+    fn item_stats_retention_must_cover_the_week_history() {
+        let short = test_map(&[("RETENTION_ITEM_STATS_DAYS", "7")]);
+        assert!(
+            matches!(ScanSettings::from_map(&short), Err(ConfigError::Validation(_))),
+            "the week history reads 7 days plus today"
+        );
+        let edge = test_map(&[("RETENTION_ITEM_STATS_DAYS", "8")]);
+        assert_eq!(
+            ScanSettings::from_map(&edge).unwrap().retention_item_stats_days,
+            8,
+            "8 is the minimum"
+        );
+    }
+
+    #[test]
+    fn item_daily_retention_must_cover_the_longest_deal_window() {
+        let short = test_map(&[("RETENTION_ITEM_DAILY_DAYS", "30")]);
+        assert!(
+            matches!(ScanSettings::from_map(&short), Err(ConfigError::Validation(_))),
+            "deal windows reach 30 days plus a day of margin"
+        );
+        let zero = test_map(&[("RETENTION_ITEM_DAILY_DAYS", "0")]);
+        assert!(matches!(ScanSettings::from_map(&zero), Err(ConfigError::Validation(_))), "zero");
+        let edge = test_map(&[("RETENTION_ITEM_DAILY_DAYS", "31")]);
+        assert_eq!(
+            ScanSettings::from_map(&edge).unwrap().retention_item_daily_days,
+            31,
+            "31 is the minimum"
+        );
+        let junk = test_map(&[("RETENTION_ITEM_DAILY_DAYS", "long")]);
+        assert!(matches!(ScanSettings::from_map(&junk), Err(ConfigError::Env(_))), "not a number");
     }
 
     #[test]

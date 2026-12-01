@@ -15,8 +15,12 @@ use time::{Duration, OffsetDateTime};
 const NOW: OffsetDateTime = datetime!(2026-11-30 12:00 UTC);
 /// Large enough that one batch does everything.
 const ALL: i64 = 10_000;
-const RETENTION: Retention =
-    Retention { scans_days: 90, ended_listings_days: 30, item_stats_days: 30 };
+const RETENTION: Retention = Retention {
+    scans_days: 90,
+    ended_listings_days: 30,
+    item_stats_days: 30,
+    item_daily_days: 400,
+};
 
 fn days_ago(days: i64) -> OffsetDateTime {
     NOW - Duration::days(days)
@@ -114,7 +118,7 @@ async fn prune_deletes_by_the_three_windows_and_keeps_the_rest() {
     assert_eq!(auctions, vec![2, 3], "old ended listing gone, recent ended and active kept");
     assert_eq!(count(&db.pool, "item_stats").await, 1, "old stats gone");
     assert_eq!(count(&db.pool, "sales_est").await, 1, "old sale and the expired scan's sale gone");
-    assert_eq!(count(&db.pool, "item_daily").await, 1, "daily rows are kept for ever");
+    assert_eq!(count(&db.pool, "item_daily").await, 1, "daily rows inside their window stay");
     assert_eq!(pruned.scans, 1, "scan count");
     assert_eq!(pruned.listings, 1, "listing count");
     assert_eq!(pruned.item_stats, 1, "stats count");
@@ -128,7 +132,7 @@ async fn prune_is_a_no_op_on_an_empty_database_and_repeatable() {
     let first = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
     let again = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
     assert_eq!(first, again, "nothing to delete twice");
-    assert_eq!(first.scans + first.listings + first.item_stats + first.sales_est, 0, "all zero");
+    assert_eq!(first.total(), 0, "all zero");
     db.teardown().await;
 }
 
@@ -169,7 +173,7 @@ async fn a_batch_deletes_the_oldest_rows_first_up_to_the_limit_and_the_rest_foll
     let first = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
     assert_eq!(
         first,
-        Pruned { scans: 0, listings: 10, item_stats: 10, sales_est: 10, more: true },
+        Pruned { scans: 0, listings: 10, item_stats: 10, sales_est: 10, item_daily: 0, more: true },
         "a full batch of each, more to do"
     );
     let oldest_left =
@@ -191,7 +195,7 @@ async fn a_batch_deletes_the_oldest_rows_first_up_to_the_limit_and_the_rest_foll
     let third = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
     assert_eq!(
         third,
-        Pruned { scans: 0, listings: 5, item_stats: 5, sales_est: 5, more: false },
+        Pruned { scans: 0, listings: 5, item_stats: 5, sales_est: 5, item_daily: 0, more: false },
         "the last five, nothing more to do"
     );
 
@@ -282,7 +286,12 @@ async fn prune_in_batches(pool: &PgPool, retention: &Retention, limit: i64) -> u
 #[tokio::test]
 async fn equal_windows_delete_children_in_bounded_batches_before_their_scan() {
     let db = TestDb::new().await;
-    let equal = Retention { scans_days: 30, ended_listings_days: 30, item_stats_days: 30 };
+    let equal = Retention {
+        scans_days: 30,
+        ended_listings_days: 30,
+        item_stats_days: 30,
+        item_daily_days: 400,
+    };
     let old_a = scan(&db.pool, days_ago(40), days_ago(40)).await;
     let old_b = scan(&db.pool, days_ago(35), days_ago(35)).await;
     let recent = scan(&db.pool, days_ago(5), days_ago(5)).await;
@@ -348,5 +357,66 @@ async fn an_expired_scan_without_children_goes_in_the_same_batch() {
     assert_eq!(pruned.scans, 2, "the childless scan and the one whose children just went");
     assert_eq!(pruned.item_stats, 3, "its children went first");
     assert_eq!(count(&db.pool, "scans").await, 0, "both gone");
+    db.teardown().await;
+}
+
+// --- item_daily ------------------------------------------------------------
+
+async fn daily(pool: &PgPool, item: i32, day: time::Date) {
+    sqlx::query!(
+        "INSERT INTO item_daily (house_id, day, item_id, min_price, median_price, avg_quantity) \
+         VALUES (1, $1, $2, 1, 1, 1)",
+        day,
+        item,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn daily_rows_older_than_their_window_go_and_the_boundary_day_stays() {
+    let db = TestDb::new().await;
+    let edge = (NOW - Duration::days(400)).date();
+    daily(&db.pool, 1, edge - Duration::days(1)).await;
+    daily(&db.pool, 2, edge).await;
+    daily(&db.pool, 3, edge + Duration::days(1)).await;
+    daily(&db.pool, 4, NOW.date()).await;
+
+    let pruned = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
+
+    let items = sqlx::query_scalar!("SELECT item_id FROM item_daily ORDER BY item_id")
+        .fetch_all(&db.pool)
+        .await
+        .unwrap();
+    assert_eq!(items, vec![2, 3, 4], "only the day before the boundary went");
+    assert_eq!(pruned.item_daily, 1, "daily count");
+    assert_eq!(pruned.total(), 1, "the total includes daily rows");
+    assert!(!pruned.more, "nothing more");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn daily_rows_are_deleted_oldest_first_in_bounded_batches() {
+    let db = TestDb::new().await;
+    let oldest = (NOW - Duration::days(400)).date() - Duration::days(1);
+    for item in 1..=25_i32 {
+        daily(&db.pool, item, oldest - Duration::days(i64::from(item))).await;
+    }
+    daily(&db.pool, 100, NOW.date()).await;
+
+    let first = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    assert_eq!((first.item_daily, first.more), (10, true), "a full batch, more to do");
+    let oldest_gone =
+        sqlx::query_scalar!("SELECT count(*) FROM item_daily WHERE item_id BETWEEN 16 AND 25")
+            .fetch_one(&db.pool)
+            .await
+            .unwrap();
+    assert_eq!(oldest_gone, Some(0), "items 25 down to 16 hold the oldest days and went first");
+    let second = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    let third = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
+    assert_eq!((second.item_daily, second.more), (10, true), "second batch");
+    assert_eq!((third.item_daily, third.more), (5, false), "last batch");
+    assert_eq!(count(&db.pool, "item_daily").await, 1, "the current row stays");
     db.teardown().await;
 }

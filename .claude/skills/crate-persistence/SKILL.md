@@ -44,16 +44,16 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   `name_checked_at` is strictly before `checked_before`, oldest first;
   `catalogue::record_name_checked(pool, item, now)` moves only the check time (a miss in every
   namespace never blanks the name). Rows stored before `name_source` existed are `catalogue`.
-- `catalogue::items_to_resolve(pool, retry_before, limit)`: listed item IDs (an active listing or any
-  `item_daily` row) with no `items` row, or only a placeholder (empty name; a named row is never returned) whose `lookup_failed_at` is before
+- `catalogue::items_to_resolve(pool, now, retry_before, limit)`: listed item IDs (an active listing or an
+  `item_daily` row of today or yesterday, UTC from `now`; older history is not read) with no `items` row, or only a placeholder (empty name; a named row is never returned) whose `lookup_failed_at` is before
   `retry_before`. `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
   with class and subclass -1 (class 0 is Consumable), or moves the failure time of the placeholder
   that is there; a row that has a name is not touched. Placeholders still appear in
-  `items_missing_icon`, so their icon lookup runs.
+  `items_missing_icon(pool, now, limit)` (same recent-listed rule), so their icon lookup runs.
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
-  a table delivered a full batch. A row exactly on the boundary stays; active listings and `item_daily`
-  are never pruned. A scan past the scans window first loses its statistics and sales (whatever their own age) within the same per table limit and is deleted only when it has none, so its `ON DELETE CASCADE` never does bulk work.
+  a table delivered a full batch. A row exactly on the boundary stays; active listings are never pruned.
+  `item_daily` rows older than `item_daily_days` (by UTC day, index `item_daily_day`) go oldest day first. A scan past the scans window first loses its statistics and sales (whatever their own age) within the same per table limit and is deleted only when it has none, so its `ON DELETE CASCADE` never does bulk work.
 
 ## Read queries (`crates/persistence/src/read/`, `rauction_persistence::read`)
 

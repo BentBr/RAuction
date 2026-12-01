@@ -5,7 +5,7 @@
 //! the locks stay small and the caller can pause or stop between batches.
 
 use sqlx::PgPool;
-use time::{Duration, OffsetDateTime};
+use time::{Duration, OffsetDateTime, UtcOffset};
 
 use crate::error::PersistenceError;
 
@@ -19,8 +19,10 @@ pub struct Retention {
     pub scans_days: u16,
     /// Ended `listings`; active listings are never pruned.
     pub ended_listings_days: u16,
-    /// `item_stats` and `sales_est`. `item_daily` is kept for ever.
+    /// `item_stats` and `sales_est`.
     pub item_stats_days: u16,
+    /// `item_daily`, by its UTC day.
+    pub item_daily_days: u16,
 }
 
 /// Rows deleted by one [`prune_batch`].
@@ -30,6 +32,7 @@ pub struct Pruned {
     pub listings: u64,
     pub item_stats: u64,
     pub sales_est: u64,
+    pub item_daily: u64,
     /// True when some table delivered a full batch, so there may be more to delete.
     pub more: bool,
 }
@@ -42,6 +45,7 @@ impl Pruned {
             .saturating_add(self.listings)
             .saturating_add(self.item_stats)
             .saturating_add(self.sales_est)
+            .saturating_add(self.item_daily)
     }
 
     /// Add the counts of a later batch; `more` is that batch's.
@@ -52,6 +56,7 @@ impl Pruned {
             listings: self.listings.saturating_add(next.listings),
             item_stats: self.item_stats.saturating_add(next.item_stats),
             sales_est: self.sales_est.saturating_add(next.sales_est),
+            item_daily: self.item_daily.saturating_add(next.item_daily),
             more: next.more,
         }
     }
@@ -66,7 +71,8 @@ fn cutoff(now: OffsetDateTime, days: u16) -> Result<OffsetDateTime, PersistenceE
 ///
 /// Up to `limit` rows older than their window go from each table, oldest first,
 /// measured from `now`. Statistics and sales of a scan past the scans window go
-/// too, within the same limit; a scan is deleted only when none are left. Every
+/// too, within the same limit; a scan is deleted only when none are left. Daily
+/// rows older than their window (by UTC day) go as well. Every
 /// statement commits on its own. A row exactly on the boundary stays. Call again
 /// while [`Pruned::more`] is true.
 ///
@@ -113,8 +119,31 @@ pub async fn prune_batch(
     .await?
     .rows_affected();
 
-    let more = [scans, listings, item_stats, sales_est].iter().any(|rows| *rows >= full);
-    Ok(Pruned { scans, listings, item_stats, sales_est, more })
+    let item_daily = delete_daily(pool, now, retention.item_daily_days, limit).await?;
+
+    let more =
+        [scans, listings, item_stats, sales_est, item_daily].iter().any(|rows| *rows >= full);
+    Ok(Pruned { scans, listings, item_stats, sales_est, item_daily, more })
+}
+
+/// Delete one bounded batch of `item_daily` rows older than the window, oldest
+/// day first. The window is counted in UTC days: a row on the boundary day stays.
+async fn delete_daily(
+    pool: &PgPool,
+    now: OffsetDateTime,
+    days: u16,
+    limit: i64,
+) -> Result<u64, PersistenceError> {
+    let day_cutoff = cutoff(now, days)?.to_offset(UtcOffset::UTC).date();
+    Ok(sqlx::query!(
+        "DELETE FROM item_daily WHERE ctid IN \
+         (SELECT ctid FROM item_daily WHERE day < $1 ORDER BY day LIMIT $2)",
+        day_cutoff,
+        limit
+    )
+    .execute(pool)
+    .await?
+    .rows_affected())
 }
 
 /// Delete one bounded batch of `sales_est` and of `item_stats` rows; returns the

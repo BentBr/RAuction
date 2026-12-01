@@ -53,7 +53,7 @@ pub async fn sync_catalogue(
     let looked_up = run_pass(db, source, clock, pause, stop, Pass::Missing).await?;
     let rechecked =
         run_pass(db, source, clock, pause, stop, Pass::Recheck { days: recheck_days }).await?;
-    let icons = sync_icons(db, source, pause, stop).await?;
+    let icons = sync_icons(db, source, clock, pause, stop).await?;
     info!(
         items = searched,
         looked_up = looked_up.found,
@@ -98,6 +98,7 @@ fn lookup_pause(lookups_per_second: u32) -> Duration {
 async fn sync_icons(
     db: &Db,
     source: &dyn CatalogueSource,
+    clock: &dyn Clock,
     pause: Duration,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
@@ -105,7 +106,7 @@ async fn sync_icons(
     let mut resolved = 0_u64;
     loop {
         let limit = i64::try_from(ICON_BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
-        let batch: Vec<ItemId> = items_missing_icon(db, limit)
+        let batch: Vec<ItemId> = items_missing_icon(db, clock.now(), limit)
             .await?
             .into_iter()
             .filter(|id| !skipped.contains(id))
