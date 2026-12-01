@@ -10,7 +10,8 @@ import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
  * (`null`); a unit left empty counts as zero once another one is filled in. The amount is reported
  * after the user stopped typing. Text that is not a whole number (`1.5`, `1,5`) is not reported
  * and shows an error instead of being changed. `errorMessages` adds outside errors (a range that
- * contradicts itself).
+ * contradicts itself). A pending amount is reported at once when focus leaves the three fields, on
+ * Enter and when the input goes away; an amount equal to the current one is not reported.
  */
 const props = defineProps<{ modelValue: number | null; label: string; errorMessages?: readonly string[] }>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
@@ -47,17 +48,38 @@ const messages = computed(() => [
     ...(props.errorMessages ?? []),
 ])
 
-const { schedule } = useDebouncedCall(() => {
-    if (!notWhole.value) emit('update:modelValue', combine(fields.value))
+/** The last amount reported, until the model echoes it back. */
+let reported: { amount: number | null } | null = null
+
+const { schedule, flush, cancel } = useDebouncedCall(() => {
+    if (notWhole.value) return
+    const amount = combine(fields.value)
+    if (amount === props.modelValue) return
+    reported = { amount }
+    emit('update:modelValue', amount)
 })
 
-// An outside change (a reset, a link) replaces what was typed; the echo of our own change does not.
+// An outside change (a reset, a link, the back button) replaces what was typed and drops a pending
+// report; the echo of our own report does not.
 watch(
     () => props.modelValue,
     (next) => {
-        if (notWhole.value || combine(fields.value) !== next) fields.value = split(next)
+        const echo = reported !== null && reported.amount === next
+        reported = null
+        if (echo) return
+        if (notWhole.value || combine(fields.value) !== next) {
+            cancel()
+            fields.value = split(next)
+        }
     },
 )
+
+/** Focus moving between the gold, silver and copper fields is not leaving the input. */
+function leave(event: FocusEvent): void {
+    const next = event.relatedTarget
+    if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return
+    flush()
+}
 
 function update(unit: MoneyUnit, raw: string | null): void {
     fields.value = { ...fields.value, [unit]: (raw ?? '').trim() }
@@ -66,7 +88,7 @@ function update(unit: MoneyUnit, raw: string | null): void {
 </script>
 
 <template>
-    <fieldset class="copper-input">
+    <fieldset class="copper-input" @focusout="leave" @keydown.enter="flush">
         <legend class="copper-input__label text-caption text-medium-emphasis">{{ label }}</legend>
         <div class="copper-input__fields">
             <v-text-field

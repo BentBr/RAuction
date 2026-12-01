@@ -58,6 +58,7 @@ describe('CopperInput', () => {
         const { wrapper, inputs } = await mountInput(null)
         await inputs[1]?.setValue('5')
         await settle()
+        await wrapper.setProps({ modelValue: 500 })
         await inputs[1]?.setValue('')
         await settle()
         expect(emitted(wrapper)).toEqual([500, null])
@@ -113,5 +114,59 @@ describe('CopperInput', () => {
             'Minimum price: silver',
             'Minimum price: copper',
         ])
+    })
+
+    it('reports a pending amount at once when focus leaves the fields', async () => {
+        const { wrapper, inputs } = await mountInput(null)
+        await inputs[2]?.setValue('5')
+        await inputs[2]?.trigger('focusout', { relatedTarget: inputs[1]?.element })
+        expect(emitted(wrapper)).toEqual([])
+        await inputs[2]?.trigger('focusout', { relatedTarget: null })
+        expect(emitted(wrapper)).toEqual([5])
+    })
+
+    it('reports a pending amount at once on Enter', async () => {
+        const { wrapper, inputs } = await mountInput(null)
+        await inputs[0]?.setValue('1')
+        await inputs[0]?.trigger('keydown', { key: 'Enter' })
+        expect(emitted(wrapper)).toEqual([10000])
+    })
+
+    it('reports a pending amount when it is removed from the page', async () => {
+        const onUpdate = vi.fn()
+        const { wrapper } = await mountApp(CopperInput, {
+            props: { modelValue: null, label: 'Minimum price', 'onUpdate:modelValue': onUpdate },
+        })
+        await wrapper.findAll('input')[1]?.setValue('2')
+        wrapper.unmount()
+        expect(onUpdate).toHaveBeenCalledWith(200)
+    })
+
+    it('does not report an amount equal to the current one', async () => {
+        const { wrapper, inputs } = await mountInput(500)
+        await inputs[2]?.setValue('0')
+        await inputs[1]?.setValue('5')
+        await settle()
+        expect(emitted(wrapper)).toEqual([])
+    })
+
+    it('drops a pending amount when the outside value changes', async () => {
+        const { wrapper, inputs } = await mountInput(null)
+        await inputs[1]?.setValue('9')
+        await wrapper.setProps({ modelValue: 20000 })
+        await settle()
+        expect(emitted(wrapper)).toEqual([])
+        expect(inputs.map((input) => input.element.value)).toEqual(['2', '', ''])
+    })
+
+    it('keeps what is typed after a commit when the echo of that commit arrives', async () => {
+        const { wrapper, inputs } = await mountInput(null)
+        await inputs[1]?.setValue('1')
+        await settle()
+        await inputs[1]?.setValue('15')
+        await wrapper.setProps({ modelValue: 100 })
+        expect(inputs[1]?.element.value).toBe('15')
+        await settle()
+        expect(emitted(wrapper)).toEqual([100, 1500])
     })
 })

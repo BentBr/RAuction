@@ -23,7 +23,7 @@ const { t } = useI18n()
 const { filters, update, reset } = useItemFilters()
 const categories = useCategories()
 
-const search = useDebouncedText(
+const { text: search, flush: flushSearch } = useDebouncedText(
     () => filters.value.search,
     (value) => void update({ search: value }),
     normalizeSearch,
@@ -45,9 +45,9 @@ const levelFields = [
     { key: 'levelMax', label: 'items.levelMax' },
 ] as const
 
-/** A typed level as a number, held to the levels that exist; empty is no limit. */
+/** A typed level as a number (the field holds it to the levels that exist); empty is no limit. */
 function setLevel(key: (typeof levelFields)[number]['key'], typed: string): void {
-    const level = typed === '' ? null : Math.min(MAX_LEVEL, Number(typed))
+    const level = typed === '' ? null : Number(typed)
     void update(key === 'levelMin' ? { levelMin: level } : { levelMax: level })
 }
 </script>
@@ -65,6 +65,8 @@ function setLevel(key: (typeof levelFields)[number]['key'], typed: string): void
                 variant="outlined"
                 clearable
                 hide-details
+                @blur="flushSearch"
+                @keydown.enter="flushSearch"
             />
             <v-select
                 :model-value="filters.classId"
@@ -114,6 +116,7 @@ function setLevel(key: (typeof levelFields)[number]['key'], typed: string): void
                 :key="field.key"
                 :model-value="String(filters[field.key] ?? '')"
                 :max-length="String(MAX_LEVEL).length"
+                :max="MAX_LEVEL"
                 :label="t(field.label)"
                 :error-messages="field.key === 'levelMin' ? levelError : []"
                 density="compact"
