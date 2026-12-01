@@ -164,4 +164,28 @@ describe('ItemView variant names', () => {
         expect(wrapper.findAll('h1, h2, h3').map((heading) => heading.element.tagName)).toEqual(['H1', 'H2', 'H2'])
         expect(wrapper.get('.faction-cards__variant').element.tagName).toBe('P')
     })
+
+    it('describes the field with the full text of the selected variant, and its key when shown', async () => {
+        const twin: ItemVariant['variant_label'] = { name: 'of the Whale', stats: ['spirit'], level: 14 }
+        const item = rulesetItemDetail(
+            42,
+            {
+                alliance: factionDetail(100, [
+                    variant('b:7', 100, twin),
+                    variant('b:8', 200, twin),
+                    variant('b:3', 300, MONKEY),
+                ]),
+            },
+            { name: 'Bandit Boots' },
+        )
+        respond({ item })
+        const describedBy = (wrapper: Awaited<ReturnType<typeof mountItem>>['wrapper']) => {
+            const id = wrapper.get('[role="combobox"]').attributes('aria-describedby') ?? ''
+            return wrapper.find(`[id="${id}"]`).text()
+        }
+        const plain = await mountItem('/items/42?variant=b%3A3')
+        expect(describedBy(plain.wrapper)).toBe('of the Monkey (Agility, Stamina) · level 16')
+        const twins = await mountItem('/items/42?variant=b%3A8')
+        expect(describedBy(twins.wrapper)).toBe('of the Whale (Spirit) · level 14 · b:8')
+    })
 })
