@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SET LOCAL work_mem = '64MB'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "584adc7c4ae8094c06f8aa4545b5d292f537e66ba14e9809d285ef3a9785fe35"
+}

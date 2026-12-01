@@ -52,6 +52,12 @@ pub(crate) async fn write_item_stats(
 /// its day (its only sales were retracted) loses its row, so a phantom price
 /// never stays behind as the day's minimum and median.
 ///
+/// Each key's statistics and sales are aggregated by a lateral subquery over its index range
+/// (`item_stats_key`, `sales_est_key`), and no intermediate result is joined to another. The
+/// planner cannot know how many rows the scan just wrote (its statistics predate them and
+/// estimate one), and with joins between intermediate results that estimate chose nested loops
+/// whose cost grew with the square of the keys: over a minute for a big items snapshot.
+///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub(crate) async fn recompute_daily(
@@ -74,48 +80,47 @@ pub(crate) async fn recompute_daily(
              FROM UNNEST($4::timestamptz[], $5::int4[], $6::text[]) AS r(at, item_id, variant) \
              WHERE $7::timestamptz IS NULL \
                 OR (r.at AT TIME ZONE 'UTC')::date > ($7::timestamptz AT TIME ZONE 'UTC')::date \
-         ), spans AS ( \
-             SELECT d, item_id, variant, (d::timestamp AT TIME ZONE 'UTC') AS start, \
-                    ((d + 1)::timestamp AT TIME ZONE 'UTC') AS stop \
-             FROM targets \
-         ), listed AS ( \
-             SELECT t.d, t.item_id, t.variant, min(s.min_price) AS min_price, \
-                    percentile_disc(0.5) WITHIN GROUP (ORDER BY s.median_price) AS median_price, \
-                    round(avg(s.quantity))::int8 AS avg_quantity \
-             FROM spans t \
-             JOIN item_stats s ON s.item_id = t.item_id AND s.variant = t.variant \
-              AND s.house_id = $2 AND s.at >= t.start AND s.at < t.stop \
-             GROUP BY t.d, t.item_id, t.variant \
-         ), sold AS ( \
-             SELECT t.d, t.item_id, t.variant, sum(e.quantity)::int8 AS qty, count(*)::int4 AS n, \
-                    min(e.unit_price) AS min_price, \
-                    percentile_disc(0.5) WITHIN GROUP (ORDER BY e.unit_price) AS median_price \
-             FROM spans t \
-             JOIN sales_est e ON e.item_id = t.item_id AND e.variant = t.variant \
-              AND e.house_id = $2 AND e.at >= t.start AND e.at < t.stop \
-             GROUP BY t.d, t.item_id, t.variant \
+         ), day AS ( \
+             SELECT t.d, t.item_id, t.variant, l.n AS listed_n, l.min_price, l.median_price, \
+                    l.avg_quantity, so.n AS sold_n, so.qty AS sold_qty, \
+                    so.min_price AS sold_min, so.median_price AS sold_median \
+             FROM targets t \
+             CROSS JOIN LATERAL ( \
+                 SELECT count(*) AS n, min(s.min_price) AS min_price, \
+                        percentile_disc(0.5) WITHIN GROUP (ORDER BY s.median_price) \
+                            AS median_price, \
+                        round(avg(s.quantity))::int8 AS avg_quantity \
+                 FROM item_stats s \
+                 WHERE s.house_id = $2 AND s.item_id = t.item_id AND s.variant = t.variant \
+                   AND s.at >= (t.d::timestamp AT TIME ZONE 'UTC') \
+                   AND s.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') \
+             ) l \
+             CROSS JOIN LATERAL ( \
+                 SELECT count(*)::int4 AS n, sum(e.quantity)::int8 AS qty, \
+                        min(e.unit_price) AS min_price, \
+                        percentile_disc(0.5) WITHIN GROUP (ORDER BY e.unit_price) \
+                            AS median_price \
+                 FROM sales_est e \
+                 WHERE e.house_id = $2 AND e.item_id = t.item_id AND e.variant = t.variant \
+                   AND e.at >= (t.d::timestamp AT TIME ZONE 'UTC') \
+                   AND e.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') \
+             ) so \
          ), emptied AS ( \
-             DELETE FROM item_daily x USING targets t \
+             DELETE FROM item_daily x USING day t \
              WHERE x.house_id = $2 AND x.day = t.d AND x.item_id = t.item_id \
-               AND x.variant = t.variant \
-               AND NOT EXISTS (SELECT 1 FROM listed l \
-                               WHERE (l.d, l.item_id, l.variant) = (t.d, t.item_id, t.variant)) \
-               AND NOT EXISTS (SELECT 1 FROM sold so \
-                               WHERE (so.d, so.item_id, so.variant) = (t.d, t.item_id, t.variant)) \
+               AND x.variant = t.variant AND t.listed_n = 0 AND t.sold_n = 0 \
          ) \
          INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
                                  avg_quantity, sold_qty, sold_count, median_sold_price) \
          SELECT $2, t.d, t.item_id, t.variant, \
-                COALESCE(l.min_price, so.min_price, ex.min_price), \
-                COALESCE(l.median_price, so.median_price, ex.median_price), \
-                COALESCE(l.avg_quantity, ex.avg_quantity, 0), \
-                COALESCE(so.qty, 0), COALESCE(so.n, 0), so.median_price \
-         FROM targets t \
-         LEFT JOIN listed l ON (l.d, l.item_id, l.variant) = (t.d, t.item_id, t.variant) \
-         LEFT JOIN sold so ON (so.d, so.item_id, so.variant) = (t.d, t.item_id, t.variant) \
+                COALESCE(t.min_price, t.sold_min, ex.min_price), \
+                COALESCE(t.median_price, t.sold_median, ex.median_price), \
+                COALESCE(t.avg_quantity, ex.avg_quantity, 0), \
+                COALESCE(t.sold_qty, 0), t.sold_n, t.sold_median \
+         FROM day t \
          LEFT JOIN item_daily ex ON ex.house_id = $2 AND ex.day = t.d \
               AND ex.item_id = t.item_id AND ex.variant = t.variant \
-         WHERE (l.d IS NOT NULL OR so.d IS NOT NULL) \
+         WHERE t.listed_n > 0 OR t.sold_n > 0 \
          ON CONFLICT (house_id, item_id, variant, day) DO UPDATE SET \
              min_price = EXCLUDED.min_price, median_price = EXCLUDED.median_price, \
              avg_quantity = EXCLUDED.avg_quantity, sold_qty = EXCLUDED.sold_qty, \

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rauction_blizzard::BlizzardClient;
 use rauction_domain::{
-    AuctionSource, CatalogueSource, Clock, Schedule, SystemClock, SystemMonotonic,
+    AuctionSource, CatalogueSource, Clock, MonotonicClock, Schedule, SystemClock, SystemMonotonic,
 };
 use rauction_persistence::{Db, ensure_installation};
 use time::Duration;
@@ -76,12 +76,13 @@ pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), Scanner
     // Both background tasks wait for the first scan round: the prune and the passes on listed
     // items have nothing to work on before it has stored its listings.
     let (round_done, first_round) = watch::channel(false);
+    let monotonic: Arc<dyn MonotonicClock> = Arc::new(SystemMonotonic::new());
     let client_for_catalogue = Arc::clone(&client);
     let catalogue_source: Arc<dyn CatalogueSource> = client_for_catalogue;
     let catalogue = tokio::spawn(catalogue_loop(
         db.clone(),
         catalogue_source,
-        CatalogueClocks { wall: Arc::clone(&clock), monotonic: Arc::new(SystemMonotonic::new()) },
+        CatalogueClocks { wall: Arc::clone(&clock), monotonic: Arc::clone(&monotonic) },
         CatalogueSettings {
             lookups_per_second: settings.scan.item_lookups_per_second,
             recheck_days: settings.scan.item_fallback_recheck_days,
@@ -104,7 +105,8 @@ pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), Scanner
     let source: Arc<dyn AuctionSource> = client;
     let mut scanner =
         Scanner::new(source, Arc::clone(&clock), cadence, house_sets(&settings.installation))
-            .with_stats_retention_days(settings.scan.retention_item_stats_days);
+            .with_stats_retention_days(settings.scan.retention_item_stats_days)
+            .with_timer(monotonic);
     scan_loop(&db, &mut scanner, &*clock, &round_done, stop).await;
 
     if let Err(e) = catalogue.await {

@@ -120,10 +120,19 @@ docker compose -f compose.prod.yaml pull
 docker compose -f compose.prod.yaml up -d
 ```
 
-Every service logs through Docker's `json-file` driver rotated at 10 MB and 3 files, and Postgres gets 256 MB of shared memory (`shm_size`). Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
+Every service logs through Docker's `json-file` driver rotated at 10 MB and 3 files, and Postgres gets 256 MB of `/dev/shm` (`shm_size`, `POSTGRES_SHM_SIZE`: only the dynamic shared memory of parallel queries lives there, shared buffers do not) and settings sized for a small host (the `POSTGRES_*` rows under "Configuration"). Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
 stop scanner` lets the current house finish before it exits. Check the file with
 `POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
 (dummy values; CI runs the same check).
+
+Memory of Postgres with the production defaults, worst case: 384 MB shared buffers, 3 autovacuum
+workers × 64 MB = 192 MB, 128 MB for one manual `VACUUM`, index build or migration, the scanner's
+snapshot write with 64 MB `work_mem` per sort or hash step (a few steps per statement, a hash up to
+twice that: about 256 MB), the API's 10 connections at 4 MB per sort or hash step (about 160 MB) and
+roughly 10 MB per connection of overhead (about 200 MB for 20 connections): about 1.3 GB if all of
+it happened at once, usually well under 1 GB. `effective_cache_size` (1 GB) is a planner hint, not an
+allocation. Lower `POSTGRES_SHARED_BUFFERS` and `POSTGRES_AUTOVACUUM_WORK_MEM` first on a host with
+less to spare.
 
 ### Disk usage
 
@@ -192,6 +201,15 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `FE_PNPM_STORE` | named volume `fe-pnpm` | Absolute host directory the compose `node` tooling service mounts as its pnpm store and corepack home instead of the named volume; CI sets it to a directory it caches. Leave it unset locally |
 | `HTTP_BIND` | `127.0.0.1` | Address the production frontend port is bound to (`compose.prod.yaml` only); `0.0.0.0` opens it to the network, the default suits a reverse proxy on the same host |
 | `RAUCTION_VERSION` | `latest` | Image tag of the published images (`compose.prod.yaml` only), for example `0.1.0` |
+| `POSTGRES_SHARED_BUFFERS` | `384MB` | Postgres `shared_buffers` (`compose.prod.yaml` only). The production defaults below suit a host with about 1.5 GB of memory to spare |
+| `POSTGRES_SHM_SIZE` | `256mb` | Size of `/dev/shm` in the Postgres container (`compose.prod.yaml` only). It bounds only the dynamic shared memory of parallel queries (a parallel sort or hash that does not fit fails); on Linux `shared_buffers` is not kept there |
+| `POSTGRES_EFFECTIVE_CACHE_SIZE` | `1GB` | Postgres `effective_cache_size` (`compose.prod.yaml` only): the memory the planner may assume for caching |
+| `POSTGRES_MAINTENANCE_WORK_MEM` | `128MB` | Postgres `maintenance_work_mem` (`compose.prod.yaml` only): vacuum and index builds |
+| `POSTGRES_AUTOVACUUM_WORK_MEM` | `64MB` | Postgres `autovacuum_work_mem` (`compose.prod.yaml` only): memory of each autovacuum worker (3 by default) |
+| `POSTGRES_WAL_COMPRESSION` | `on` | Postgres `wal_compression` (`compose.prod.yaml` only) |
+| `POSTGRES_MAX_WAL_SIZE` | `2GB` | Postgres `max_wal_size` (`compose.prod.yaml` only): a full scan round fits between two checkpoints |
+| `POSTGRES_CHECKPOINT_TIMEOUT` | `15min` | Postgres `checkpoint_timeout` (`compose.prod.yaml` only) |
+| `POSTGRES_CHECKPOINT_COMPLETION_TARGET` | `0.9` | Postgres `checkpoint_completion_target` (`compose.prod.yaml` only) |
 
 ## Scanner
 
@@ -207,6 +225,20 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
+- Checks the due houses one after another in the order of `BNET_HOUSE_SETS` (first set first, and within a
+  set alliance, horde, neutral), so the ruleset that matters most goes first; the items and then the
+  commodities of a house are checked together. A round takes the endpoints that are due when it starts and
+  checks all of them before the next round looks again, so a house that publishes during a long round waits
+  at most until that round ends, wherever it stands in the order.
+- Stores a snapshot in one transaction and writes only what changed: a listing with the same quantity, unit
+  price, bid, time left and variant as stored is not written at all, a changed or returning one is updated,
+  a new one inserted, a missing one ended. Each stored snapshot logs one info line `stored snapshot` with the
+  house, the kind, the number of distinct `listings` (a repeated auction ID counts once; `received_listings`
+  appears only when the source sent repeats), how many were `inserted`, `updated`, `unchanged` and `closed`
+  (`sold_est` plus `unknown`) and `elapsed_ms`; `RUST_LOG=rauction_scanner=debug` adds the time of each step
+  (`stored snapshot, time per step`). The write runs with a larger `work_mem` (64 MB, for that transaction
+  only) and commits synchronously: the scanner remembers the newest stored publication of each endpoint in
+  memory and asks for newer ones only, so a commit lost in a crash of Postgres would never be fetched again.
 - Syncs the item catalogue at start and then daily, in its own task. The item classes and the search pages
   need no listings and run at once; the passes on listed items (the lookups below, tooltips and icons) wait
   for the first scan round to store its listings, at most 30 minutes (a failing or very slow first round does

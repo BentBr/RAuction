@@ -5,7 +5,8 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use rauction_domain::{
-    AuctionSource, Clock, HouseId, HouseSet, Schedule, next_check, next_expected,
+    AuctionSource, Clock, HouseId, HouseSet, MonotonicClock, Schedule, assignments, next_check,
+    next_expected,
 };
 use rauction_persistence::{Db, markets};
 use time::{Duration, OffsetDateTime};
@@ -15,6 +16,7 @@ use crate::scan::{
     Endpoint, KINDS, Outcome, ScanReport, check_endpoint, known_houses, modified_at,
 };
 use crate::shutdown::Shutdown;
+use crate::store::StoreSetup;
 
 /// The house index is fetched again after this long.
 const HOUSES_REFRESH: Duration = Duration::hours(1);
@@ -38,8 +40,8 @@ pub struct Scanner {
     /// Whether the houses no set names were logged already.
     announced: bool,
     states: HashMap<Endpoint, EndpointState>,
-    /// Retention of the per-scan statistics in days, when known.
-    stats_days: Option<u16>,
+    /// The statistics retention and the timer of every snapshot write.
+    store: StoreSetup,
 }
 
 impl std::fmt::Debug for Scanner {
@@ -69,14 +71,21 @@ impl Scanner {
             houses_due: None,
             announced: false,
             states: HashMap::new(),
-            stats_days: None,
+            store: StoreSetup::default(),
         }
     }
 
     /// The retention of the per-scan statistics in days, handed to every snapshot write.
     #[must_use]
     pub const fn with_stats_retention_days(mut self, days: u16) -> Self {
-        self.stats_days = Some(days);
+        self.store.stats_days = Some(days);
+        self
+    }
+
+    /// The clock the steps of every snapshot write are timed with (default: the system's).
+    #[must_use]
+    pub fn with_timer(mut self, timer: Arc<dyn MonotonicClock>) -> Self {
+        self.store.timer = timer;
         self
     }
 
@@ -118,12 +127,22 @@ impl Scanner {
 
     /// Check every endpoint that is due, house by house. A shutdown request is
     /// honoured between houses: the house in progress is finished.
+    ///
+    /// Houses go in the order of the configured sets (`BNET_HOUSE_SETS`, first set first), the
+    /// items and then the commodities of a house one after the other. The due endpoints are
+    /// taken once at the start and all of them are checked before the next round looks again,
+    /// so a house that publishes while a long round runs waits at most for the end of that
+    /// round, whatever its place in the order.
     pub async fn run_due(&mut self, db: &Db, stop: &Shutdown) -> ScanReport {
         self.sync_houses(db).await;
         let now = self.clock.now();
         let mut due: Vec<Endpoint> =
             self.states.iter().filter(|(_, s)| s.next_check <= now).map(|(e, _)| *e).collect();
-        due.sort_by_key(|e| (e.house, e.kind == rauction_domain::SnapshotKind::Commodities));
+        let configured = assignments(&self.sets);
+        due.sort_by_key(|e| {
+            let place = configured.iter().position(|a| a.house == e.house).unwrap_or(usize::MAX);
+            (place, e.house, e.kind == rauction_domain::SnapshotKind::Commodities)
+        });
 
         let mut report = ScanReport::default();
         let mut current: Option<HouseId> = None;
@@ -141,7 +160,7 @@ impl Scanner {
     async fn check(&mut self, db: &Db, endpoint: Endpoint) -> Outcome {
         let seen = self.states.get(&endpoint).and_then(|s| s.seen);
         let checked =
-            check_endpoint(db, &*self.source, &*self.clock, endpoint, seen, self.stats_days).await;
+            check_endpoint(db, &*self.source, &*self.clock, endpoint, seen, &self.store).await;
         let now = self.clock.now();
         let next = self.next_after(checked.outcome, checked.seen, now);
         debug!(

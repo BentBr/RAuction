@@ -139,9 +139,20 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
 4. Lower quantity on a known active listing: the difference goes to `sales_est` (cause `decrease`,
    with the auction ID) at its unit price.
 5. Listings that come back after being ended: delete that auction's `vanished` sales (phantom), keep
-   `decrease` rows, remember their days for step 8. Then upsert listings.
-6. Active listings of this house and kind missing now are ended: sold when
-   `modified_at - last_seen_at` is non-negative and under the bucket minimum (bound from
+   `decrease` rows, remember their days for step 8. Then write only what changed: update known rows
+   whose kind, item, variant, quantity, unit price, bid or time left differ (or that are ended), insert
+   staged listings the house has no row for. A listing staged with its stored values is not written
+   (same row version), so an active row's `last_seen_at` is the snapshot that last changed it.
+   `ScanResult::Stored` carries `Written { inserted, updated, unchanged }` and `StoreTimings` per step
+   (measured with `StoreOptions::timer`, the system clock by default; the scanner passes its own); the
+   writer's transaction runs with `SET LOCAL work_mem = '64MB'` (`stage::tune_session`) and commits
+   synchronously (a lost commit would be a publication the scanner never fetches again; the test
+   `scan_writer_session.rs` checks both from inside the transaction).
+6. Active listings of this house and kind missing now are ended: last seen is the later of the row's
+   `last_seen_at` and the previous `ok` scan of the house and kind (every snapshot ends what it does not
+   list, so an active listing was in that scan; the ended row stores this time as `last_seen_at`, exactly
+   as when every row was rewritten). Sold when `modified_at - last seen` is non-negative and under the
+   bucket minimum (bound from
    `TimeLeft::min_remaining_secs`, never hard-coded in SQL), else unknown. Sold ones get a `sales_est`
    row (cause `vanished`) with the full quantity. An items scan never ends commodity listings and vice
    versa.

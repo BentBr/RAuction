@@ -68,6 +68,22 @@ impl<'a> Columns<'a> {
     }
 }
 
+/// A larger `work_mem` for the rest of the snapshot's transaction only (`SET LOCAL`), so the
+/// per-item sorts of the statistics (medians) and the joins against the staged listings stay in
+/// memory instead of spilling to temporary files, and no later user of the connection inherits it.
+///
+/// The commit stays synchronous on purpose: the scanner keeps each endpoint's newest stored
+/// publication in memory and asks Blizzard with `If-Modified-Since` for it. A commit lost in a
+/// crash of Postgres alone (the scanner keeps running) would be answered 304 at the next check
+/// and that publication never stored.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub(crate) async fn tune_session(conn: &mut PgConnection) -> Result<(), PersistenceError> {
+    sqlx::query!("SET LOCAL work_mem = '64MB'").execute(&mut *conn).await?;
+    Ok(())
+}
+
 /// Create the temp table and fill it with `unique` (see [`dedupe`]).
 ///
 /// # Errors
