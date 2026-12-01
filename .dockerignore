@@ -10,6 +10,5 @@ fe/playwright-report/
 fe/test-results/
 .claude/
 *.md
-.env
-.env.local
+**/.env*
 .github/
