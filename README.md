@@ -8,6 +8,8 @@
 [![BE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 [![FE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage-fe.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 
+Live: https://rauction.slothlike.eu
+
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
 the auction houses of one region through Blizzard's Game Data API, keeps price and volume history, and
 suggests buys. Blizzard lists fifteen numbered houses that are really five game rulesets with an Alliance,
@@ -83,6 +85,8 @@ Inside the compose network the aliases need none of this. CI uses a Postgres ser
 not depend on the proxy.
 
 ## Production
+
+The running installation at https://rauction.slothlike.eu is deployed from `compose.prod.yaml`.
 
 `compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
 `ghcr.io/bentbr/rauction-scanner`, `ghcr.io/bentbr/rauction-api` and `ghcr.io/bentbr/rauction-fe`)
