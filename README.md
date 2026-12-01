@@ -168,6 +168,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
 | `ITEM_LOOKUPS_PER_SECOND` | `10` | Items looked up per second (1 to 1000). Counts items, not requests: an item the main namespace does not know costs a second request in the fallback namespace |
 | `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
+| `ITEM_TOOLTIP_RECHECK_DAYS` | `90` | Days after which a tooltip that came from the main (Forever) namespace is fetched again (above 0). A tooltip from the Classic fallback is fetched again after `ITEM_FALLBACK_RECHECK_DAYS`, an item without one after the 7 day retry period |
 | `RETENTION_ITEM_STATS_DAYS` | `8` | Days to keep per-item statistics and estimated sales (at least 8, because the week history reads the 7 days before today plus today; at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |

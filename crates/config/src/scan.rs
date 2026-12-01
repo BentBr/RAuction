@@ -27,6 +27,10 @@ pub struct ScanSettings {
     /// many days.
     #[serde(rename = "item_fallback_recheck_days", default = "default_recheck_days")]
     pub item_fallback_recheck_days: u16,
+    /// Tooltips that came from the Forever namespace are looked up again after this
+    /// many days (Classic-sourced ones follow `ITEM_FALLBACK_RECHECK_DAYS`).
+    #[serde(rename = "item_tooltip_recheck_days", default = "default_tooltip_recheck_days")]
+    pub item_tooltip_recheck_days: u16,
     #[serde(rename = "retention_item_stats_days", default = "default_stats_days")]
     pub retention_item_stats_days: u16,
     #[serde(rename = "retention_ended_listings_days", default = "default_ended_days")]
@@ -67,6 +71,9 @@ const fn default_lookups() -> u32 {
 const fn default_recheck_days() -> u16 {
     30
 }
+const fn default_tooltip_recheck_days() -> u16 {
+    90
+}
 const fn default_stats_days() -> u16 {
     MIN_ITEM_STATS_DAYS
 }
@@ -82,7 +89,7 @@ const fn default_daily_days() -> u16 {
 
 impl ScanSettings {
     /// # Errors
-    /// Returns an error on unparsable values, a zero cadence, re-check or lookup value, a lookup rate
+    /// Returns an error on unparsable values, a zero cadence, re-check (names or tooltips) or lookup value, a lookup rate
     /// above 1000, a retention below its minimum (item statistics 8 days, daily rows 31) or an
     /// inconsistent window or retention pair.
     pub fn from_env() -> Result<Self, ConfigError> {
@@ -90,7 +97,7 @@ impl ScanSettings {
     }
 
     /// # Errors
-    /// Returns an error on unparsable values, a zero cadence, re-check or lookup value, a lookup rate
+    /// Returns an error on unparsable values, a zero cadence, re-check (names or tooltips) or lookup value, a lookup rate
     /// above 1000, a retention below its minimum (item statistics 8 days, daily rows 31) or an
     /// inconsistent window or retention pair.
     pub fn from_map(map: &HashMap<String, String>) -> Result<Self, ConfigError> {
@@ -109,6 +116,7 @@ impl ScanSettings {
             )));
         }
         require_positive("ITEM_FALLBACK_RECHECK_DAYS", u64::from(self.item_fallback_recheck_days))?;
+        require_positive("ITEM_TOOLTIP_RECHECK_DAYS", u64::from(self.item_tooltip_recheck_days))?;
         require_positive("RETENTION_ITEM_STATS_DAYS", u64::from(self.retention_item_stats_days))?;
         require_positive(
             "RETENTION_ENDED_LISTINGS_DAYS",
@@ -224,6 +232,22 @@ mod tests {
         let m = test_map(&[("ITEM_FALLBACK_RECHECK_DAYS", "0")]);
         assert!(matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))), "zero");
         let junk = test_map(&[("ITEM_FALLBACK_RECHECK_DAYS", "soon")]);
+        assert!(matches!(ScanSettings::from_map(&junk), Err(ConfigError::Env(_))), "not a number");
+    }
+
+    #[test]
+    fn tooltip_recheck_defaults_to_90_days_and_can_be_overridden() {
+        let s = ScanSettings::from_map(&HashMap::new()).unwrap();
+        assert_eq!(s.item_tooltip_recheck_days, 90, "default");
+        let m = test_map(&[("ITEM_TOOLTIP_RECHECK_DAYS", "14")]);
+        assert_eq!(ScanSettings::from_map(&m).unwrap().item_tooltip_recheck_days, 14, "override");
+    }
+
+    #[test]
+    fn tooltip_recheck_of_zero_days_or_junk_is_rejected() {
+        let m = test_map(&[("ITEM_TOOLTIP_RECHECK_DAYS", "0")]);
+        assert!(matches!(ScanSettings::from_map(&m), Err(ConfigError::Validation(_))), "zero");
+        let junk = test_map(&[("ITEM_TOOLTIP_RECHECK_DAYS", "never")]);
         assert!(matches!(ScanSettings::from_map(&junk), Err(ConfigError::Env(_))), "not a number");
     }
 

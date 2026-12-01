@@ -65,6 +65,8 @@ services:
             RETENTION_ENDED_LISTINGS_DAYS: ${RETENTION_ENDED_LISTINGS_DAYS:-30}
             RETENTION_SCANS_DAYS: ${RETENTION_SCANS_DAYS:-90}
             RETENTION_ITEM_DAILY_DAYS: ${RETENTION_ITEM_DAILY_DAYS:-400}
+            # Days before a tooltip from the main namespace is fetched again.
+            ITEM_TOOLTIP_RECHECK_DAYS: ${ITEM_TOOLTIP_RECHECK_DAYS:-90}
         depends_on:
             migrator:
                 condition: service_completed_successfully
