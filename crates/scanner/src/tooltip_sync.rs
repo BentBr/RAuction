@@ -17,6 +17,7 @@ use tracing::{info, warn};
 
 use crate::error::ScannerError;
 use crate::item_lookup::{Attempts, BATCH, days_before, retry_before, store_tooltip};
+use crate::progress::Progress;
 use crate::shutdown::Shutdown;
 
 /// After how many days a stored tooltip is fetched again, by where it came from.
@@ -62,6 +63,7 @@ pub(crate) async fn run_tooltip_pass(
     let mut attempts = Attempts::new(LookupKind::Tooltip, "item tooltip");
     let mut counts = TooltipCounts::default();
     let mut throttled = false;
+    let mut progress = Progress::start("item tooltip");
     'batches: loop {
         let now = clock.now();
         let bounds = TooltipBounds {
@@ -84,6 +86,7 @@ pub(crate) async fn run_tooltip_pass(
             }
             tokio::time::sleep(pause).await;
             counts.looked_up = counts.looked_up.saturating_add(1);
+            progress.advance(1);
             match source.tooltip(id).await {
                 Ok(found) => {
                     attempts.answered(db, id).await?;

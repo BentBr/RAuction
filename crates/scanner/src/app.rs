@@ -8,14 +8,14 @@ use rauction_domain::{AuctionSource, CatalogueSource, Clock, Schedule, SystemClo
 use rauction_persistence::{Db, ensure_installation};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
-use tracing::{error, info};
+use tracing::{debug, error, info};
 
 use crate::catalogue_loop::{CatalogueTiming, catalogue_loop};
 use crate::catalogue_sync::CatalogueSettings;
 use crate::error::ScannerError;
 use crate::prune::{PruneLimits, prune_loop};
+use crate::round_log::{RoundLog, RoundLogger};
 use crate::runner::Scanner;
-use crate::scan::ScanReport;
 use crate::settings::{Settings, blizzard_config, house_sets, schedule};
 use crate::shutdown::{Shutdown, ShutdownTrigger};
 
@@ -134,17 +134,27 @@ async fn scan_loop(
     round_done: &watch::Sender<bool>,
     mut stop: Shutdown,
 ) {
+    let mut logger = RoundLogger::default();
     while !stop.is_requested() {
         let started = clock.now();
         let report = scanner.run_due(db, &stop).await;
         round_done.send_replace(true);
-        if report != ScanReport::default() {
-            let elapsed = clock.now().unix_timestamp().saturating_sub(started.unix_timestamp());
-            info!(
+        let elapsed = clock.now().unix_timestamp().saturating_sub(started.unix_timestamp());
+        match logger.decide(&report, clock.now()) {
+            RoundLog::Info => info!(
                 stored = report.stored, unchanged = report.unchanged, failed = report.failed,
                 rejected = report.rejected, elapsed_secs = elapsed,
                 next_check = ?scanner.next_wake(), "scan round"
-            );
+            ),
+            RoundLog::Debug => debug!(
+                unchanged = report.unchanged, elapsed_secs = elapsed,
+                next_check = ?scanner.next_wake(), "scan round, nothing new"
+            ),
+            RoundLog::Summary { checks } => info!(
+                checks,
+                next_expected_publication = ?scanner.next_expected_publication(),
+                "{checks} checks since the last summary, all unchanged"
+            ),
         }
         tokio::select! {
             () = tokio::time::sleep(scanner.sleep_for()) => {}

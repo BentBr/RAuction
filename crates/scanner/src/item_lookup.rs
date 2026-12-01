@@ -21,6 +21,7 @@ use time::OffsetDateTime;
 use tracing::warn;
 
 use crate::error::ScannerError;
+use crate::progress::Progress;
 use crate::shutdown::Shutdown;
 
 /// Item IDs are fetched from the database in batches of this size.
@@ -173,6 +174,10 @@ pub(crate) async fn run_pass(
         Pass::Recheck { .. } => Attempts::new(LookupKind::Recheck, "name re-check"),
     };
     let mut resolved = Resolved::default();
+    let mut progress = Progress::start(match pass {
+        Pass::Missing => "name",
+        Pass::Recheck { .. } => "name re-check",
+    });
     loop {
         let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
         let batch: Vec<ItemId> = due(db, clock.now(), pass, limit)
@@ -188,6 +193,7 @@ pub(crate) async fn run_pass(
                 return Ok(resolved);
             }
             tokio::time::sleep(pause).await;
+            progress.advance(1);
             match source.item(id).await {
                 Ok(Some(item)) => {
                     attempts.answered(db, id).await?;

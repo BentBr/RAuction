@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
-use rauction_domain::{AuctionSource, Clock, HouseId, HouseSet, Schedule, next_check};
+use rauction_domain::{
+    AuctionSource, Clock, HouseId, HouseSet, Schedule, next_check, next_expected,
+};
 use rauction_persistence::{Db, markets};
 use time::{Duration, OffsetDateTime};
 use tracing::{debug, error, info};
@@ -83,6 +85,18 @@ impl Scanner {
     #[must_use]
     pub fn next_wake(&self) -> Option<OffsetDateTime> {
         self.states.values().map(|s| s.next_check).chain(self.houses_due).min()
+    }
+
+    /// The earliest time one of the endpoints is expected to publish next: the newest source time
+    /// known plus the expected period, moved forward by whole periods while that lies in the past.
+    /// `None` before any endpoint has published.
+    #[must_use]
+    pub fn next_expected_publication(&self) -> Option<OffsetDateTime> {
+        let now = self.clock.now();
+        self.states
+            .values()
+            .filter_map(|s| next_expected(s.seen, now, self.schedule.period_secs))
+            .min()
     }
 
     /// How long the loop may sleep: until the earliest next check, at least one

@@ -15,6 +15,7 @@ use tracing::{info, warn};
 
 use crate::error::ScannerError;
 use crate::item_lookup::{Attempts, Pass, retry_before, run_pass};
+use crate::progress::Progress;
 use crate::shutdown::Shutdown;
 use crate::tooltip_sync::{TooltipPeriods, run_tooltip_pass};
 
@@ -147,6 +148,7 @@ async fn sync_items(
 ) -> Result<u64, ScannerError> {
     let mut after = ItemId(0);
     let mut stored = 0_u64;
+    let mut progress = Progress::start("catalogue search");
     while !stop.is_requested() {
         let page = source.item_page(after).await?;
         let Some(highest) = page.iter().map(|item| item.id).max() else {
@@ -155,7 +157,9 @@ async fn sync_items(
         if highest <= after {
             return Err(ScannerError::NoProgress { after });
         }
-        stored = stored.saturating_add(upsert_items(db, &page, clock.now()).await?);
+        let written = upsert_items(db, &page, clock.now()).await?;
+        stored = stored.saturating_add(written);
+        progress.advance(written);
         after = highest;
     }
     Ok(stored)
@@ -178,6 +182,7 @@ async fn sync_icons(
     let mut skipped: HashSet<ItemId> = HashSet::new();
     let mut attempts = Attempts::new(LookupKind::Icon, "icon");
     let mut resolved = 0_u64;
+    let mut progress = Progress::start("icon");
     loop {
         let limit = i64::try_from(ICON_BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
         let batch: Vec<ItemId> = items_missing_icon(db, retry_before(clock.now()), limit)
@@ -193,6 +198,7 @@ async fn sync_icons(
                 return Ok(resolved);
             }
             tokio::time::sleep(pause).await;
+            progress.advance(1);
             match source.icon_url(id).await {
                 Ok(url) => {
                     attempts.answered(db, id).await?;
