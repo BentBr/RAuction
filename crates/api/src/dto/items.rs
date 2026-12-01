@@ -29,6 +29,10 @@ pub struct ItemDto {
     pub icon_url: Option<String>,
     /// The variant holding the lowest price; empty for the plain item.
     pub cheapest_variant: String,
+    /// What the cheapest variant's key means; `null` for the plain item and for keys the
+    /// bundled game data does not know.
+    #[schema(required = true)]
+    pub cheapest_variant_label: Option<VariantLabelDto>,
     /// The lowest unit price over all variants, in copper; `null` when nobody sells it.
     #[schema(required = true)]
     pub min_price: Option<i64>,
@@ -52,6 +56,7 @@ impl From<ItemRow> for ItemDto {
             subclass_id: row.subclass_id,
             icon_url: row.icon_url,
             cheapest_variant: row.variant.as_str().to_owned(),
+            cheapest_variant_label: label_of(&row.variant),
             min_price: row.min_price,
             quantity: row.quantity,
             estimated_sold_per_day: row.sold_per_day,

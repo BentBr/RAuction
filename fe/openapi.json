@@ -2123,6 +2123,7 @@
           "subclass_id",
           "icon_url",
           "cheapest_variant",
+          "cheapest_variant_label",
           "min_price",
           "quantity",
           "estimated_sold_per_day"
@@ -2131,6 +2132,17 @@
           "cheapest_variant": {
             "type": "string",
             "description": "The variant holding the lowest price; empty for the plain item."
+          },
+          "cheapest_variant_label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VariantLabelDto",
+                "description": "What the cheapest variant's key means; `null` for the plain item and for keys the\nbundled game data does not know."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "class_id": {
             "type": [

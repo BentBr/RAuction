@@ -138,3 +138,30 @@ async fn raw_keys_stay_unchanged_and_filter_the_listings() {
     assert_eq!(rows["meta"]["total"], 1, "the raw key selects the variant: {rows}");
     db.teardown().await;
 }
+
+/// Three items in the alliance `PvP` house, each listed in one variant only: item 1 labelled,
+/// item 2 plain, item 3 unknown to the table.
+#[actix_web::test]
+async fn the_cheapest_variant_of_a_list_row_is_labelled_too() {
+    let clock = fixed_clock();
+    let db = TestDb::new().await;
+    seed_rulesets(&db).await;
+    let rows = [(1, 1, LABELLED, 1, 600), (2, 2, "", 1, 600), (3, 3, UNKNOWN, 1, 600)];
+    snapshot(&db, PVP[0], SnapshotKind::Items, t0(), &rows).await;
+    let state = app_state(&db, &clock);
+
+    let body = ok(&state, "/api/v1/markets/110/items").await;
+
+    let find = |item: i64| {
+        body["data"].as_array().unwrap().iter().find(|row| row["item_id"] == item).unwrap()
+    };
+    assert_eq!(find(1)["cheapest_variant"], LABELLED, "raw key unchanged");
+    assert_eq!(
+        find(1)["cheapest_variant_label"],
+        json!({"name": "of the Monkey", "stats": ["agility", "stamina"], "level": 16}),
+        "labelled variant"
+    );
+    assert!(find(2)["cheapest_variant_label"].is_null(), "plain item: {body}");
+    assert!(find(3)["cheapest_variant_label"].is_null(), "unknown key: {body}");
+    db.teardown().await;
+}

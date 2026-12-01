@@ -108,7 +108,17 @@ mod tests {
         let doc = document();
         let schemas = &doc["components"]["schemas"];
         for (schema, fields) in [
-            ("ItemDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
+            (
+                "ItemDto",
+                vec![
+                    "quality",
+                    "class_id",
+                    "subclass_id",
+                    "icon_url",
+                    "min_price",
+                    "cheapest_variant_label",
+                ],
+            ),
             ("ItemDetailDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
             ("VariantDto", vec!["min_price", "variant_label"]),
             ("ListingDto", vec!["bid"]),
