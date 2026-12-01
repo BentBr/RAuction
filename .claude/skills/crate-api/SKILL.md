@@ -43,6 +43,14 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
   `lowest_price`, `spread`, `listed_only`, the price filter and the price, quantity, sold per day and spread
   sorts, while the three faction objects keep their real figures (`RulesetItemQuery.factions` in persistence).
 - Health: `GET /health` is always 200 while the process runs and reports `status` (`ok` or `degraded`), `db_ok`, `db_latency_us` (probe `read::ping`), `server_duration_us`, `scanner_ok`, `last_check_age_seconds`, `last_scan_age_seconds` (`read::scanner_activity`) and `request_id`. Durations come from the injected `MonotonicClock` (`AppState.monotonic`, `StepMonotonic` in tests: the handler reads it four times, so a step of 250 us gives 250 us for the probe and 750 us in total), ages from the injected `Clock`. The scanner is alive when the newest check is younger than twice `SCAN_INTERVAL_SECONDS` (`ApiSettings.scan_interval_seconds`, `AppState::with_scan_interval_seconds`).
+- Item tooltip: `GET /items/{item_id}/tooltip` (`routes/tooltip.rs`, `dto/tooltip.rs`) returns `ItemTooltipDto`
+  (`item_id`, `name` as `Item #<id>` when unnamed, `quality`, `level`, `required_level`, `icon_url`, `class_id`,
+  `subclass_id`, `tooltip`, `source`, `fetched_at`). `TooltipDto` mirrors `rauction_domain::Tooltip` field by field:
+  every text and the price are required-nullable, every list is always present, `source` is the `TooltipSourceDto`
+  enum (`forever`, `classic`). 200 with `tooltip`, `source` and `fetched_at` null for a known item never fetched; a miss has
+  `tooltip` and `source` null and the lookup time. The route is not under a market: an item is known with a
+  catalogue row, any listing or any daily row (`read::item_tooltip`), else 404; a malformed ID is 400. A 200 carries
+  `Cache-Control: public, max-age=3600`, an error carries none. Tests: `tests/tooltip.rs`.
 - Variant labels: every variant key the API returns has a `variant_label` next to it (`VariantDto`, `DealDto`; `null`
   or `{ name, stats, level }`, always sent, `dto/variant_label.rs` over `rauction_domain::describe`). `stats` is the `StatDto` enum (one value per domain `Stat`, snake_case, an enum in OpenAPI). The raw key stays
   the identifier, also in query parameters. The item list's `cheapest_variant` has `cheapest_variant_label`.

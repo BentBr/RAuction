@@ -23,7 +23,7 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
 - The catalogue sync and the prune each run in their own task, so neither delays a scan. The catalogue
   sync does the search pages, then single lookups for items without a row that were listed in the discovery window of 8 days (the retry period plus a day, derived from one constant) and the search missed (found items are
   stored; an ID no source knows becomes a placeholder with `lookup_failed_at` and is retried after 7
-  days whether or not it is still listed; a transient failure leaves no trace), then a re-check of fallback names, then icons (only for items without one that are listed or in the same window). Items whose name came from the fallback namespace
+  days whether or not it is still listed; a transient failure leaves no trace), then a re-check of fallback names, then the tooltip pass, then icons (only for items without one that are listed or in the same window). Items whose name came from the fallback namespace
   (`items.name_source = 'fallback'`) are looked up again once their last check is older than
   `ITEM_FALLBACK_RECHECK_DAYS`, oldest first, main namespace first: a main hit switches the source to
   `catalogue`, a fallback hit updates name and check time, a miss in both keeps the name and only moves
@@ -37,6 +37,20 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
 - Logs never contain the client secret, the token or the database URL.
 - Which endpoint is due when is decided by the pure schedule in `rauction-domain`; the settings come
   from `rauction-config`.
+
+## Tooltips
+
+The tooltip pass (`crates/scanner/src/tooltip_sync.rs`) runs inside `sync_catalogue` after the name passes and before icons, at the same
+lookup pace. It asks `CatalogueSource::tooltip` for the items `items_needing_tooltip` returns: named items
+that are listed or seen in the discovery window and have no row, a miss older than the retry period (7 days),
+a Classic tooltip older than `ITEM_FALLBACK_RECHECK_DAYS`, or a Forever tooltip older than
+`ITEM_TOOLTIP_RECHECK_DAYS`. A found tooltip is stored, a lookup that finds none stores a miss (a row without a
+body), a failed request stores nothing and the item is skipped for the rest of the pass and retried at the next
+sync, an authentication failure ends the sync. A stop request ends the pass at the next item. The name passes
+store the tooltip of the document they fetch, so an item they resolved is not asked for again. One
+`item tooltip pass finished` line gives `looked_up`, `stored`, `missed` and `failed`. `sync_catalogue` takes the
+tooltip period after the fallback one. Tests: `crates/scanner/tests/tooltip_sync.rs` with the scripted fake
+(`tooltips`, `tooltip_failures`, `tooltip_calls`).
 
 ## Running
 

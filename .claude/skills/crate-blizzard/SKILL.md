@@ -20,6 +20,7 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
 | `crates/blizzard/src/token.rs` | `AccessToken` (redacted `Debug`, no `Display`) and `TokenCache`. |
 | `crates/blizzard/src/auctions.rs` | `AuctionSource`: house index and the item and commodity snapshots. |
 | `crates/blizzard/src/catalogue.rs` | `CatalogueSource`: item search pages, one item (with the fallback namespace), item classes, icon URL. |
+| `crates/blizzard/src/tooltip.rs` | Reads the `preview_item` of an item document into a domain `Tooltip`. |
 | `crates/blizzard/src/wire.rs` | The typed wire structs. |
 
 ## Behaviour
@@ -46,6 +47,17 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
   namespace, then in `BNET_NAMESPACE_ITEM_FALLBACK` when that is set; the result is a `ResolvedItem`
   that says which namespace answered (`NameSource::Catalogue` or `Fallback`); 404 everywhere is `None`, any
   other failure is an error, an ID that is not a positive `i32` is `None` without a request.
+- Tooltips: the same document carries `preview_item`. `item(id)` returns the `ResolvedItem` with the tooltip
+  of the document it fetched (`None` when the document has no `preview_item` object), so one request serves
+  the name and the tooltip; `tooltip(id)` is the same lookup returning only the tooltip. The first namespace
+  that has a document wins, so a Forever document always beats a Classic one (`TooltipSource::Forever` or
+  `Classic`). The parse is lenient: the document is read as a JSON value (one small document, not a
+  snapshot) and each field is read on its own, so a value of an unexpected shape drops that field and
+  never the tooltip or the name. Text is as Blizzard gives it, tabs and line breaks become spaces, other
+  control characters go, strings are trimmed and capped at 500 characters, lists at 50 entries, a blank
+  text is absent. Requirements are level, classes, skill in that order; a reagent with a quantity above one
+  reads `Name (2)`; `max_stack` is the carry limit or else the vendor lot size of a stackable item, only
+  above one; a sell price of 0 is absent.
 - Number reading: only item class and subclass IDs read an unsigned 32-bit value as negative
   (`4294967295` is `-1`). Item, media and level values outside the `i32` range are missing; an auction
   or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`). An auction whose modifier type or value or bonus list ID does not fit `i32` is skipped and counted too (the snapshot still decodes).
@@ -54,7 +66,7 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
 
 ## How to test
 
-wiremock with trimmed fixtures in `crates/blizzard/tests/fixtures/`, a shared helper in
+wiremock with trimmed fixtures in `crates/blizzard/tests/fixtures/` (the `item_forever_*` and `item_classic_*` files are trimmed item documents: armor, weapon, shield, set piece, recipe, quest starter and an item present in both namespaces), a shared helper in
 `crates/blizzard/tests/common/mod.rs` that points both URLs at the mock server, and a `FixedClock`.
 No database. Run `cargo test -p rauction-blizzard`. Cover: token reuse and refresh, 401 then 200, 401
 twice, 304, 429, 503, truncated body, no `Last-Modified`, skipped auctions, and that no secret appears

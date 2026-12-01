@@ -218,6 +218,12 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   remove names already stored. The source was not recorded before this existed, so items stored
   earlier count as `catalogue` and are never re-checked; to give them a correct source, clear
   `items` and let the next catalogue sync refill it.
+- Fetches item tooltips in the catalogue sync, after the name passes and before icons, at the same
+  lookup rate: for listed items (or seen in the last 8 days) that have none, whose last lookup found
+  nothing 7 days ago, whose Classic tooltip is older than `ITEM_FALLBACK_RECHECK_DAYS`, or whose Forever
+  tooltip is older than `ITEM_TOOLTIP_RECHECK_DAYS`. A name lookup stores the tooltip of the document it
+  fetched, so that item costs no second request. A failed request stores nothing and is retried at the next
+  sync. One `item tooltip pass finished` log line gives `looked_up`, `stored`, `missed` and `failed`.
 - Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
 - `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
 - Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
@@ -253,6 +259,7 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`; `all` is every stored day, so it reaches back `RETENTION_ITEM_DAILY_DAYS` at most) |
 | `/markets/{house_id}/deals` | Suggested buys, most profitable first; the expected profit subtracts the market's auction house cut (`AH_CUT_NEUTRAL_BPS` for a neutral house, `AH_CUT_BPS` otherwise). Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*`; `settings` as for the ruleset deals |
+| `/items/{item_id}/tooltip` | The item (`name`, `quality`, `level`, `required_level`, `icon_url`, `class_id`, `subclass_id`) with its in-game style `tooltip` (see "Item tooltips"), its `source` (`forever` or `classic`) and `fetched_at`. 200 with `tooltip`, `source` and `fetched_at` null for a known item that has not been fetched yet; an item the sources have no tooltip for has `tooltip` and `source` null and the lookup time in `fetched_at`; 404 for an unknown item (a catalogue entry, a listing in any market or a daily row), 400 for a malformed ID. A 200 carries `Cache-Control: public, max-age=3600` |
 | `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `no_snapshot`, `storage`, `unknown`) or `null`, never the stored text |
 
 An unknown `house_id` is 404, and so is a ruleset `key` no stored market names. The database decides which rulesets exist and which houses belong to them (`markets.ruleset` and `markets.faction`, written by the scanner from its `BNET_HOUSE_SETS`); the API's own `BNET_HOUSE_SETS` only gives the rulesets their display names and their order in `/rulesets` (configured keys first in configuration order, then the others by key, shown by their key). After an upgrade the ruleset routes are empty or 404 until the scanner has started and run once, because only then do the markets carry their ruleset and faction. An item is known in a market when it has a catalogue entry (placeholders
@@ -297,6 +304,19 @@ wago.tools for one game build. They are compiled into the API from
 game patch run `rdt variant-names [build]` (`./scripts/variant-names.sh`), review the diff of the
 table and commit it; the same build always produces the same file. The table is game data owned by
 Blizzard Entertainment (see `LICENSING.md`).
+
+### Item tooltips
+
+`/items/{item_id}/tooltip` shows what the in-game tooltip shows: binding, slot and type, armor, block,
+damage, speed and damage per second, stats (equip bonuses marked), use and equip effects, durability,
+requirements (level, classes, skill), sell price, description, set pieces and set bonuses, bag slots,
+recipe reagents and the quest an item starts. The text is the display text Blizzard sends for the
+item, with control characters removed and each line capped at 500 characters. The scanner stores it
+(table `item_tooltips`, our own JSON, one row per item) when it syncs the catalogue. Numbers come from the
+Forever data where it has the item; otherwise from the Classic fallback namespace (`source` says
+which), and the two can disagree, so a Classic tooltip may differ from the live game. A Forever
+document always wins over a Classic one when both exist. Random enchantment and suffix amounts
+(variants) are not part of the data, so the tooltip shows the base item.
 
 ## Frontend
 

@@ -69,8 +69,21 @@ worker crate, no alerts. Other WoW versions are out of scope.
   stored is never stored twice. Item unit price is the stack buyout divided by quantity, floored.
 - Catalogue sync at start and daily, in its own task: search pages, single lookups for listed items the
   search missed, a re-check of names that came from the fallback namespace every
-  `ITEM_FALLBACK_RECHECK_DAYS`, icons; lookups at most `ITEM_LOOKUPS_PER_SECOND` items per second. Prune runs once per UTC day in its
+  `ITEM_FALLBACK_RECHECK_DAYS`, item tooltips, icons; lookups at most `ITEM_LOOKUPS_PER_SECOND` items per second. Prune runs once per UTC day in its
   own task in bounded batches, after the first scan round, never inside the scan loop.
+
+## Item tooltips
+
+The in-game style tooltip of an item (slot, type, armor, damage, stats, effects, requirements, sell price, set,
+recipe reagents) comes from the `preview_item` of the single item document `/data/wow/item/{id}`; the item
+search has none. The static namespace (Forever, the live game) is asked first and the Classic fallback second; a
+Forever document always wins, and the two can disagree on numbers, so a tooltip carries its `source`. About 55 %
+of the listed items have a Forever document, 37 % only a Classic one, 8 % neither. The scanner fetches them in
+the catalogue sync for listed items and stores our own `Tooltip` JSON in `item_tooltips` (a row without a body
+means "looked up, nothing there", asked again after the 7 day retry period; Classic tooltips are re-checked after
+`ITEM_FALLBACK_RECHECK_DAYS`, Forever ones after `ITEM_TOOLTIP_RECHECK_DAYS`, default 90). The first fill costs
+about one request per item plus a second one for items Forever lacks, at `ITEM_LOOKUPS_PER_SECOND`. Random
+enchantment and suffix amounts are not available. The API serves it at `/items/{item_id}/tooltip`.
 
 ## Item variants
 
@@ -104,7 +117,7 @@ minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = q
 ## Storage and retention
 
 Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 30 days),
-`item_stats` (8 days), `item_daily` (400 days), `sales_est` (8 days, with `item_stats`), `items`, `item_classes`.
+`item_stats` (8 days), `item_daily` (400 days), `sales_est` (8 days, with `item_stats`), `items`, `item_classes`, `item_tooltips` (one row per item, not pruned: bounded by `items`).
 Windows are configurable; the scanner prunes daily, in batches.
 
 ## API and frontend
@@ -114,7 +127,7 @@ integer microseconds, scanner state, request ID), `/rulesets` (the configured ru
 markets), `/rulesets/{key}/items` (one row per item with `alliance`, `horde` and `neutral` figures, `lowest_price`
 and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants per faction), `/rulesets/{key}/deals` (the
 three markets' suggested buys merged, each with `faction` and `house_id`), `/markets` (listing counts and times
-per kind, `empty`, `ruleset`, `faction`), `/categories`, `/markets/{id}/items`, `.../items/{item_id}` (with
+per kind, `empty`, `ruleset`, `faction`), `/categories`, `/items/{item_id}/tooltip`, `/markets/{id}/items`, `.../items/{item_id}` (with
 variants), `.../listings`, `.../history`, `/markets/{id}/deals` and `/markets/{id}/scans` (listings, history and
 scans stay per market). Success is `{ data, meta? }` with
 `meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
