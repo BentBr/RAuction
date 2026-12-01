@@ -63,7 +63,14 @@ pub async fn catalogue_loop(
     mut first_round: watch::Receiver<bool>,
     mut stop: Shutdown,
 ) {
-    let mut cycle = Cycle { search_due: true, gate_open: false };
+    // Listings that are stored when the loop starts (a restart) need no wait for a fresh scan
+    // round. Listings that appear while the first sync runs belong to the round in progress,
+    // which may not have reached every house yet: the wait ends with that round.
+    let listings_at_start = has_active_listings(&db).await.unwrap_or_else(|e| {
+        warn!(error = %e, "could not tell whether listings are stored, waiting for the first scan round");
+        false
+    });
+    let mut cycle = Cycle { search_due: true, gate_open: listings_at_start };
     while !stop.is_requested() {
         let wait = sync_once(
             &db,
@@ -126,14 +133,7 @@ async fn sync_once(
         }
     }
     if !cycle.gate_open {
-        // Listings that are already stored (a restart) need no fresh scan round.
-        let listed = has_active_listings(db).await.unwrap_or_else(|e| {
-            warn!(error = %e, "could not tell whether listings are stored, waiting for the first scan round");
-            false
-        });
-        if !listed {
-            wait_for_first_round(first_round, timing.first_round_wait, stop).await;
-        }
+        wait_for_first_round(first_round, timing.first_round_wait, stop).await;
         cycle.gate_open = true;
     }
     if stop.is_requested() {

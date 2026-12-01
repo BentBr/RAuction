@@ -58,6 +58,8 @@ struct Setup {
     listings_first: bool,
     /// Every search page fails until the test clears it.
     search_fails: bool,
+    /// Every search page takes this long, so the test can act while the search runs.
+    slow_search: Duration,
 }
 
 /// Start the loop over an empty database and a catalogue of items 1 and 2 plus the item 60 the
@@ -71,6 +73,7 @@ async fn start_with(timing: CatalogueTiming, setup: Setup) -> Running {
     let db = Db::from(test_db.pool.clone());
     let mut fake = FakeCatalogue::new(2);
     fake.resolvable.insert(60);
+    fake.page_delay = setup.slow_search;
     if setup.search_fails {
         fake.page_error = std::sync::Mutex::new(Some(SourceError::Status(500)));
     }
@@ -173,6 +176,22 @@ async fn the_passes_on_listed_items_wait_for_the_first_scan_round() {
 }
 
 #[tokio::test]
+async fn listings_stored_while_the_search_runs_do_not_open_the_wait_for_the_first_round() {
+    let slow = Setup { slow_search: Duration::from_millis(300), ..Setup::default() };
+    let run = start_with(timing(), slow).await;
+    run.store_listings().await;
+
+    tokio::time::sleep(Duration::from_millis(700)).await;
+    assert!(run.syncs() >= 1, "the search ran");
+    assert!(run.name_lookups().is_empty(), "the first round has not finished: still waiting");
+
+    run.round_done.send_replace(true);
+
+    eventually("the name lookup", || run.name_lookups() == vec![60]).await;
+    run.finish().await;
+}
+
+#[tokio::test]
 async fn a_first_round_that_never_ends_does_not_block_the_sync_for_ever() {
     let mut waits = timing();
     waits.first_round_wait = Duration::from_millis(150);
@@ -235,7 +254,11 @@ async fn listings_that_exist_at_start_do_not_wait_for_a_fresh_scan_round() {
 
 #[tokio::test]
 async fn a_failed_search_does_not_keep_the_passes_on_listed_items_from_running() {
-    let run = start_with(timing(), Setup { listings_first: true, search_fails: true }).await;
+    let run = start_with(
+        timing(),
+        Setup { listings_first: true, search_fails: true, ..Setup::default() },
+    )
+    .await;
 
     eventually("the name lookups", || run.name_lookups().contains(&60)).await;
 
@@ -247,7 +270,9 @@ async fn a_failed_search_does_not_keep_the_passes_on_listed_items_from_running()
 async fn a_failed_search_is_retried_after_the_retry_period_and_then_the_period_applies() {
     let mut quick = timing();
     quick.retry = Duration::from_millis(80);
-    let run = start_with(quick, Setup { listings_first: true, search_fails: true }).await;
+    let run =
+        start_with(quick, Setup { listings_first: true, search_fails: true, ..Setup::default() })
+            .await;
     eventually("the failed search", || run.syncs() >= 1).await;
     *run.source.page_error.lock().unwrap() = None;
 
