@@ -68,5 +68,8 @@ const items = computed(() =>
 <style scoped>
 .ruleset-picker {
     max-width: 280px;
+    /* Room above the field for its label, which sits on the top border. */
+    --v-input-control-height: 36px;
+    margin-top: 8px;
 }
 </style>
