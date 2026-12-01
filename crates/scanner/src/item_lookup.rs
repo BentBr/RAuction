@@ -27,6 +27,26 @@ pub(crate) const BATCH: usize = 200;
 /// An item no source knows is asked for again after this long.
 const RETRY_AFTER: time::Duration = time::Duration::days(7);
 
+/// A pass ends for this sync after this many failed requests in a row (anything but "not
+/// found"): Blizzard answering 429 or 5xx would otherwise be asked thousands more times.
+pub(crate) const MAX_CONSECUTIVE_FAILURES: u32 = 5;
+
+/// Counts failed requests in a row; any answer, also "not found", starts the count over.
+#[derive(Debug, Default)]
+pub(crate) struct FailureStreak(u32);
+
+impl FailureStreak {
+    pub(crate) const fn answered(&mut self) {
+        self.0 = 0;
+    }
+
+    /// Count a failure; true when the pass should stop.
+    pub(crate) const fn failed(&mut self) -> bool {
+        self.0 = self.0.saturating_add(1);
+        self.0 >= MAX_CONSECUTIVE_FAILURES
+    }
+}
+
 /// The time before which a failed lookup is due again. The same value bounds the
 /// discovery window of the name and icon passes (this period plus a day).
 pub(crate) fn retry_before(now: OffsetDateTime) -> OffsetDateTime {
@@ -70,7 +90,9 @@ pub(crate) struct Resolved {
 /// check time moves. A transient failure is skipped for this run and leaves no
 /// trace, so the next sync tries again. A stop request ends the pass early. The
 /// tooltip of the fetched document is stored with the item (a document without
-/// tooltip data records a miss), so the tooltip pass does not ask for it again.
+/// tooltip data records a miss), so the tooltip pass does not ask for it again; an item no
+/// source knows gets a recorded miss too. The pass ends for this sync after
+/// [`MAX_CONSECUTIVE_FAILURES`] failed requests in a row.
 pub(crate) async fn run_pass(
     db: &Db,
     source: &dyn CatalogueSource,
@@ -80,6 +102,7 @@ pub(crate) async fn run_pass(
     pass: Pass,
 ) -> Result<Resolved, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
+    let mut streak = FailureStreak::default();
     let mut resolved = Resolved::default();
     loop {
         let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
@@ -98,11 +121,13 @@ pub(crate) async fn run_pass(
             tokio::time::sleep(pause).await;
             match source.item(id).await {
                 Ok(Some(item)) => {
+                    streak.answered();
                     upsert_resolved_item(db, &item, clock.now()).await?;
                     upsert_tooltip(db, id, item.tooltip.as_ref(), clock.now()).await?;
                     resolved.found = resolved.found.saturating_add(1);
                 }
                 Ok(None) => {
+                    streak.answered();
                     not_found(db, pass, id, clock.now()).await?;
                     resolved.unresolved = resolved.unresolved.saturating_add(1);
                 }
@@ -110,6 +135,13 @@ pub(crate) async fn run_pass(
                 Err(e) => {
                     warn!(item = %id, error = %e, "item lookup failed, retrying at the next sync");
                     skipped.insert(id);
+                    if streak.failed() {
+                        warn!(
+                            failures = MAX_CONSECUTIVE_FAILURES,
+                            "item lookup pass stopped for this sync: the requests keep failing"
+                        );
+                        return Ok(resolved);
+                    }
                 }
             }
         }
@@ -141,5 +173,8 @@ async fn not_found(
         Pass::Missing => record_lookup_failed(db, id, now).await?,
         Pass::Recheck { .. } => record_name_checked(db, id, now).await?,
     }
+    // The same answer says there is no tooltip either: a recorded miss, so the API can tell
+    // "looked up, nothing there" from "not fetched yet" (a stored better tooltip is kept).
+    upsert_tooltip(db, id, None, now).await?;
     Ok(())
 }

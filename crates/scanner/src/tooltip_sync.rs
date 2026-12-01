@@ -15,7 +15,9 @@ use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip, upser
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
-use crate::item_lookup::{BATCH, days_before, retry_before};
+use crate::item_lookup::{
+    BATCH, FailureStreak, MAX_CONSECUTIVE_FAILURES, days_before, retry_before,
+};
 use crate::shutdown::Shutdown;
 
 /// After how many days a stored tooltip is fetched again, by where it came from.
@@ -43,7 +45,8 @@ pub(crate) struct TooltipCounts {
 ///
 /// Items whose lookup found a tooltip store it; items no namespace has a tooltip for
 /// store a miss. A transient failure stores nothing and the item is skipped for the
-/// rest of the pass. A stop request ends the pass at the next item.
+/// rest of the pass. A stop request ends the pass at the next item, and so do
+/// [`MAX_CONSECUTIVE_FAILURES`] failed requests in a row.
 ///
 /// # Errors
 /// [`ScannerError::Source`] for an authentication failure, [`ScannerError::Persistence`]
@@ -57,7 +60,9 @@ pub(crate) async fn run_tooltip_pass(
     periods: TooltipPeriods,
 ) -> Result<TooltipCounts, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
+    let mut streak = FailureStreak::default();
     let mut counts = TooltipCounts::default();
+    let mut throttled = false;
     'batches: loop {
         let now = clock.now();
         let bounds = TooltipBounds {
@@ -82,6 +87,7 @@ pub(crate) async fn run_tooltip_pass(
             counts.looked_up = counts.looked_up.saturating_add(1);
             match source.tooltip(id).await {
                 Ok(found) => {
+                    streak.answered();
                     upsert_tooltip(db, id, found.as_ref(), clock.now()).await?;
                     let counter =
                         if found.is_some() { &mut counts.stored } else { &mut counts.missed };
@@ -92,6 +98,14 @@ pub(crate) async fn run_tooltip_pass(
                     warn!(item = %id, error = %e, "tooltip lookup failed, retrying at the next sync");
                     counts.failed = counts.failed.saturating_add(1);
                     skipped.insert(id);
+                    if streak.failed() {
+                        warn!(
+                            failures = MAX_CONSECUTIVE_FAILURES,
+                            "item tooltip pass stopped for this sync: the requests keep failing"
+                        );
+                        throttled = true;
+                        break 'batches;
+                    }
                 }
             }
         }
@@ -102,6 +116,7 @@ pub(crate) async fn run_tooltip_pass(
         missed = counts.missed,
         failed = counts.failed,
         interrupted = stop.is_requested(),
+        stopped_by_failures = throttled,
         "item tooltip pass finished"
     );
     Ok(counts)

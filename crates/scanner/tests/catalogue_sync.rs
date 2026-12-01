@@ -327,3 +327,35 @@ async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
     assert!(matches!(result, Err(ScannerError::Source(SourceError::Auth))), "got {result:?}");
     test_db.teardown().await;
 }
+
+#[tokio::test]
+async fn the_name_pass_stops_for_this_sync_after_five_failed_requests_in_a_row() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (60..70).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(0);
+    source.item_failures.extend(ids.iter().copied());
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    assert_eq!(
+        source.item_calls.lock().unwrap().clone(),
+        vec![60, 61, 62, 63, 64],
+        "five failed lookups end the pass"
+    );
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_icon_pass_stops_for_this_sync_after_five_failed_requests_in_a_row() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (1..=9).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(9);
+    source.icon_failures.extend(ids.iter().copied());
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    assert_eq!(source.icon_calls.lock().unwrap().len(), 5, "five failed lookups end the pass");
+    test_db.teardown().await;
+}

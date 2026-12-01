@@ -222,3 +222,70 @@ async fn a_shutdown_in_the_middle_of_the_pass_stops_it_and_the_next_sync_continu
     assert_eq!(calls(&source), vec![1, 2, 3], "the next sync does the remaining items only");
     test_db.teardown().await;
 }
+
+#[tokio::test]
+async fn the_pass_stops_for_this_sync_after_five_failed_requests_in_a_row() {
+    let ids: Vec<i32> = (1..=9).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = source_with_tooltips(9, &[(9, TooltipSource::Forever, "9")]);
+    source.tooltip_failures.extend(1..=8);
+
+    sync_at(&db, &source, 0).await;
+
+    assert_eq!(
+        calls(&source),
+        vec![1, 2, 3, 4, 5],
+        "Blizzard keeps failing: five requests, no more"
+    );
+    assert!(armor_of(&db, 9).await.is_none(), "the rest waits for the next sync");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_answer_in_between_resets_the_failure_count() {
+    let ids: Vec<i32> = (1..=10).collect();
+    let (test_db, db) = setup(&ids).await;
+    // Four failures, a miss (an answer, not a failure), four failures, a tooltip, a failure.
+    let mut source = source_with_tooltips(10, &[(9, TooltipSource::Forever, "9")]);
+    source.tooltip_failures.extend([1, 2, 3, 4, 6, 7, 8, 10]);
+
+    sync_at(&db, &source, 0).await;
+
+    assert_eq!(calls(&source), (1..=10).collect::<Vec<i32>>(), "never five in a row");
+    assert!(armor_of(&db, 9).await.is_some(), "the found tooltip is stored");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_item_no_namespace_knows_gets_a_recorded_miss_from_the_name_pass() {
+    let (test_db, db) = setup(&[1, 52]).await;
+    let source = FakeCatalogue::new(1);
+
+    sync_at(&db, &source, 0).await;
+
+    let miss = tooltip(&db, rauction_domain::ItemId(52)).await.unwrap().unwrap();
+    assert_eq!((miss.tooltip, miss.fetched_at), (None, NOW), "looked up, nothing there");
+    assert_eq!(calls(&source), vec![1], "the placeholder costs no request of the tooltip pass");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_recheck_that_finds_nothing_keeps_the_stored_tooltip_until_it_repeats() {
+    let (test_db, db) = setup(&[1, 60]).await;
+    let mut had = source_with_tooltips(1, &[(60, TooltipSource::Classic, "60 Armor")]);
+    had.fallback_named.insert(60);
+    sync_at(&db, &had, 0).await;
+
+    let gone = FakeCatalogue::new(1);
+    sync_at(&db, &gone, 31).await;
+    assert_eq!(armor_of(&db, 60).await.map(|a| a.0), Some("60 Armor".to_owned()), "kept at first");
+    sync_at(&db, &gone, 33).await;
+    assert_eq!(
+        armor_of(&db, 60).await.map(|a| a.0),
+        Some("60 Armor".to_owned()),
+        "not before a week"
+    );
+    sync_at(&db, &gone, 39).await;
+    assert_eq!(armor_of(&db, 60).await, None, "replaced when the same result repeats");
+    test_db.teardown().await;
+}
