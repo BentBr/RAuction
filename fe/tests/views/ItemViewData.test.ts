@@ -74,6 +74,50 @@ describe('ItemView price history', () => {
         })
     })
 
+    it('keeps the median choice in the URL, with the lowest price as the absent default', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        const { wrapper, router } = await mountItem()
+        const choose = async (text: string) =>
+            wrapper
+                .findAll('button')
+                .find((button) => button.text() === text)
+                ?.trigger('click')
+        await choose('Median price')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ metric: 'median' })
+        })
+        await choose('Lowest price')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({})
+        })
+    })
+
+    it('opens on the median from the URL and ignores a junk metric', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        const median = await mountItem('/items/42?metric=median')
+        expect(chartData(median.wrapper, 'line').datasets[0]?.data).toEqual([1050, 1150])
+        const junk = await mountItem('/items/42?metric=mean')
+        expect(chartData(junk.wrapper, 'line').datasets[0]?.data).toEqual([1000, 1100])
+    })
+
+    it('keeps the previous chart, dimmed with a progress bar, while another range loads', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        const { wrapper } = await mountItem()
+        expect(wrapper.find('.history-charts--busy').exists()).toBe(false)
+        get.mockReturnValue(new Promise(() => undefined))
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await vi.waitFor(() => {
+            expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
+        })
+        expect(wrapper.find('.history-charts').attributes('aria-busy')).toBe('true')
+        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([1000, 1100])
+        expect(wrapper.find('.chart-bar').exists()).toBe(true)
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
+    })
+
     it('falls back to a week for a junk range', async () => {
         respond({ item: THREE })
         await mountItem('/items/42?range=year')

@@ -6,6 +6,7 @@ import { Bar, Line } from 'vue-chartjs'
 
 import '@/plugins/charts'
 import { useChartColors } from '@/composables/useChartColors'
+import { useNow } from '@/composables/useNow'
 import { useFactionLabel } from '@/composables/useFactionLabel'
 import { useMoneyText } from '@/composables/useMoneyText'
 import { FACTIONS } from '@/utils/faction'
@@ -33,6 +34,7 @@ const { t } = useI18n()
 const colors = useChartColors()
 const factionLabel = useFactionLabel()
 const moneyText = useMoneyText()
+const clock = useNow(() => props.now)
 
 const formats = computed(() => historyFormats(props.withTime))
 
@@ -43,7 +45,7 @@ function valueText(value: number): string {
 /** Whether the point at `index` is the sold figure of the UTC day that has not ended. */
 function isPartial(index: number): boolean {
     const time = props.series.times[index]
-    return props.kind === 'sold' && time !== undefined && isCurrentUtcDay(time, props.now ?? Date.now())
+    return props.kind === 'sold' && time !== undefined && isCurrentUtcDay(time, clock.value)
 }
 
 const labels = computed(() => props.series.times.map((time) => formats.value.axis.format(time)))

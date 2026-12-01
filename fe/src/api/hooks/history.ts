@@ -2,31 +2,43 @@ import { useQuery } from '@tanstack/vue-query'
 import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
+import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
 import type { HistoryPoint, HistoryRange } from '../types'
 import { unwrap } from '../unwrap'
 
-/** The price history of an item variant in a market, oldest point first; idle without a market. */
+/**
+ * The price history of an item variant in a market, oldest point first; idle without a market.
+ * A change of range keeps the previous range's points on screen until the new ones arrive; another
+ * market, item or variant does not.
+ */
 export function useHistory(
     houseId: MaybeRefOrGetter<number | null>,
     itemId: MaybeRefOrGetter<number>,
     variant: MaybeRefOrGetter<string>,
     range: MaybeRefOrGetter<HistoryRange>,
 ) {
-    return useQuery({
-        queryKey: ['history', houseId, itemId, variant, range],
-        enabled: () => toValue(houseId) !== null,
-        queryFn: async (): Promise<HistoryPoint[]> => {
-            const house = toValue(houseId)
-            if (house === null) throw new Error('no market selected')
-            const body = await unwrap(
-                client.GET('/api/v1/markets/{house_id}/items/{item_id}/history', {
-                    params: {
-                        path: { house_id: house, item_id: toValue(itemId) },
-                        query: { variant: toValue(variant), range: toValue(range) },
-                    },
-                }),
-            )
-            return body.data
-        },
+    return useQuery(() => {
+        const house = toValue(houseId)
+        const item = toValue(itemId)
+        const variantKey = toValue(variant)
+        const rangeName = toValue(range)
+        const selection = selectionKey(house, item, variantKey)
+        return {
+            queryKey: ['history', selection, rangeName],
+            enabled: house !== null,
+            placeholderData: keepPreviousWhileSame<HistoryPoint[]>(selection),
+            queryFn: async (): Promise<HistoryPoint[]> => {
+                if (house === null) throw new Error('no market selected')
+                const body = await unwrap(
+                    client.GET('/api/v1/markets/{house_id}/items/{item_id}/history', {
+                        params: {
+                            path: { house_id: house, item_id: item },
+                            query: { variant: variantKey, range: rangeName },
+                        },
+                    }),
+                )
+                return body.data
+            },
+        }
     })
 }

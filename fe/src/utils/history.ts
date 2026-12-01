@@ -14,7 +14,9 @@ export const HISTORY_RANGES = ['day', 'week', 'month', 'quarter', 'all'] as cons
 export type HistoryRangeName = (typeof HISTORY_RANGES)[number]
 export const DEFAULT_RANGE: HistoryRangeName = 'week'
 
-export type PriceMetric = 'min' | 'median'
+export const PRICE_METRICS = ['min', 'median'] as const
+export type PriceMetric = (typeof PRICE_METRICS)[number]
+export const DEFAULT_METRIC: PriceMetric = 'min'
 export type FactionSeries<T> = Record<FactionKey, T>
 type FactionPoints = Partial<Record<FactionKey, readonly HistoryPointLike[] | undefined>>
 

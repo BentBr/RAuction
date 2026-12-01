@@ -99,6 +99,23 @@ describe('HistoryChart', () => {
         expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).not.toContain('today so far')
     })
 
+    it('moves the today mark on when the page stays open across UTC midnight', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] })
+        try {
+            vi.setSystemTime(Date.parse('2026-12-02T23:59:30Z'))
+            const { wrapper } = await mountApp(HistoryChart, { props: { kind: 'sold', series, withTime: false } })
+            const title = () =>
+                (
+                    wrapper.findComponent({ name: 'bar-stub' }).props('options') as ChartOptions
+                ).plugins.tooltip.callbacks.title([{ dataIndex: 1 }])
+            expect(title()).toContain('today so far')
+            await vi.advanceTimersByTimeAsync(60_000)
+            expect(title()).not.toContain('today so far')
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
     it('does not mark a point of a price line as partial', async () => {
         const { options } = await mountChart('price')
         expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).not.toContain('today so far')

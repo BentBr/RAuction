@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useHistory } from '@/api/hooks/history'
 import type { Faction } from '@/api/types'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import FactionChip from '@/components/common/FactionChip.vue'
+import { useHistoryMetric } from '@/composables/useHistoryMetric'
 import { useHistoryRange } from '@/composables/useHistoryRange'
 import { FACTIONS } from '@/utils/faction'
 import { buildHistorySeries, HISTORY_RANGES, type PriceMetric } from '@/utils/history'
@@ -27,7 +28,7 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const { range, setRange } = useHistoryRange()
-const metric = ref<PriceMetric>('min')
+const { metric, setMetric } = useHistoryMetric()
 
 const histories = {
     alliance: useHistory(
@@ -71,7 +72,7 @@ function chooseRange(next: string | null): void {
     if (found !== undefined) void setRange(found)
 }
 function chooseMetric(next: PriceMetric | null): void {
-    if (next !== null) metric.value = next
+    if (next !== null) void setMetric(next)
 }
 </script>
 
@@ -109,7 +110,12 @@ function chooseMetric(next: PriceMetric | null): void {
             <ApiErrorAlert :error="histories[faction].error.value" @retry="histories[faction].refetch()" />
         </div>
         <p v-if="noData" class="text-body-2 text-medium-emphasis py-4">{{ t('item.history.empty') }}</p>
-        <template v-else-if="series.times.length > 0">
+        <div
+            v-else-if="series.times.length > 0"
+            class="history-charts"
+            :class="{ 'history-charts--busy': loading }"
+            :aria-busy="loading"
+        >
             <HistoryChart kind="price" :series="series" :with-time="withTime" />
             <h3 class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
             <template v-if="hasSold">
@@ -118,6 +124,16 @@ function chooseMetric(next: PriceMetric | null): void {
             </template>
             <p v-else class="text-body-2 text-medium-emphasis">{{ t('item.history.soldPerDayOnly') }}</p>
             <HistorySummary :series="series" :metric="metric" />
-        </template>
+        </div>
     </section>
 </template>
+
+<style scoped>
+.history-charts {
+    transition: opacity 0.15s;
+}
+/* The previous range stays visible, dimmed, until the new points arrive. */
+.history-charts--busy {
+    opacity: 0.5;
+}
+</style>
