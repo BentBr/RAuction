@@ -102,8 +102,7 @@ pub async fn items_to_resolve(
         "SELECT candidates.item_id AS \"item_id!\" FROM ( \
              SELECT id AS item_id FROM items WHERE name = '' AND lookup_failed_at < $1 \
              UNION \
-             SELECT ids.item_id FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
-                                      UNION SELECT item_id FROM item_daily WHERE day >= $3) ids \
+             SELECT ids.item_id FROM listed_item_ids($3) AS ids(item_id) \
              WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.id = ids.item_id) \
          ) candidates \
          WHERE NOT EXISTS (SELECT 1 FROM lookup_failures lf \
