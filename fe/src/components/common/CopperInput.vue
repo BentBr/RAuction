@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useRouteKey } from '@/composables/useRouteKey'
@@ -13,7 +13,9 @@ import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
  * after the user stopped typing. Text that is not a whole number (`1.5`, `1,5`) is not reported
  * and shows an error instead of being changed. `errorMessages` adds outside errors (a range that
  * contradicts itself). A pending amount is reported at once when focus leaves the three fields, on
- * Enter and when the input goes away; an amount equal to the current one is not reported.
+ * Enter and when the input goes away; an amount equal to the current one is not reported. The
+ * three fields form a group named like the field; the visible label belongs to the first field and
+ * a message is tied to every field (`aria-invalid`, `aria-describedby`).
  */
 const props = defineProps<{
     modelValue: number | null
@@ -24,6 +26,8 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
 const { t } = useI18n()
+const firstId = useId()
+const errorId = useId()
 
 const UNITS: readonly MoneyUnit[] = ['gold', 'silver', 'copper']
 /** Silver and copper are below 100; the gold digits fit the largest amount the URL accepts (15 digits of copper). */
@@ -110,9 +114,18 @@ function focusFirst(event: MouseEvent): void {
 </script>
 
 <template>
-    <fieldset ref="root" class="copper-input" @focusin="focused = true" @focusout="leave" @keydown.enter="flush">
+    <fieldset
+        ref="root"
+        class="copper-input"
+        role="group"
+        :aria-label="ariaLabel ?? label"
+        @focusin="focused = true"
+        @focusout="leave"
+        @keydown.enter="flush"
+    >
         <v-input density="compact" hide-details>
             <v-field
+                :id="firstId"
                 :label="label"
                 variant="outlined"
                 density="compact"
@@ -130,9 +143,12 @@ function focusFirst(event: MouseEvent): void {
                             :class="`copper-input__unit--${unit}`"
                         >
                             <input
+                                :id="unit === 'gold' ? firstId : undefined"
                                 :value="fields[unit]"
                                 :aria-label="`${ariaLabel ?? label}: ${t(`copperInput.${unit}`)}`"
                                 :maxlength="MAX_LENGTH[unit]"
+                                :aria-invalid="messages.length > 0 ? 'true' : undefined"
+                                :aria-describedby="messages.length > 0 ? errorId : undefined"
                                 inputmode="numeric"
                                 placeholder="0"
                                 class="copper-input__input"
@@ -147,9 +163,11 @@ function focusFirst(event: MouseEvent): void {
                 </template>
             </v-field>
         </v-input>
-        <p v-for="message in messages" :key="message" class="text-caption text-error mt-1" aria-live="polite">
-            {{ message }}
-        </p>
+        <div v-if="messages.length > 0" :id="errorId" aria-live="polite">
+            <p v-for="message in messages" :key="message" class="text-caption text-error mt-1">
+                {{ message }}
+            </p>
+        </div>
     </fieldset>
 </template>
 
