@@ -95,11 +95,19 @@
           "health"
         ],
         "summary": "API version, timings, database reachability and scanner state.",
-        "description": "Always answers 200 while the API process is up, so a container healthcheck means \"the API\nruns\" and a status page can render; the state is in the body. `status` is `degraded` when\nthe database probe failed or the scanner looks dead. The scanner counts as alive when some\nmarket's endpoint was checked less than twice `SCAN_INTERVAL_SECONDS` ago; before the\nfirst check there is no data, both ages are `null` and `scanner_ok` is false. Timings are\ninteger microseconds measured inside the API.",
+        "description": "Always answers 200 while the API process is up, so a container healthcheck means \"the API\nruns\" and a status page can render; the state is in the body. `status` is `degraded` when\nthe database probe failed or the scanner looks dead. The probe and the scanner-state read are\neach cut off after one second: a slow or unreachable database gives `db_ok` false, still 200. The scanner counts as alive when some\nmarket's endpoint was successfully checked (found unchanged or stored; a failed check does\nnot count, so during a Blizzard outage the age grows) less than twice `SCAN_INTERVAL_SECONDS` ago; before the\nfirst check there is no data, both ages are `null` and `scanner_ok` is false. Timings are\ninteger microseconds measured inside the API.",
         "operationId": "health",
         "responses": {
           "200": {
             "description": "The API is up; the body says how its parts are doing",
+            "headers": {
+              "x-request-id": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The ID of this request, the same as `request_id` in the body: a valid UUID sent in the request header is kept, otherwise a new one is generated. Every response of the API carries this header."
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -1834,7 +1842,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "Seconds since the scanner last checked any market's endpoint, also when nothing had\nchanged; `null` when there is no data yet or the database failed."
+            "description": "Seconds since any market's endpoint was last successfully checked (found unchanged or\nstored; a failed check does not count, so during a Blizzard outage this keeps growing\nalthough the scanner runs); `null` when there is no data yet or the database failed."
           },
           "last_scan_age_seconds": {
             "type": [
@@ -1850,7 +1858,7 @@
           },
           "scanner_ok": {
             "type": "boolean",
-            "description": "`true` when the newest check of any market (`last_check_age_seconds`) is younger than\ntwice `SCAN_INTERVAL_SECONDS`. `false` when there is no data yet or the database failed."
+            "description": "`true` when the newest successful check of any market (`last_check_age_seconds`) is younger than\ntwice `SCAN_INTERVAL_SECONDS`. `false` when there is no data yet or the database failed."
           },
           "server_duration_us": {
             "type": "integer",
@@ -1858,7 +1866,7 @@
             "description": "Duration of the whole health handler in microseconds, including the probe. It excludes\nthe network, proxies and everything before the handler."
           },
           "status": {
-            "type": "string",
+            "$ref": "#/components/schemas/HealthStatus",
             "description": "`ok`, or `degraded` when the database probe failed or the scanner looks dead (see\n`scanner_ok`). The endpoint answers 200 either way while the process is up."
           },
           "version": {
@@ -1866,6 +1874,14 @@
             "description": "The API version."
           }
         }
+      },
+      "HealthStatus": {
+        "type": "string",
+        "description": "Overall state of the API and what it depends on.",
+        "enum": [
+          "ok",
+          "degraded"
+        ]
       },
       "HistoryBody": {
         "type": "object",

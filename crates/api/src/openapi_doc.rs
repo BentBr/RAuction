@@ -4,7 +4,7 @@
 use utoipa::OpenApi;
 
 use crate::dto::{
-    CategoryDto, DealDto, FactionDetailDto, FactionDto, FactionFiguresDto, HealthDto,
+    CategoryDto, DealDto, FactionDetailDto, FactionDto, FactionFiguresDto, HealthDto, HealthStatus,
     HistoryPointDto, ItemDetailDto, ItemDto, KindStatusDto, ListingDto, MarketDto, RulesetDealDto,
     RulesetDto, RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind,
     SubclassDto, VariantDto,
@@ -52,7 +52,7 @@ use crate::routes::{
         FactionDetailDto, RulesetItemDetailDto, RulesetDealDto,
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
-        HealthDto, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
+        HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
         VariantDto, ListingDto, HistoryPointDto, DealDto, ScanDto,
         ScanErrorKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
@@ -276,6 +276,15 @@ mod tests {
         ] {
             assert!(sorts.iter().any(|s| s == wanted), "sort {wanted} in {sorts:?}");
         }
+    }
+
+    #[test]
+    fn health_status_is_an_enum_and_the_request_id_header_is_documented() {
+        let doc = document();
+        let status = &doc["components"]["schemas"]["HealthStatus"]["enum"];
+        assert_eq!(status, &serde_json::json!(["ok", "degraded"]), "status values");
+        let header = &doc["paths"]["/api/v1/health"]["get"]["responses"]["200"]["headers"];
+        assert!(header["x-request-id"].is_object(), "documented on the health response: {header}");
     }
 
     #[test]

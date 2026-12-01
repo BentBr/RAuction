@@ -13,6 +13,9 @@ mod fixtures;
 mod http;
 #[path = "support/http_full.rs"]
 mod http_full;
+#[path = "../../persistence/tests/common/lock_fixtures.rs"]
+#[expect(dead_code, reason = "this file uses part of the shared fixtures")]
+mod lock_fixtures;
 #[path = "support/seed.rs"]
 mod seed;
 mod support;
@@ -25,6 +28,7 @@ use common::TestDb;
 use fixtures::{items_snapshot, t0};
 use http::{fails, get, ok, send};
 use http_full::{Answer, get_with};
+use lock_fixtures::lock_markets;
 use rauction_api::AppState;
 use rauction_domain::{FixedClock, HouseId, SnapshotKind, StepMonotonic};
 use rauction_persistence::markets;
@@ -90,6 +94,56 @@ async fn without_a_database_health_is_still_200_but_degraded() {
     assert_eq!(data["db_latency_us"], 250, "the failed probe is timed too");
     assert!(!answer.body.to_string().contains("pool"), "no internal text: {}", answer.body);
     // The pool is closed already, so teardown only drops the database.
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn a_pool_with_no_free_connection_does_not_hold_health_up() {
+    let db = TestDb::new().await;
+    let state = timed(&db, &fixed_clock());
+    // Every pooled connection is in use, so the probe would wait for the 5 s pool timeout.
+    let mut held = Vec::new();
+    for _ in 0..10 {
+        held.push(db.pool.acquire().await.unwrap());
+    }
+
+    let started = std::time::Instant::now();
+    let answer = health_of(&state).await;
+    let took = started.elapsed();
+
+    let data = &answer.body["data"];
+    assert_eq!((&data["status"], &data["db_ok"]), (&"degraded".into(), &false.into()), "{data}");
+    assert!(took < StdDuration::from_secs(3), "answered in {took:?}, well under the healthcheck");
+    drop(held);
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn a_failing_scanner_read_leaves_db_ok_true_and_degrades_the_status() {
+    let db = TestDb::new().await;
+    add_markets(&db, &[(1, "Alliance")]).await;
+    items_snapshot(&db, t0() - Duration::minutes(5), &[(1, 1, "", 1, 10)]).await;
+    let state = timed(&db, &fixed_clock());
+    // The probe does not touch `markets`, the scanner read does and waits for the lock.
+    let held = lock_markets(&db).await;
+
+    let started = std::time::Instant::now();
+    let answer = health_of(&state).await;
+    let took = started.elapsed();
+
+    let data = &answer.body["data"];
+    assert_eq!(data["db_ok"], true, "the probe alone decides: {data}");
+    assert_eq!(
+        (&data["scanner_ok"], &data["status"]),
+        (&false.into(), &"degraded".into()),
+        "{data}"
+    );
+    assert!(
+        data["last_check_age_seconds"].is_null() && data["last_scan_age_seconds"].is_null(),
+        "{data}"
+    );
+    assert!(took < StdDuration::from_secs(3), "answered in {took:?}");
+    held.rollback().await.unwrap();
     db.teardown().await;
 }
 

@@ -7,11 +7,16 @@ use rauction_persistence::read::{ping, scanner_activity};
 use time::OffsetDateTime;
 use tracing::warn;
 
-use crate::dto::HealthDto;
+use crate::dto::{HealthDto, HealthStatus};
 use crate::error::{ApiError, ErrorEnvelope};
 use crate::request_id::RequestId;
 use crate::response::{ApiResponse, envelope};
 use crate::state::AppState;
+
+/// The longest the probe and the scanner-state read may each take. The pool would wait up to
+/// 5 seconds for a free connection, as long as the container healthcheck, so health bounds the
+/// database itself.
+const DB_TIMEOUT: Duration = Duration::from_secs(1);
 
 envelope!(
     /// Envelope of the health body.
@@ -22,8 +27,10 @@ envelope!(
 ///
 /// Always answers 200 while the API process is up, so a container healthcheck means "the API
 /// runs" and a status page can render; the state is in the body. `status` is `degraded` when
-/// the database probe failed or the scanner looks dead. The scanner counts as alive when some
-/// market's endpoint was checked less than twice `SCAN_INTERVAL_SECONDS` ago; before the
+/// the database probe failed or the scanner looks dead. The probe and the scanner-state read are
+/// each cut off after one second: a slow or unreachable database gives `db_ok` false, still 200. The scanner counts as alive when some
+/// market's endpoint was successfully checked (found unchanged or stored; a failed check does
+/// not count, so during a Blizzard outage the age grows) less than twice `SCAN_INTERVAL_SECONDS` ago; before the
 /// first check there is no data, both ages are `null` and `scanner_ok` is false. Timings are
 /// integer microseconds measured inside the API.
 #[utoipa::path(
@@ -31,7 +38,8 @@ envelope!(
     path = "/api/v1/health",
     tag = "health",
     responses(
-        (status = 200, description = "The API is up; the body says how its parts are doing", body = HealthBody),
+        (status = 200, description = "The API is up; the body says how its parts are doing", body = HealthBody,
+            headers(("x-request-id" = String, description = "The ID of this request, the same as `request_id` in the body: a valid UUID sent in the request header is kept, otherwise a new one is generated. Every response of the API carries this header."))),
         (status = 500, description = "Internal error", body = ErrorEnvelope),
     )
 )]
@@ -42,20 +50,29 @@ pub async fn health(
 ) -> Result<ApiResponse<HealthDto>, ApiError> {
     let started = state.monotonic.elapsed();
     let probe_started = state.monotonic.elapsed();
-    let mut db_ok = match ping(&state.db).await {
-        Ok(()) => true,
-        Err(cause) => {
+    let db_ok = match tokio::time::timeout(DB_TIMEOUT, ping(&state.db)).await {
+        Ok(Ok(())) => true,
+        Ok(Err(cause)) => {
             warn!(error = %cause, "the health probe could not reach the database");
+            false
+        }
+        Err(_) => {
+            warn!("the health probe did not get an answer from the database in time");
             false
         }
     };
     let probe_ended = state.monotonic.elapsed();
+    // The scanner state is read only after a good probe. When that read fails or is too slow the
+    // database still answered the probe: the ages are unknown and the scanner counts as down.
     let activity = if db_ok {
-        match scanner_activity(&state.db).await {
-            Ok(activity) => Some(activity),
-            Err(cause) => {
+        match tokio::time::timeout(DB_TIMEOUT, scanner_activity(&state.db)).await {
+            Ok(Ok(activity)) => Some(activity),
+            Ok(Err(cause)) => {
                 warn!(error = %cause, "the health check could not read the scanner state");
-                db_ok = false;
+                None
+            }
+            Err(_) => {
+                warn!("the health check could not read the scanner state in time");
                 None
             }
         }
@@ -71,7 +88,7 @@ pub async fn health(
         activity.and_then(|a| a.last_scan_at).map(|at| age_seconds(at, now));
     let scanner_ok = scanner_is_alive(last_check_age_seconds, state.scan_interval_seconds);
     Ok(ApiResponse::ok(HealthDto {
-        status: if db_ok && scanner_ok { "ok" } else { "degraded" },
+        status: if db_ok && scanner_ok { HealthStatus::Ok } else { HealthStatus::Degraded },
         version: env!("CARGO_PKG_VERSION"),
         db_ok,
         db_latency_us: micros(probe_ended.saturating_sub(probe_started)),

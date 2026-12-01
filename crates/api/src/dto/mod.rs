@@ -11,7 +11,7 @@ mod scans;
 
 pub use categories::{CategoryDto, SubclassDto};
 pub use deals::DealDto;
-pub use health::HealthDto;
+pub use health::{HealthDto, HealthStatus};
 pub use items::{HistoryPointDto, ItemDetailDto, ItemDto, ListingDto, VariantDto, display_name};
 pub use markets::{KindStatusDto, MarketDto};
 pub use rulesets::{
