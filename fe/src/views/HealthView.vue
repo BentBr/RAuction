@@ -124,7 +124,7 @@ const raw = computed(() => (data.value === undefined ? '' : JSON.stringify(data.
                     <p id="health-raw-caption" class="text-caption text-medium-emphasis">
                         {{ t('health.rawCaption') }}
                     </p>
-                    <pre class="health-raw" aria-labelledby="health-raw-caption">{{ raw }}</pre>
+                    <pre class="health-raw">{{ raw }}</pre>
                 </div>
             </QueryState>
         </v-card-text>

@@ -45,6 +45,7 @@ function choose(next: Faction | typeof ALL | null): void {
             mandatory
             density="compact"
             class="faction-toggle"
+            role="group"
             :aria-label="label"
             @update:model-value="choose"
         >

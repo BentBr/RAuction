@@ -165,7 +165,7 @@ describe('HealthView', () => {
         expect(toggle.attributes('aria-expanded')).toBe('true')
         expect(wrapper.get('pre').text()).toBe(JSON.stringify({ data: health() }, null, 2))
         expect(wrapper.get('#health-raw').text()).toContain('Backend response (formatted)')
-        expect(wrapper.get('pre').attributes('aria-labelledby')).toBe('health-raw-caption')
+        expect(wrapper.get('pre').attributes('aria-labelledby')).toBeUndefined()
         await toggle.trigger('click')
         expect(wrapper.find('pre').exists()).toBe(false)
     })

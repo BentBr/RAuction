@@ -83,6 +83,7 @@ function chooseMetric(next: PriceMetric | null): void {
                 :model-value="range"
                 mandatory
                 density="compact"
+                role="group"
                 :aria-label="t('item.history.range')"
                 @update:model-value="chooseRange"
             >
@@ -94,6 +95,7 @@ function chooseMetric(next: PriceMetric | null): void {
                 :model-value="metric"
                 mandatory
                 density="compact"
+                role="group"
                 :aria-label="t('item.history.metric')"
                 @update:model-value="chooseMetric"
             >
