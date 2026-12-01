@@ -1,6 +1,15 @@
+import { type Ref, shallowRef } from 'vue'
 import { START_LOCATION, type Router } from 'vue-router'
 
-const previousByRouter = new WeakMap<Router, string>()
+const previousByRouter = new WeakMap<Router, Ref<string | null>>()
+
+function holder(router: Router): Ref<string | null> {
+    const found = previousByRouter.get(router)
+    if (found !== undefined) return found
+    const created = shallowRef<string | null>(null)
+    previousByRouter.set(router, created)
+    return created
+}
 
 /**
  * Remember the address of the page the user came from: on a move to another path the address being
@@ -10,11 +19,11 @@ const previousByRouter = new WeakMap<Router, string>()
 export function trackPreviousPage(router: Router): void {
     router.afterEach((to, from, failure) => {
         if (failure || from === START_LOCATION || to.path === from.path) return
-        previousByRouter.set(router, from.fullPath)
+        holder(router).value = from.fullPath
     })
 }
 
-/** The address of the page the user came from, if the app navigated from one. */
+/** The address of the page the user came from, if the app navigated from one; reactive. */
 export function previousPage(router: Router): string | null {
-    return previousByRouter.get(router) ?? null
+    return holder(router).value
 }

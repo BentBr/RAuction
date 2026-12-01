@@ -19,8 +19,6 @@ import {
     MAX_FIELD_LENGTH,
 } from '@/utils/dealSettings'
 
-const COLLAPSED_KEY = 'rauction.dealSettingsCollapsed'
-
 /**
  * The optional thresholds of the suggested buys. Open by default so the defaults are visible; the
  * user can collapse it (remembered in this browser), and it opens again while a setting is wrong
@@ -32,6 +30,7 @@ const COLLAPSED_KEY = 'rauction.dealSettingsCollapsed'
  * setting of this panel.
  */
 const props = defineProps<{ rejection: DealRejection | null; defaults: DealThresholds | null }>()
+const COLLAPSED_KEY = 'rauction.dealSettingsCollapsed'
 const { t } = useI18n()
 const { settings, errors, setField, resetSettings } = useDealFilters(() => props.defaults)
 

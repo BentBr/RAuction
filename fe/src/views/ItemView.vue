@@ -30,7 +30,6 @@ const rulesetTo = useRulesetTo()
 
 // The list the user came from, with its filters, when the previous entry is the item list; else the plain list.
 const backToList = computed(() => {
-    void route.fullPath // the page the user came from changes with the address
     const previous = previousPage(router)
     const isList = previous !== null && previous.split(/[?#]/)[0] === '/items'
     return isList ? previous : rulesetTo({ name: 'items' })
