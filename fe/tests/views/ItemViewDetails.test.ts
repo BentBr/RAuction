@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import type { ItemVariant } from '@/api/types'
@@ -93,5 +93,53 @@ describe('ItemView item details', () => {
         const { wrapper } = await mountItem()
         expect(wrapper.find('.item-details').exists()).toBe(false)
         expect(callsTo(TOOLTIP)).toHaveLength(0)
+    })
+})
+
+describe('ItemView item details on a phone', () => {
+    const originalWidth = window.innerWidth
+
+    beforeEach(() => {
+        get.mockReset()
+        window.innerWidth = 390
+    })
+    afterEach(() => {
+        window.innerWidth = originalWidth
+    })
+
+    it('keeps the panel collapsed, asks nothing for it, and opens it with a button', async () => {
+        respond({ item: BOOTS, tooltip: BOOTS_TOOLTIP })
+        const { wrapper } = await mountItem()
+        await vi.waitFor(() => {
+            expect(wrapper.find('.item-details').exists()).toBe(true)
+        })
+        const button = wrapper.get('.item-details__toggle')
+        expect(button.text()).toBe('Show item details')
+        expect(button.attributes('aria-expanded')).toBe('false')
+        expect(wrapper.find('.tooltip-frame').exists()).toBe(false)
+        expect(callsTo(TOOLTIP)).toHaveLength(0)
+
+        await button.trigger('click')
+        await vi.waitFor(() => {
+            expect(panel(wrapper).text()).toContain('Feet')
+        })
+        expect(wrapper.get('.item-details__toggle').text()).toBe('Hide item details')
+        expect(wrapper.get('.item-details__toggle').attributes('aria-expanded')).toBe('true')
+        expect(callsTo(TOOLTIP)).toHaveLength(1)
+
+        await wrapper.get('.item-details__toggle').trigger('click')
+        expect(wrapper.find('.tooltip-frame').exists()).toBe(false)
+    })
+})
+
+describe('ItemView item details on a desktop', () => {
+    it('is open from the start and offers no toggle', async () => {
+        get.mockReset()
+        respond({ item: BOOTS, tooltip: BOOTS_TOOLTIP })
+        const { wrapper } = await mountItem()
+        await vi.waitFor(() => {
+            expect(panel(wrapper).text()).toContain('Feet')
+        })
+        expect(wrapper.find('.item-details__toggle').exists()).toBe(false)
     })
 })

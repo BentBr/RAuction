@@ -37,6 +37,8 @@ describe('useItemTooltip', () => {
         const query = queryClient.getQueryCache().find({ queryKey: ['item-tooltip', 7] })
         expect(query?.isStale()).toBe(false)
         expect(query?.observers[0]?.options.staleTime).toBe(3_600_000)
+        // Kept as long as it is fresh, so a second hover minutes later asks nothing.
+        expect(query?.observers[0]?.options.gcTime).toBe(3_600_000)
     })
 
     it('lets an error reach the caller', async () => {

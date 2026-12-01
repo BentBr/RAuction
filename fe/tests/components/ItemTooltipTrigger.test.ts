@@ -4,7 +4,9 @@ import { defineComponent, h } from 'vue'
 import { RouterLink } from 'vue-router'
 
 import { ApiError } from '@/api/errors'
+import panelSource from '@/components/common/ItemTooltipPanel.vue?raw'
 import ItemTooltipTrigger from '@/components/common/ItemTooltipTrigger.vue'
+import source from '@/components/common/ItemTooltipTrigger.vue?raw'
 
 import { itemTooltip, tooltipParts } from '../helpers/fixtures'
 import { stubHover } from '../helpers/hover'
@@ -89,20 +91,45 @@ describe('ItemTooltipTrigger', () => {
         expect(card()?.querySelector('[role="progressbar"]')).not.toBeNull()
     })
 
-    it('closes on leave, on blur and on Escape, and drops the description', async () => {
+    it('closes when the pointer leaves and drops the description', async () => {
         const { trigger, link } = await mountTrigger()
+        await trigger.trigger('pointerenter')
+        await vi.advanceTimersByTimeAsync(250)
+        await flushPromises()
+        expect(link.attributes('aria-describedby')).toBeDefined()
+        await trigger.trigger('pointerleave')
+        await vi.advanceTimersByTimeAsync(300)
+        await flushPromises()
+        expect(link.attributes('aria-describedby')).toBeUndefined()
+    })
+
+    it('closes on blur and drops the description', async () => {
+        const { link } = await mountTrigger()
         link.element.focus()
         await flushPromises()
+        expect(link.attributes('aria-describedby')).toBeDefined()
         await link.trigger('focusout')
         await vi.advanceTimersByTimeAsync(300)
         await flushPromises()
         expect(link.attributes('aria-describedby')).toBeUndefined()
+    })
 
+    it('closes on Escape while only the pointer is over it', async () => {
+        const { trigger, link } = await mountTrigger()
         await trigger.trigger('pointerenter')
         await vi.advanceTimersByTimeAsync(250)
         await flushPromises()
         expect(card()).not.toBeNull()
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+        await flushPromises()
+        expect(link.attributes('aria-describedby')).toBeUndefined()
+    })
+
+    it('closes on Escape while the link has focus', async () => {
+        const { link } = await mountTrigger()
+        link.element.focus()
+        await flushPromises()
+        await link.trigger('keydown', { key: 'Escape' })
         await flushPromises()
         expect(link.attributes('aria-describedby')).toBeUndefined()
     })
@@ -147,17 +174,50 @@ describe('ItemTooltipTrigger', () => {
         })
     })
 
-    it('does not open for a click focus, a touch or a device without hover', async () => {
-        const { trigger, link } = await mountTrigger()
+    it('does not open for the focus a mouse click gives', async () => {
+        const { link } = await mountTrigger()
+        vi.spyOn(link.element, 'matches').mockReturnValue(false)
+        link.element.focus()
+        await vi.advanceTimersByTimeAsync(1000)
+        expect(card()).toBeNull()
+        expect(get).not.toHaveBeenCalled()
+    })
+
+    it('does not open for a touch pointer', async () => {
+        const { trigger } = await mountTrigger()
         await trigger.trigger('pointerenter', { pointerType: 'touch' })
         await vi.advanceTimersByTimeAsync(1000)
         expect(card()).toBeNull()
+        expect(get).not.toHaveBeenCalled()
+    })
+
+    it('does not open on a device that cannot hover', async () => {
         stubHover(false)
+        const { trigger, link } = await mountTrigger()
         await trigger.trigger('pointerenter')
         link.element.focus()
         await vi.advanceTimersByTimeAsync(1000)
         expect(card()).toBeNull()
         expect(get).not.toHaveBeenCalled()
+    })
+
+    it('creates no overlay before the first hover or focus, and keeps it afterwards', async () => {
+        const { wrapper, link } = await mountTrigger()
+        const overlay = () => wrapper.findComponent({ name: 'VOverlay' }).exists()
+        expect(overlay()).toBe(false)
+        link.element.focus()
+        await flushPromises()
+        expect(overlay()).toBe(true)
+        await link.trigger('focusout')
+        await vi.advanceTimersByTimeAsync(300)
+        await flushPromises()
+        expect(overlay()).toBe(true)
+    })
+
+    it('limits the card to the window height and scrolls inside it', () => {
+        expect(source).toContain('--tooltip-max-height: calc(100vh')
+        expect(panelSource).toMatch(/max-height: var\(--tooltip-max-height/)
+        expect(panelSource).toMatch(/overflow-y: auto/)
     })
 
     it('shows a short message for an unknown item, not the error alert', async () => {

@@ -23,6 +23,8 @@ const cardId = useId()
 const root = ref<HTMLElement | null>(null)
 const hover = useHoverCard()
 const { open, dismiss } = hover
+// The overlay is created when the card first opens, not for every row up front.
+const activated = ref(false)
 
 function onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') dismiss()
@@ -30,8 +32,12 @@ function onKeydown(event: KeyboardEvent): void {
 
 // Escape closes the card also while only the pointer is over it.
 watch(open, (isOpen) => {
-    if (isOpen) document.addEventListener('keydown', onKeydown)
-    else document.removeEventListener('keydown', onKeydown)
+    if (isOpen) {
+        activated.value = true
+        document.addEventListener('keydown', onKeydown)
+    } else {
+        document.removeEventListener('keydown', onKeydown)
+    }
 })
 onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKeydown)
@@ -49,6 +55,7 @@ onBeforeUnmount(() => {
     >
         <slot :describedby="open ? cardId : undefined" />
         <v-overlay
+            v-if="activated"
             :model-value="open"
             :activator="root ?? undefined"
             :open-on-click="false"
@@ -61,17 +68,15 @@ onBeforeUnmount(() => {
             transition="fade-transition"
             content-class="tooltip-overlay"
         >
-            <v-card
+            <div
                 :id="cardId"
                 role="tooltip"
-                class="tooltip-card pa-3"
-                variant="elevated"
-                elevation="8"
+                class="tooltip-card"
                 @pointerenter="hover.onCardEnter"
                 @pointerleave="hover.onCardLeave"
             >
                 <ItemTooltipPanel :item-id="itemId" :name="name" :quality="quality" :variant-label="variantLabel" />
-            </v-card>
+            </div>
         </v-overlay>
     </span>
 </template>
@@ -85,7 +90,8 @@ onBeforeUnmount(() => {
 .tooltip-card {
     width: 320px;
     max-width: calc(100vw - 16px);
-    background: rgb(var(--v-theme-surface-light));
-    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    /* A tall tooltip scrolls inside the card instead of running off the window. */
+    --tooltip-max-height: calc(100vh - 24px);
+    filter: drop-shadow(0 4px 12px rgba(var(--v-theme-tooltip-surface), 0.6));
 }
 </style>

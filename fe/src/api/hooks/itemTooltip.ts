@@ -5,7 +5,10 @@ import { client } from '../client'
 import type { ItemTooltip } from '../types'
 import { unwrap } from '../unwrap'
 
-/** The answer stays valid for an hour; one request serves every hover and every page showing the item. */
+/**
+ * The answer stays valid for an hour and is kept for as long, also while no card shows it; one request
+ * serves every hover and every page showing the item.
+ */
 const STALE_MS = 3_600_000
 
 /**
@@ -19,6 +22,7 @@ export function useItemTooltip(itemId: MaybeRefOrGetter<number>, enabled: MaybeR
             queryKey: ['item-tooltip', id],
             enabled: toValue(enabled),
             staleTime: STALE_MS,
+            gcTime: STALE_MS,
             queryFn: async (): Promise<ItemTooltip> => {
                 const body = await unwrap(
                     client.GET('/api/v1/items/{item_id}/tooltip', { params: { path: { item_id: id } } }),

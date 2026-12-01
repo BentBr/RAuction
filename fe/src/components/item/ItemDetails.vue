@@ -1,11 +1,15 @@
 <script setup lang="ts">
-import { useId } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useDisplay } from 'vuetify'
 
 import ItemTooltipPanel from '@/components/common/ItemTooltipPanel.vue'
 import type { MaybeVariantLabel } from '@/utils/variants'
 
-/** The item's tooltip shown in place, for the chosen variant, without needing a hover. */
+/**
+ * The item's tooltip shown in place, for the chosen variant, without needing a hover. On a narrow
+ * screen it starts collapsed behind a button so the prices come first, and asks nothing until opened.
+ */
 defineProps<{
     itemId: number
     name: string
@@ -13,12 +17,36 @@ defineProps<{
     variantLabel?: MaybeVariantLabel | undefined
 }>()
 const { t } = useI18n()
+const { mdAndUp } = useDisplay()
 const headingId = useId()
+const panelId = useId()
+const opened = ref(false)
+const shown = computed(() => mdAndUp.value || opened.value)
 </script>
 
 <template>
-    <v-card class="item-details pa-4" variant="outlined" tag="section" :aria-labelledby="headingId">
-        <h2 :id="headingId" class="text-subtitle-1 mb-3">{{ t('tooltip.panelTitle') }}</h2>
-        <ItemTooltipPanel :item-id="itemId" :name="name" :quality="quality" :variant-label="variantLabel" />
-    </v-card>
+    <section class="item-details" :aria-labelledby="headingId">
+        <div class="d-flex align-center justify-space-between ga-2 mb-2">
+            <h2 :id="headingId" class="text-subtitle-1">{{ t('tooltip.panelTitle') }}</h2>
+            <v-btn
+                v-if="!mdAndUp"
+                class="item-details__toggle"
+                size="small"
+                :aria-expanded="shown"
+                :aria-controls="panelId"
+                @click="opened = !opened"
+            >
+                {{ t(shown ? 'tooltip.hideDetails' : 'tooltip.showDetails') }}
+            </v-btn>
+        </div>
+        <div :id="panelId">
+            <ItemTooltipPanel
+                v-if="shown"
+                :item-id="itemId"
+                :name="name"
+                :quality="quality"
+                :variant-label="variantLabel"
+            />
+        </div>
+    </section>
 </template>
