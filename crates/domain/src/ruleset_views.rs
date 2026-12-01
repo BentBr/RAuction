@@ -1,7 +1,7 @@
 //! Read-side view types of a ruleset: its three markets side by side and the items with
 //! the figures of all three factions. Plain data; the persistence crate fills them.
 
-use crate::views::{ItemRow, MarketOverview};
+use crate::views::{ItemFilter, ItemRow, MarketOverview};
 use crate::{Faction, HouseId, ItemId};
 
 /// One value per faction.
@@ -51,6 +51,41 @@ impl<T> PerFaction<T> {
 pub struct RulesetRow {
     pub key: String,
     pub markets: Vec<MarketOverview>,
+}
+
+/// The factions an item list takes into account; every figure derived across factions (lowest
+/// price, spread, `listed_only`, the price filter and the cross-faction sorts) looks at the
+/// selected ones only.
+pub type FactionSelection = PerFaction<bool>;
+
+impl FactionSelection {
+    /// All three factions.
+    #[must_use]
+    pub const fn all() -> Self {
+        Self { alliance: true, horde: true, neutral: true }
+    }
+
+    /// Exactly the given factions.
+    #[must_use]
+    pub fn of(factions: &[Faction]) -> Self {
+        Self::from_fn(|faction| factions.contains(&faction))
+    }
+
+    /// Whether `faction` is selected.
+    #[must_use]
+    pub const fn selects(&self, faction: Faction) -> bool {
+        *self.get(faction)
+    }
+}
+
+/// What a ruleset item list is asked for besides its page: the filter, the factions it
+/// considers and the order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RulesetItemQuery {
+    pub filter: ItemFilter,
+    pub factions: FactionSelection,
+    pub sort: RulesetItemSort,
+    pub desc: bool,
 }
 
 /// The houses of a ruleset by faction; `None` for a faction whose house is not stored.
@@ -136,6 +171,17 @@ pub struct RulesetItemDetail {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_selection_names_the_chosen_factions() {
+        let some = FactionSelection::of(&[Faction::Horde, Faction::Neutral]);
+        assert_eq!(
+            Faction::ALL.map(|f| some.selects(f)),
+            [false, true, true],
+            "horde and neutral only"
+        );
+        assert_eq!(FactionSelection::of(&Faction::ALL), FactionSelection::all(), "all three");
+    }
 
     #[test]
     fn the_spread_needs_two_listing_factions() {

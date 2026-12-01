@@ -4,7 +4,8 @@
 use std::collections::HashMap;
 
 use rauction_domain::views::{
-    FactionFigures, ItemFilter, Page, PerFaction, RulesetHouses, RulesetItemRow, RulesetItemSort,
+    FactionFigures, FactionSelection, ItemFilter, Page, PerFaction, RulesetHouses,
+    RulesetItemQuery, RulesetItemRow, RulesetItemSort,
 };
 use rauction_domain::{Faction, HouseId, ItemId};
 use time::Date;
@@ -20,6 +21,7 @@ struct Request<'a> {
     houses: &'a RulesetHouses,
     today: Date,
     filter: &'a ItemFilter,
+    factions: FactionSelection,
     sort: RulesetItemSort,
     desc: bool,
     offset: i64,
@@ -39,14 +41,17 @@ struct Request<'a> {
 /// ID; prices, the spread and missing values come last in either direction. Sorting by sold
 /// per day uses the sum of the three factions' estimates. An unknown ruleset lists nothing.
 ///
+/// `query.factions` narrows everything derived across factions to the selected ones: the lowest
+/// price, the spread (only with two selected factions listing the item), `listed_only`, the
+/// price filter and the price, quantity, sold per day and spread sorts. The faction figures of
+/// every row stay those of the real houses, selected or not.
+///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn list_ruleset_items(
     db: &Db,
     ruleset: &str,
-    filter: &ItemFilter,
-    sort: RulesetItemSort,
-    desc: bool,
+    query: &RulesetItemQuery,
     page: Page,
     today: Date,
 ) -> Result<(Vec<RulesetItemRow>, i64), PersistenceError> {
@@ -56,9 +61,10 @@ pub async fn list_ruleset_items(
     let request = Request {
         houses: &houses,
         today,
-        filter,
-        sort,
-        desc,
+        filter: &query.filter,
+        factions: query.factions.clone(),
+        sort: query.sort,
+        desc: query.desc,
         offset: page.offset(),
         limit: page.limit(),
     };
@@ -104,11 +110,11 @@ async fn sold_of(
     })
 }
 
-/// The sum of the three estimates per item, for ranking by sold per day.
-fn totals(sold: &PerFaction<SoldPerDay>) -> (Vec<i32>, Vec<i64>) {
+/// The sum of the selected factions' estimates per item, for ranking by sold per day.
+fn totals(sold: &PerFaction<SoldPerDay>, factions: &FactionSelection) -> (Vec<i32>, Vec<i64>) {
     let mut sums: HashMap<i32, i64> = HashMap::new();
-    for faction in sold.values() {
-        for (item, per_day) in faction.per_item() {
+    for faction in Faction::ALL.into_iter().filter(|f| factions.selects(*f)) {
+        for (item, per_day) in sold.get(faction).per_item() {
             let sum = sums.entry(item).or_insert(0);
             *sum = sum.saturating_add(per_day);
         }
@@ -125,7 +131,8 @@ async fn run(
     // rows of the page only.
     let everything =
         if by_sold { Some(sold_of(db, request.houses, request.today, None).await?) } else { None };
-    let (ranking_items, ranking_sold) = everything.as_ref().map(totals).unwrap_or_default();
+    let (ranking_items, ranking_sold) =
+        everything.as_ref().map(|all| totals(all, &request.factions)).unwrap_or_default();
     let (records, total) = rank(db, request, &ranking_items, &ranking_sold).await?;
     let sold = if let Some(all) = everything {
         all
@@ -221,18 +228,28 @@ async fn rank(
                AND NOT EXISTS (SELECT 1 FROM agg WHERE agg.item_id = i.id) \
          ), detail AS ( \
              SELECT b.item_id, b.pa, b.qa, b.ph, b.qh, b.pn, b.qn, \
-                    LEAST(b.pa, b.ph, b.pn) AS lowest, \
-                    CASE WHEN (b.pa IS NOT NULL)::int + (b.ph IS NOT NULL)::int \
-                              + (b.pn IS NOT NULL)::int >= 2 \
-                         THEN GREATEST(b.pa, b.ph, b.pn) - LEAST(b.pa, b.ph, b.pn) END AS spread, \
+                    LEAST(sel.pa, sel.ph, sel.pn) AS lowest, \
+                    CASE WHEN (sel.pa IS NOT NULL)::int + (sel.ph IS NOT NULL)::int \
+                              + (sel.pn IS NOT NULL)::int >= 2 \
+                         THEN GREATEST(sel.pa, sel.ph, sel.pn) \
+                              - LEAST(sel.pa, sel.ph, sel.pn) END AS spread, \
+                    COALESCE(i.name <> '', false) AS named, \
                     COALESCE(NULLIF(i.name, ''), 'Item #' || b.item_id::text) AS name, \
                     NULLIF(i.quality, '') AS quality, \
                     CASE WHEN i.name <> '' THEN c.id END AS class_id, \
                     CASE WHEN i.name <> '' THEN sc.id END AS subclass_id, \
                     NULLIF(i.icon_url, '') AS icon_url, \
-                    b.qa + b.qh + b.qn AS quantity, COALESCE(ss.per_day, 0) AS sold_per_day, \
+                    sel.qa + sel.qh + sel.qn AS quantity, COALESCE(ss.per_day, 0) AS sold_per_day, \
                     i.required_level \
              FROM base b \
+             CROSS JOIN LATERAL ( \
+                 SELECT CASE WHEN $20::bool THEN b.pa END AS pa, \
+                        CASE WHEN $21::bool THEN b.ph END AS ph, \
+                        CASE WHEN $22::bool THEN b.pn END AS pn, \
+                        CASE WHEN $20::bool THEN b.qa ELSE 0::int8 END AS qa, \
+                        CASE WHEN $21::bool THEN b.qh ELSE 0::int8 END AS qh, \
+                        CASE WHEN $22::bool THEN b.qn ELSE 0::int8 END AS qn \
+             ) sel \
              LEFT JOIN items i ON i.id = b.item_id \
              LEFT JOIN item_classes c ON c.id = i.class_id \
              LEFT JOIN item_subclasses sc ON sc.class_id = i.class_id AND sc.id = i.subclass_id \
@@ -259,7 +276,8 @@ async fn rank(
                         CASE WHEN $14::int4 = 7 AND $15::bool THEN d.spread END DESC NULLS LAST, \
                         d.item_id) AS rn \
              FROM detail d \
-             WHERE ($5::text IS NULL OR d.name ILIKE $5 OR d.item_id = $6) \
+             WHERE (d.lowest IS NOT NULL OR (NOT $4::bool AND d.named)) \
+               AND ($5::text IS NULL OR d.name ILIKE $5 OR d.item_id = $6) \
                AND ($7::int4 IS NULL OR d.class_id = $7) \
                AND ($8::int4 IS NULL OR d.subclass_id = $8) \
                AND ($9::text IS NULL OR upper(d.quality) = upper($9)) \
@@ -293,6 +311,9 @@ async fn rank(
         request.limit,
         ranking_items,
         ranking_sold,
+        request.factions.alliance,
+        request.factions.horde,
+        request.factions.neutral,
     )
     .fetch_all(&**db)
     .await?;

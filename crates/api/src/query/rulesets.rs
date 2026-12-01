@@ -1,7 +1,7 @@
 //! The query strings of the ruleset item list and the ruleset deals.
 
 use rauction_domain::Faction;
-use rauction_domain::views::{ItemFilter, Page, RulesetItemSort};
+use rauction_domain::views::{FactionSelection, ItemFilter, Page, RulesetItemSort};
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
 
@@ -17,20 +17,20 @@ use crate::error::ApiError;
 pub enum RulesetSortColumn {
     /// Item name, case-insensitive.
     Name,
-    /// The lowest price across the three factions.
+    /// The lowest price across the selected factions.
     Price,
-    /// The price in the Alliance house.
+    /// The price in the Alliance house (that faction must be selected).
     PriceAlliance,
-    /// The price in the Horde house.
+    /// The price in the Horde house (that faction must be selected).
     PriceHorde,
-    /// The price in the Blackwater (neutral) house.
+    /// The price in the Blackwater (neutral) house (that faction must be selected).
     PriceNeutral,
-    /// Units listed over the three factions.
+    /// Units listed over the selected factions.
     Quantity,
-    /// The sum of the three factions' estimated sold per day (slowest sort).
+    /// The sum of the selected factions' estimated sold per day (slowest sort).
     SoldPerDay,
-    /// The price spread: the highest faction price minus the lowest, over the factions that
-    /// list the item. Items listed by fewer than two factions have none and come last.
+    /// The price spread: the highest faction price minus the lowest, over the selected
+    /// factions that list the item. Items listed by fewer than two factions have none and come last.
     Spread,
 }
 
@@ -54,18 +54,26 @@ pub struct RulesetItemsQuery {
     /// Highest required level (inclusive).
     #[param(minimum = 0)]
     pub level_max: Option<i32>,
-    /// Lowest price in copper (inclusive) of the item's lowest price across the three
+    /// Lowest price in copper (inclusive) of the item's lowest price across the selected
     /// factions.
     #[param(minimum = 0)]
     pub price_min: Option<i64>,
-    /// Highest price in copper (inclusive) of the item's lowest price across the three
+    /// Highest price in copper (inclusive) of the item's lowest price across the selected
     /// factions.
     #[param(minimum = 0)]
     pub price_max: Option<i64>,
-    /// Only items listed by at least one faction (default `true`); `false` also lists
-    /// catalogue items nobody sells, without a price.
+    /// Only items listed by at least one selected faction (default `true`); `false` also
+    /// lists catalogue items nobody sells, without a price.
     #[param(default = true)]
     pub listed_only: Option<bool>,
+    /// Comma-separated subset of `alliance`, `horde` and `neutral` (default: all three).
+    /// Everything derived across factions counts only the selected ones: `lowest_price`,
+    /// `spread` (`null` unless two selected factions list the item), `listed_only`, the
+    /// price filters and the `price`, `quantity`, `sold_per_day` and `spread` sorts. The
+    /// three faction objects of a row always carry their real figures. An empty list, an
+    /// unknown or a repeated name, or a sort on the price of a faction that is not selected
+    /// is a 400.
+    pub factions: Option<String>,
     /// Sort column (default `name`).
     pub sort: Option<RulesetSortColumn>,
     /// Descending order (default `false`).
@@ -82,6 +90,7 @@ pub struct RulesetItemsQuery {
 #[derive(Debug, Clone)]
 pub struct RulesetItemsRequest {
     pub filter: ItemFilter,
+    pub factions: FactionSelection,
     pub sort: RulesetItemSort,
     pub desc: bool,
     pub page: Page,
@@ -100,6 +109,35 @@ const fn sort_of(column: RulesetSortColumn) -> RulesetItemSort {
     }
 }
 
+/// The selected factions of `factions=a,b`; every name must be known and appear once.
+fn selection(raw: Option<&str>) -> Result<FactionSelection, ApiError> {
+    let Some(raw) = raw else { return Ok(FactionSelection::all()) };
+    let mut chosen = Vec::new();
+    for name in raw.split(',') {
+        let faction = name.parse::<Faction>().map_err(|_| {
+            ApiError::invalid(
+                "factions",
+                "must be a comma-separated list of alliance, horde, neutral",
+            )
+        })?;
+        if chosen.contains(&faction) {
+            return Err(ApiError::invalid("factions", format!("{faction} is listed twice")));
+        }
+        chosen.push(faction);
+    }
+    Ok(FactionSelection::of(&chosen))
+}
+
+/// A sort on one faction's price needs that faction to be selected.
+fn check_sort(sort: RulesetItemSort, factions: &FactionSelection) -> Result<(), ApiError> {
+    match sort {
+        RulesetItemSort::Price(faction) if !factions.selects(faction) => {
+            Err(ApiError::invalid("sort", format!("price_{faction} needs {faction} in factions")))
+        }
+        _ => Ok(()),
+    }
+}
+
 impl QueryParams for RulesetItemsQuery {
     type Request = RulesetItemsRequest;
 
@@ -115,9 +153,13 @@ impl QueryParams for RulesetItemsQuery {
             price_max: self.price_max,
             listed_only: self.listed_only,
         })?;
+        let factions = selection(self.factions.as_deref())?;
+        let sort = sort_of(self.sort.unwrap_or(RulesetSortColumn::Name));
+        check_sort(sort, &factions)?;
         Ok(RulesetItemsRequest {
             filter,
-            sort: sort_of(self.sort.unwrap_or(RulesetSortColumn::Name)),
+            factions,
+            sort,
             desc: self.desc.unwrap_or(false),
             page: page(self.page, self.size)?,
         })
@@ -228,6 +270,54 @@ mod tests {
         assert_eq!((request.filter.price_min, request.filter.price_max), (Some(1), Some(9)));
         assert!(!request.filter.listed_only, "listed_only");
         assert_eq!(request.page, Page { page: 2, size: 10 }, "page");
+    }
+
+    fn failed_param(raw: &str) -> String {
+        match items(raw) {
+            Err(ApiError::Invalid { param, .. }) => param,
+            other => panic!("{raw}: expected a 400, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn factions_are_a_comma_separated_subset_and_default_to_all() {
+        assert_eq!(items("").unwrap().factions, FactionSelection::all(), "absent is all three");
+        assert_eq!(
+            items("factions=neutral,alliance").unwrap().factions,
+            FactionSelection::of(&[Faction::Alliance, Faction::Neutral]),
+            "order does not matter"
+        );
+        assert_eq!(
+            items("factions=horde").unwrap().factions,
+            FactionSelection::of(&[Faction::Horde]),
+            "one"
+        );
+    }
+
+    #[test]
+    fn a_bad_faction_list_is_a_400_naming_the_parameter() {
+        for raw in [
+            "factions=",
+            "factions=orc",
+            "factions=horde,horde",
+            "factions=horde,",
+            "factions=alliance,,horde",
+            "factions=Horde",
+        ] {
+            assert_eq!(failed_param(raw), "factions", "{raw}");
+        }
+    }
+
+    #[test]
+    fn a_price_sort_of_an_unselected_faction_is_a_400_naming_the_sort() {
+        assert_eq!(
+            failed_param("factions=horde&sort=price_alliance"),
+            "sort",
+            "alliance is not selected"
+        );
+        let ok = items("factions=horde&sort=price_horde").unwrap();
+        assert_eq!(ok.sort, RulesetItemSort::Price(Faction::Horde), "a selected faction is fine");
+        assert!(items("factions=horde&sort=price").is_ok(), "the lowest-price sort is always fine");
     }
 
     fn deals(raw: &str) -> Result<RulesetDealsRequest, ApiError> {

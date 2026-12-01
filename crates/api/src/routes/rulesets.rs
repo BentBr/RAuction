@@ -2,6 +2,7 @@
 
 use actix_web::{get, web};
 use rauction_domain::ItemId;
+use rauction_domain::views::RulesetItemQuery;
 use rauction_persistence::read::{list_ruleset_items, ruleset_item, rulesets};
 
 use crate::dto::{RulesetDto, RulesetItemDetailDto, RulesetItemDto};
@@ -72,9 +73,15 @@ pub async fn list_rulesets(
 /// the three prices and `spread` the highest minus the lowest over the factions that list the
 /// item (`null` when fewer than two do): the price difference between factions in copper.
 /// The price filters apply to `lowest_price`; `listed_only` (default) means listed by at least
-/// one faction. `sort=spread` and `sort=price_alliance|price_horde|price_neutral` sort by
+/// one faction. The optional `factions` parameter (comma-separated `alliance`, `horde`,
+/// `neutral`; default all three) selects the factions that count for everything derived
+/// across factions: `lowest_price`, `spread` (`null` unless two selected factions list the
+/// item), `listed_only`, the price filters and the `price`, `quantity`, `sold_per_day` and
+/// `spread` sorts. The three faction objects stay present with their real figures so the
+/// client decides which columns to show. A sort on the price of a faction that is not
+/// selected is a 400. `sort=spread` and `sort=price_alliance|price_horde|price_neutral` sort by
 /// those figures, missing values last in either direction; `sort=sold_per_day` uses the sum
-/// of the three factions' estimates (the slowest sort). Items without a catalogue name are
+/// of the selected factions' estimates (the slowest sort). Items without a catalogue name are
 /// called `Item #<id>`. Listings and history stay per market: ask the faction's house.
 #[utoipa::path(
     get,
@@ -97,16 +104,14 @@ pub async fn list_items(
 ) -> Result<ApiResponse<Vec<RulesetItemDto>>, ApiError> {
     let key = path.into_inner();
     state.require_ruleset(&key).await?;
-    let (rows, total) = list_ruleset_items(
-        &state.db,
-        &key,
-        &request.filter,
-        request.sort,
-        request.desc,
-        request.page,
-        state.today(),
-    )
-    .await?;
+    let query = RulesetItemQuery {
+        filter: request.filter,
+        factions: request.factions,
+        sort: request.sort,
+        desc: request.desc,
+    };
+    let (rows, total) =
+        list_ruleset_items(&state.db, &key, &query, request.page, state.today()).await?;
     Ok(ApiResponse::page(
         rows.into_iter().map(RulesetItemDto::from).collect(),
         meta(request.page, total),

@@ -214,7 +214,7 @@
           "deals"
         ],
         "summary": "Suggested buys of a market, most profitable first.",
-        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings. The result is cached per market and parameters until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.",
+        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it). The result is cached per market and parameters until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.",
         "operationId": "list_deals",
         "parameters": [
           {
@@ -1063,7 +1063,7 @@
           "deals"
         ],
         "summary": "Suggested buys of the three markets of a ruleset, merged and ranked, most profitable first.",
-        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.",
+        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. The `settings`\nobject next to `data` and `meta` has the five thresholds actually used (`applied`) and the\nserver `defaults`; the auction house cut is not part of it. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.",
         "operationId": "list_ruleset_deals",
         "parameters": [
           {
@@ -1230,7 +1230,7 @@
           "rulesets"
         ],
         "summary": "The items of a ruleset, one row per item with the figures of all three factions.",
-        "description": "Each row carries the catalogue fields and three objects, `alliance`, `horde` and\n`neutral`, always present: the faction's house, the lowest price over all variants of the\nitem listed there (`null` when it is not listed), the units listed over all variants (0\nwhen not listed) and the estimated sold per day of that house (the last 14 complete UTC\ndays, floored once, 0 without data; estimated, not observed). Each faction object is the\nrow the market's own item list would show for the item. `lowest_price` is the lowest of\nthe three prices and `spread` the highest minus the lowest over the factions that list the\nitem (`null` when fewer than two do): the price difference between factions in copper.\nThe price filters apply to `lowest_price`; `listed_only` (default) means listed by at least\none faction. `sort=spread` and `sort=price_alliance|price_horde|price_neutral` sort by\nthose figures, missing values last in either direction; `sort=sold_per_day` uses the sum\nof the three factions' estimates (the slowest sort). Items without a catalogue name are\ncalled `Item #<id>`. Listings and history stay per market: ask the faction's house.",
+        "description": "Each row carries the catalogue fields and three objects, `alliance`, `horde` and\n`neutral`, always present: the faction's house, the lowest price over all variants of the\nitem listed there (`null` when it is not listed), the units listed over all variants (0\nwhen not listed) and the estimated sold per day of that house (the last 14 complete UTC\ndays, floored once, 0 without data; estimated, not observed). Each faction object is the\nrow the market's own item list would show for the item. `lowest_price` is the lowest of\nthe three prices and `spread` the highest minus the lowest over the factions that list the\nitem (`null` when fewer than two do): the price difference between factions in copper.\nThe price filters apply to `lowest_price`; `listed_only` (default) means listed by at least\none faction. The optional `factions` parameter (comma-separated `alliance`, `horde`,\n`neutral`; default all three) selects the factions that count for everything derived\nacross factions: `lowest_price`, `spread` (`null` unless two selected factions list the\nitem), `listed_only`, the price filters and the `price`, `quantity`, `sold_per_day` and\n`spread` sorts. The three faction objects stay present with their real figures so the\nclient decides which columns to show. A sort on the price of a faction that is not\nselected is a 400. `sort=spread` and `sort=price_alliance|price_horde|price_neutral` sort by\nthose figures, missing values last in either direction; `sort=sold_per_day` uses the sum\nof the selected factions' estimates (the slowest sort). Items without a catalogue name are\ncalled `Item #<id>`. Listings and history stay per market: ask the faction's house.",
         "operationId": "list_items",
         "parameters": [
           {
@@ -1305,7 +1305,7 @@
           {
             "name": "price_min",
             "in": "query",
-            "description": "Lowest price in copper (inclusive) of the item's lowest price across the three\nfactions.",
+            "description": "Lowest price in copper (inclusive) of the item's lowest price across the selected\nfactions.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1316,7 +1316,7 @@
           {
             "name": "price_max",
             "in": "query",
-            "description": "Highest price in copper (inclusive) of the item's lowest price across the three\nfactions.",
+            "description": "Highest price in copper (inclusive) of the item's lowest price across the selected\nfactions.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1327,11 +1327,20 @@
           {
             "name": "listed_only",
             "in": "query",
-            "description": "Only items listed by at least one faction (default `true`); `false` also lists\ncatalogue items nobody sells, without a price.",
+            "description": "Only items listed by at least one selected faction (default `true`); `false` also\nlists catalogue items nobody sells, without a price.",
             "required": false,
             "schema": {
               "type": "boolean",
               "default": true
+            }
+          },
+          {
+            "name": "factions",
+            "in": "query",
+            "description": "Comma-separated subset of `alliance`, `horde` and `neutral` (default: all three).\nEverything derived across factions counts only the selected ones: `lowest_price`,\n`spread` (`null` unless two selected factions list the item), `listed_only`, the\nprice filters and the `price`, `quantity`, `sold_per_day` and `spread` sorts. The\nthree faction objects of a row always carry their real figures. An empty list, an\nunknown or a repeated name, or a sort on the price of a faction that is not selected\nis a 400.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1645,10 +1654,11 @@
       },
       "DealListBody": {
         "type": "object",
-        "description": "Envelope of the suggested buys.",
+        "description": "Envelope of the suggested buys: the rows, the paging block and the thresholds used.",
         "required": [
           "data",
-          "meta"
+          "meta",
+          "settings"
         ],
         "properties": {
           "data": {
@@ -1659,6 +1669,70 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DealSettingsDto"
+          }
+        }
+      },
+      "DealSettingsDto": {
+        "type": "object",
+        "description": "The thresholds a suggested-buys request was scored with next to the server defaults, so a\nclient can show which value applies when a setting is left empty.",
+        "required": [
+          "applied",
+          "defaults"
+        ],
+        "properties": {
+          "applied": {
+            "$ref": "#/components/schemas/DealThresholdsDto",
+            "description": "The values used for this request: what it gave, the defaults for the rest."
+          },
+          "defaults": {
+            "$ref": "#/components/schemas/DealThresholdsDto",
+            "description": "The server's `DEALS_*` settings."
+          }
+        }
+      },
+      "DealThresholdsDto": {
+        "type": "object",
+        "description": "The five thresholds of the suggested buys. The auction house cut is not one of them: it is\nnot a request setting.",
+        "required": [
+          "min_discount_bps",
+          "min_sold_per_day",
+          "max_share_bps",
+          "window_days",
+          "min_days"
+        ],
+        "properties": {
+          "max_share_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The quantity to buy is capped at this share of the estimated sold per day, in basis\npoints.",
+            "minimum": 0
+          },
+          "min_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Days of history an item needs.",
+            "minimum": 0
+          },
+          "min_discount_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Cheap listings are at or below the reference price minus this share, in basis points.",
+            "minimum": 0
+          },
+          "min_sold_per_day": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minimum estimated units sold per day.",
+            "minimum": 0
+          },
+          "window_days": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Complete UTC days the reference price and the sold estimate look back.",
+            "minimum": 0
           }
         }
       },
@@ -2347,10 +2421,11 @@
       },
       "RulesetDealListBody": {
         "type": "object",
-        "description": "Envelope of the ruleset's suggested buys.",
+        "description": "Envelope of the ruleset's suggested buys: the rows, the paging block and the thresholds used.",
         "required": [
           "data",
-          "meta"
+          "meta",
+          "settings"
         ],
         "properties": {
           "data": {
@@ -2361,6 +2436,9 @@
           },
           "meta": {
             "$ref": "#/components/schemas/PageMeta"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/DealSettingsDto"
           }
         }
       },
