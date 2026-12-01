@@ -116,7 +116,7 @@ scans stay per market). Success is `{ data, meta? }` with
 price but quantity and sold per day over all variants. Suggested buys are scored in the API from
 `deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
 Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
-`fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans is built; the others show a placeholder
+`fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans, Items and Item are built; Deals shows a placeholder
 until built). A ruleset picker in the header lets the user choose a game ruleset and shows its three houses. Prices render as
 gold, silver, copper. The frontend is served by nginx, which also proxies `/api/` to the API.
 

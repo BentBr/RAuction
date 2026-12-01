@@ -30,8 +30,8 @@ The app runs as the `fe` compose service (nginx serving the build, `/api/` proxi
 ## Stack
 
 Vue 3, Vuetify (dark theme default, SVG icons from `@mdi/js`), TypeScript, Vite, pnpm, Pinia, vue-router,
-vue-query, openapi-fetch, vue-i18n (English only), vitest with happy-dom. Chart.js with vue-chartjs is added
-when the first chart is built (knip rejects unused dependencies). Not used: Playwright, d3.
+vue-query, openapi-fetch, vue-i18n (English only), vitest with happy-dom. Chart.js with vue-chartjs for the price charts
+(`plugins/charts.ts` registers only the parts in use). Not used: Playwright, d3.
 
 ## Layout (`fe/src`, layers import downward only)
 
@@ -41,11 +41,11 @@ when the first chart is built (knip rejects unused dependencies). Not used: Play
   (one vue-query hook per call: `useRulesets`, `useScans`, `useHealth`), `rulesetListings.ts` (which rulesets have listings, their total).
 - `stores/`: Pinia for client state only. `ruleset.ts` holds the selected game ruleset key, persisted in `localStorage`
   (`rauction.ruleset`; `reconcile` runs only on a loaded list: it keeps the key while the ruleset is listed with listings, else takes the first one that has some, so a loading or failed list never clears the stored choice). `theme.ts` holds `light` or `dark` (`rauction.theme`, first visit follows `prefers-color-scheme`); `useApplyTheme` puts it on Vuetify, the page background and the browser theme colour.
-- `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is), `useDocumentTitle`, `useFactionLabel` (faction name and cities), `useSelectedRuleset` (the picked ruleset from store and query), `useRulesetQueryReset` (drops `RULESET_SCOPED_QUERY` keys, `page` and `faction`, from the URL when the user changes ruleset; a list view with another ruleset-scoped filter adds its key there), `useFactionFilter` (`?faction=` of a ruleset's houses; default first non-empty, junk or a missing house falls back).
-- `utils/`: `money.ts` (`formatMoney`), `time.ts`, `number.ts`, `query.ts` (`parseIntParam`), `quality.ts` (`qualityVar`), `faction.ts` (`FACTIONS`, `parseFaction`), `duration.ts` (`formatMicrosAsMs`, `formatAge`), `safeStorage.ts`.
-- `components/common/`: `MoneyText` (dash for a non-finite number), `ItemIcon` (36 px, quality border, placeholder), `TimeText`,
+- `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is), `useDocumentTitle`, `useFactionLabel` (faction name and cities), `useSelectedRuleset` (the picked ruleset from store and query), `useRulesetQueryReset` (drops `RULESET_SCOPED_QUERY` keys, `page`, `faction` and `variant`, from the URL when the user changes ruleset; a list view with another ruleset-scoped filter adds its key there), `useFactionFilter` (`?faction=` of a ruleset's houses; default first non-empty or the view's `preferred` faction, junk or a missing house falls back), `useItemFilters` (the item list filters in the URL, any change resets `page`), `useItemVariant` (`?variant=`, default the cheapest listed one), `useHistoryRange` (`?range=`, default week), `useDebouncedText`, `useMoneyText` (copper as text for chart axes), `useChartColors` (faction, text and grid colours of the active theme, so charts follow a theme change), `usePageTitle` (a page names its own document title, e.g. the item name).
+- `utils/`: `money.ts` (`formatMoney`), `time.ts`, `number.ts`, `query.ts` (`parseIntParam`), `quality.ts` (`qualityVar`), `faction.ts` (`FACTIONS`, `parseFaction`), `duration.ts` (`formatMicrosAsMs`, `formatAge`), `safeStorage.ts`, `itemFilters.ts` (parse, serialise and validate the item list filters), `itemFigures.ts` (cheapest faction, totals), `history.ts` (`buildHistorySeries` merges the three factions' histories on their timestamps, gaps as `null`), `variants.ts`. `api/rulesetItemQuery.ts` turns the filters into the API query (`null` when the level range contradicts itself, so no request is sent).
+- `components/common/`: `CopperInput` (gold, silver and copper fields bound as copper), `FactionToggle` (choose one of the three houses), `MoneyText` (dash for a non-finite number), `ItemIcon` (36 px, quality border, placeholder), `TimeText`,
   `FactionChip` (faction name in its colour, cities as tooltip and `aria-label`), `QueryState` (loading, error with retry, empty and content in one wrapper; with `hasData` a failed refetch keeps the data and shows a compact warning with retry), `ApiErrorAlert` (used by `QueryState`: code to `errors.*` key). `components/layout/`: `AppShell`, `RulesetPicker` (one option per ruleset with listings), `ThemeSwitch`.
-- `views/`: one file per page (`ScansView` with a faction toggle, `HealthView`; Deals, Items and Item show `PendingView` until built). `router/index.ts`: `/deals`, `/items`,
+- `components/items/` (filters, table, price cell) and `components/item/` (faction cards, variant select, price history charts, listings) belong to `ItemsView` and `ItemView`. `views/`: one file per page (`ScansView` and `ItemView` with a faction toggle, `ItemsView` with server-side filters and sort, `HealthView`; Deals shows `PendingView` until built). `router/index.ts`: `/deals`, `/items`,
   `/items/:itemId`, `/scans`, `/health`, `/` redirects to `/deals`.
 - `design-system/`: `theme.ts` is the only place with colours (dark and light theme tokens incl. `quality-*`, `money-*` and `faction-*`); components use theme
   colours or `rgb(var(--v-theme-...))` (lint rule `local/no-raw-color`). `i18n/en/*.ts`: messages by area.
@@ -93,4 +93,5 @@ Layout: tables scroll inside their container, the page itself never scrolls side
 | `Cannot find module '@/api/schema'` | Run `openapi-codegen`; the file is generated and git-ignored. |
 | Type errors after an API change | `fe/openapi.json` changed: rerun `openapi-codegen`, then fix the call sites. |
 | `any` or `!` rejected | Narrow the type or use a guard. |
-| Chart shows copper | Convert to gold (`15000` copper is `1.5`). |
+| Chart axis shows copper | Format prices with `useMoneyText` (gold, silver, copper text), never as a bare number. |
+| Chart colours stay after a theme change | Read them from `useChartColors`, not from constants. |
