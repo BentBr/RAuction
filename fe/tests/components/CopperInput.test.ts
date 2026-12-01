@@ -166,6 +166,17 @@ describe('CopperInput', () => {
         expect(inputs.map((input) => input.element.value)).toEqual(['2', '', ''])
     })
 
+    it('resyncs on an outside change to an amount it reported that was never echoed', async () => {
+        const { wrapper, inputs } = await mountInput(null)
+        await inputs[1]?.setValue('1')
+        await settle()
+        expect(emitted(wrapper)).toEqual([100])
+        await vi.advanceTimersByTimeAsync(5000)
+        await inputs[1]?.setValue('15')
+        await wrapper.setProps({ modelValue: 100 })
+        expect(inputs.map((input) => input.element.value)).toEqual(['', '1', ''])
+    })
+
     it('keeps what is typed after a commit when the echo of that commit arrives', async () => {
         const { wrapper, inputs } = await mountInput(null)
         await inputs[1]?.setValue('1')

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedCall } from '@/composables/useDebouncedCall'
+import { useEchoGuard } from '@/composables/useEchoGuard'
 import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
 
 /**
@@ -49,15 +50,15 @@ const messages = computed(() => [
     ...(props.errorMessages ?? []),
 ])
 
-/** The last amount reported, until the model echoes it back. */
-let reported: { amount: number | null } | null = null
+/** The last amount reported, until the model echoes it back (or the echo window ends). */
+const { expectEcho, isEcho } = useEchoGuard<number | null>()
 
 const { schedule, flush, cancel } = useDebouncedCall(
     () => {
         if (notWhole.value) return
         const amount = combine(fields.value)
         if (amount === props.modelValue) return
-        reported = { amount }
+        expectEcho(amount)
         emit('update:modelValue', amount)
     },
     300,
@@ -69,9 +70,7 @@ const { schedule, flush, cancel } = useDebouncedCall(
 watch(
     () => props.modelValue,
     (next) => {
-        const echo = reported !== null && reported.amount === next
-        reported = null
-        if (echo) return
+        if (isEcho(next)) return
         if (notWhole.value || combine(fields.value) !== next) {
             cancel()
             fields.value = split(next)
