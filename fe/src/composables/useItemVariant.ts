@@ -1,7 +1,9 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { resolveVariant } from '@/utils/variants'
+
+import { useQueryPatch, withoutKeys } from './useQueryPatch'
 
 /**
  * Which variant of an item a page shows, kept in the URL (`?variant=b:5,12742`). A variant the item
@@ -10,7 +12,7 @@ import { resolveVariant } from '@/utils/variants'
  */
 export function useItemVariant(variants: MaybeRefOrGetter<readonly string[]>, fallback: MaybeRefOrGetter<string>) {
     const route = useRoute()
-    const router = useRouter()
+    const { replaceQuery } = useQueryPatch()
 
     const requested = computed(() => {
         const raw = route.query['variant']
@@ -19,11 +21,8 @@ export function useItemVariant(variants: MaybeRefOrGetter<readonly string[]>, fa
     })
     const variant = computed(() => resolveVariant(requested.value, toValue(variants), toValue(fallback)))
 
-    async function setVariant(next: string): Promise<void> {
-        const rest = { ...route.query }
-        delete rest['variant']
-        delete rest['page']
-        await router.replace({ query: { ...rest, variant: next } })
+    function setVariant(next: string): Promise<void> {
+        return replaceQuery((latest) => ({ ...withoutKeys(latest, ['variant', 'page']), variant: next }))
     }
 
     return { variant, setVariant }

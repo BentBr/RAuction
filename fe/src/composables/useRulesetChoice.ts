@@ -1,7 +1,8 @@
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { useRulesetStore } from '@/stores/ruleset'
 
+import { useQueryPatch, withoutKeys } from './useQueryPatch'
 import { RULESET_SCOPED_QUERY } from './useRulesetQueryReset'
 
 /**
@@ -13,7 +14,7 @@ import { RULESET_SCOPED_QUERY } from './useRulesetQueryReset'
 export function useRulesetChoice() {
     const store = useRulesetStore()
     const route = useRoute()
-    const router = useRouter()
+    const { replaceQuery } = useQueryPatch()
 
     return async function chooseRuleset(key: string): Promise<void> {
         const scoped = RULESET_SCOPED_QUERY.some((name) => name in route.query)
@@ -21,12 +22,7 @@ export function useRulesetChoice() {
             store.setRuleset(key)
             return
         }
-        const query = Object.fromEntries(
-            Object.entries(route.query).filter(
-                ([name]) => !RULESET_SCOPED_QUERY.some((scopedName) => scopedName === name),
-            ),
-        )
-        await router.replace({ query })
+        await replaceQuery((latest) => withoutKeys(latest, RULESET_SCOPED_QUERY))
         store.setRuleset(key)
     }
 }

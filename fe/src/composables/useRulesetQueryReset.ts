@@ -1,7 +1,9 @@
 import { watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import { useRulesetStore } from '@/stores/ruleset'
+
+import { useQueryPatch, withoutKeys } from './useQueryPatch'
 
 /** Query keys that belong to one ruleset's lists; a view that adds a list filter adds its key here. */
 export const RULESET_SCOPED_QUERY = ['page', 'faction', 'variant'] as const
@@ -16,15 +18,14 @@ export const RULESET_SCOPED_QUERY = ['page', 'faction', 'variant'] as const
 export function useRulesetQueryReset(keys: readonly string[] = RULESET_SCOPED_QUERY): void {
     const store = useRulesetStore()
     const route = useRoute()
-    const router = useRouter()
+    const { replaceQuery } = useQueryPatch()
 
     watch(
         () => store.rulesetKey,
         async (next, previous) => {
             if (previous === null || next === previous) return
             if (!keys.some((key) => key in route.query)) return
-            const query = Object.fromEntries(Object.entries(route.query).filter(([key]) => !keys.includes(key)))
-            await router.replace({ query })
+            await replaceQuery((latest) => withoutKeys(latest, keys))
         },
     )
 }

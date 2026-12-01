@@ -252,12 +252,12 @@ describe('ScansView faction toggle', () => {
         expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(113))
     })
 
-    it('drops the faction from the URL when the default is chosen again', async () => {
+    it('writes the faction to the URL also when it is the default', async () => {
         respondWith([scan(1)])
         const { wrapper, router } = await mountScans('/scans?faction=horde')
         await buttons(wrapper)[0]?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(router.currentRoute.value.query).toEqual({ faction: 'alliance' })
         })
     })
 

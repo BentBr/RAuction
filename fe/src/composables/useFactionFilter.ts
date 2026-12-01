@@ -1,21 +1,24 @@
 import { computed, type MaybeRefOrGetter, toValue } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 import type { Faction } from '@/api/types'
 import { FACTIONS, parseFaction } from '@/utils/faction'
+
+import { useQueryPatch, withoutKeys } from './useQueryPatch'
 
 /**
  * Which house of a ruleset a view shows, kept in the URL (`?faction=horde`). The default is the
  * first faction whose house has listings; a value that is junk or names a house the ruleset does
  * not have falls back to it. A view can name another default with `preferred` (used when that
- * house exists). A new choice starts again at the first page.
+ * house exists). A choice is always written to the URL, also when it is the default, so it survives
+ * a reload and a change of the ruleset's default; it starts again at the first page.
  */
 export function useFactionFilter<M extends { faction: Faction; empty: boolean }>(
     markets: MaybeRefOrGetter<readonly M[]>,
     preferred: MaybeRefOrGetter<Faction | null> = null,
 ) {
     const route = useRoute()
-    const router = useRouter()
+    const { replaceQuery } = useQueryPatch()
 
     const byFaction = computed(() => new Map(toValue(markets).map((market) => [market.faction, market])))
     const available = computed<Faction[]>(() => FACTIONS.filter((faction) => byFaction.value.has(faction)))
@@ -30,11 +33,8 @@ export function useFactionFilter<M extends { faction: Faction; empty: boolean }>
     })
     const market = computed(() => (faction.value === null ? undefined : byFaction.value.get(faction.value)))
 
-    async function setFaction(next: Faction): Promise<void> {
-        const rest = { ...route.query }
-        delete rest['faction']
-        delete rest['page']
-        await router.replace({ query: { ...rest, ...(next === fallback.value ? {} : { faction: next }) } })
+    function setFaction(next: Faction): Promise<void> {
+        return replaceQuery((latest) => ({ ...withoutKeys(latest, ['faction', 'page']), faction: next }))
     }
 
     return { faction, market, available, setFaction }
