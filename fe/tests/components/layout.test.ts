@@ -172,7 +172,7 @@ describe('AppShell', () => {
         await flushPromises()
         expect(wrapper.text()).toContain('PvP')
         expect(wrapper.get('label.v-label').text()).toBe('Ruleset')
-        expect(wrapper.get('.v-field--active, .v-field--dirty').exists()).toBe(true)
+        expect(wrapper.find('.v-field--active, .v-field--dirty').exists()).toBe(true)
     })
 
     it('sets the document title per route', async () => {
