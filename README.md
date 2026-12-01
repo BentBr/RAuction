@@ -248,8 +248,7 @@ requests share one computation.
 
 ## Frontend
 
-The frontend (`fe/`) is a Vue 3, Vuetify and TypeScript single-page app: pages Deals, Items and Item
-(not built yet), Scans (one auction house of the selected ruleset at a time, chosen by faction) and Health (API,
+The frontend (`fe/`) is a Vue 3, Vuetify and TypeScript single-page app: pages Deals (suggested buys with a faction filter and optional thresholds), Items, Item, Scans (one auction house of the selected ruleset at a time, chosen by faction) and Health (API,
 database and scanner state), a ruleset picker in the header, prices as gold, silver and copper, sold figures
 labelled as estimated. Node, pnpm and every other tool run in the compose `node` service (profile
 `tools`) through `./scripts/fe-in-container.sh <pnpm script>`, never on the host:
