@@ -1,0 +1,87 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT items.name AS \"name?\", NULLIF(items.quality, '') AS quality, items.level AS \"level?\", items.required_level AS \"required_level?\", NULLIF(items.icon_url, '') AS icon_url, NULLIF(items.class_id, -1) AS class_id, NULLIF(items.subclass_id, -1) AS subclass_id, (items.id IS NOT NULL OR EXISTS (SELECT 1 FROM listings WHERE item_id = $1) OR EXISTS (SELECT 1 FROM item_daily WHERE item_id = $1)) AS \"known!\" FROM (SELECT $1::int4 AS id) wanted LEFT JOIN items ON items.id = wanted.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "quality",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "level?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "required_level?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "required_level"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "icon_url",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "class_id",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "subclass_id",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "known!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      true,
+      true,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "53cc9c9766f1992c177be020e9974901370fd4fba7156fc99c760513375d14f8"
+}

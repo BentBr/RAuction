@@ -1,6 +1,7 @@
-//! The read side: the queries a read-only API serves. Every query is scoped to
-//! one house, takes the time it needs as a parameter and maps rows into the
-//! plain view types of `rauction_domain::views`.
+//! The read side: the queries a read-only API serves.
+//!
+//! Every query is scoped to one house (except the item catalogue ones), takes the time it
+//! needs as a parameter and maps rows into the plain view types of `rauction_domain::views`.
 
 mod categories;
 mod deals;
@@ -14,6 +15,7 @@ mod rulesets;
 mod scans;
 mod search;
 mod sold;
+mod tooltip;
 mod window;
 
 pub use categories::categories;
@@ -28,3 +30,4 @@ pub use ruleset_item::ruleset_item;
 pub use ruleset_items::list_ruleset_items;
 pub use rulesets::{ruleset_houses, rulesets};
 pub use scans::recent_scans;
+pub use tooltip::item_tooltip;
