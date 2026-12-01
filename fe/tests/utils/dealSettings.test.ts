@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
     dealSettingsToApi,
+    defaultText,
     discountTenths,
     EMPTY_DEAL_SETTINGS,
     formatTenths,
@@ -129,5 +130,59 @@ describe('formatTenths', () => {
         [333, '33.3'],
     ])('%i reads %s', (tenths, text) => {
         expect(formatTenths(tenths)).toBe(text)
+    })
+})
+
+const DEFAULTS = {
+    min_discount_bps: 2500,
+    min_sold_per_day: 20,
+    max_share_bps: 2050,
+    window_days: 14,
+    min_days: 5,
+}
+
+describe('defaultText', () => {
+    it('writes the default of a field in the unit the field shows', () => {
+        expect(defaultText('minDiscount', DEFAULTS)).toBe('25')
+        expect(defaultText('minSold', DEFAULTS)).toBe('20')
+        expect(defaultText('windowDays', DEFAULTS)).toBe('14')
+        expect(defaultText('minDays', DEFAULTS)).toBe('5')
+    })
+
+    it('shows one decimal for a percent that is not whole, with integer arithmetic', () => {
+        expect(defaultText('maxShare', DEFAULTS)).toBe('20.5')
+        expect(defaultText('maxShare', { ...DEFAULTS, max_share_bps: 1999 })).toBe('20')
+        expect(defaultText('maxShare', { ...DEFAULTS, max_share_bps: 1234 })).toBe('12.3')
+        expect(defaultText('minDiscount', { ...DEFAULTS, min_discount_bps: 5 })).toBe('0.1')
+    })
+})
+
+describe('validateDealSettings against the defaults', () => {
+    it('checks a lone minimum of days against the default look-back', () => {
+        expect(validateDealSettings(settings({ minDays: '20' }), DEFAULTS)).toEqual({ minDays: 'overDefaultWindow' })
+        expect(validateDealSettings(settings({ minDays: '14' }), DEFAULTS)).toEqual({})
+    })
+
+    it('checks a lone look-back against the default minimum of days', () => {
+        expect(validateDealSettings(settings({ windowDays: '3' }), DEFAULTS)).toEqual({
+            windowDays: 'underDefaultMinDays',
+        })
+        expect(validateDealSettings(settings({ windowDays: '5' }), DEFAULTS)).toEqual({})
+    })
+
+    it('does not compare against defaults that are not known yet', () => {
+        expect(validateDealSettings(settings({ minDays: '20' }), null)).toEqual({})
+        expect(validateDealSettings(settings({ minDays: '20' }))).toEqual({})
+    })
+
+    it('compares two typed values with each other, not with the defaults', () => {
+        expect(validateDealSettings(settings({ windowDays: '3', minDays: '2' }), DEFAULTS)).toEqual({})
+        expect(validateDealSettings(settings({ windowDays: '3', minDays: '5' }), DEFAULTS)).toEqual({
+            minDays: 'order',
+        })
+    })
+
+    it('reports a range error before an order error', () => {
+        expect(validateDealSettings(settings({ minDays: '99' }), DEFAULTS)).toEqual({ minDays: 'range' })
     })
 })

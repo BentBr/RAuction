@@ -3,36 +3,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import type { RulesetDeal } from '@/api/types'
-import DealsView from '@/views/DealsView.vue'
 
 import { NO_VALUE } from '@/utils/duration'
 
 import { rulesetDeal } from '../helpers/fixtures'
-import { mountApp, withRuleset, pageQuery, switchRuleset } from '../helpers/mount'
+import { dealCalls as dealCallsOf, DEALS, lastDealQuery, mountDealsPage, respondDeals } from '../helpers/dealsPage'
+import { pageQuery, switchRuleset } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
-const DEALS = '/api/v1/rulesets/{key}/deals'
-
-function respond(deals: RulesetDeal[], total = deals.length): void {
-    get.mockResolvedValue({ data: { data: deals, meta: { page: 1, size: 50, total } } })
+const respond = (deals: RulesetDeal[], total = deals.length): void => {
+    respondDeals(get, deals, total)
 }
-
-function dealCalls(): { params: { path: { key: string }; query: Record<string, unknown> } }[] {
-    return get.mock.calls.filter(([path]) => path === DEALS).map(([, options]) => options)
-}
-
-function lastQuery(): Record<string, unknown> {
-    return dealCalls().at(-1)?.params.query ?? {}
-}
-
-async function mountDeals(route = '/deals', rulesetKey: string | null = 'pvp') {
-    if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
-    const result = await mountApp(DealsView, { route: rulesetKey === null ? route : withRuleset(route, rulesetKey) })
-    await flushPromises()
-    return result
-}
+const dealCalls = () => dealCallsOf(get)
+const lastQuery = () => lastDealQuery(get)
+const mountDeals = mountDealsPage
 
 describe('DealsView', () => {
     beforeEach(() => {
@@ -206,13 +192,18 @@ describe('DealsView filters', () => {
         expect(wrapper.text()).toContain('A Horde or Alliance player can also buy in the neutral Blackwater house.')
     })
 
-    it('keeps the settings collapsed with server defaults as placeholders when none is set', async () => {
+    it('keeps the settings collapsed, with the server defaults as placeholders, when none is set', async () => {
         const { wrapper } = await mountDeals()
         const panel = wrapper.get('.v-expansion-panel')
         expect(panel.classes()).not.toContain('v-expansion-panel--active')
         const inputs = wrapper.findAll('.deal-settings input')
-        expect(inputs).toHaveLength(5)
-        expect(inputs.every((input) => input.attributes('placeholder') === 'Server default')).toBe(true)
+        expect(inputs.map((input) => input.attributes('placeholder'))).toEqual([
+            'Default: 25',
+            'Default: 20',
+            'Default: 20',
+            'Default: 14',
+            'Default: 5',
+        ])
     })
 
     it('opens the settings when one is set', async () => {
@@ -266,7 +257,7 @@ describe('DealsView filters', () => {
 
     function rejectWith(param: string | undefined, message = 'rejected by the server'): void {
         get.mockImplementation((path: string) =>
-            path === '/api/v1/rulesets/{key}/deals'
+            path === DEALS
                 ? Promise.reject(
                       new ApiError(400, {
                           code: 'invalid_parameter',

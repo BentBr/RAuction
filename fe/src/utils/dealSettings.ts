@@ -5,7 +5,21 @@ export type DealField = (typeof DEAL_FIELDS)[number]
 /** What the user typed per field, in the unit the form shows (percent, units, days). Empty means unset. */
 export type DealSettings = Record<DealField, string>
 
-export type DealFieldError = 'range' | 'order'
+/**
+ * Why a field cannot be sent: out of `range`; `order` (both days fields typed, the minimum above the
+ * look-back); or one of the two typed against the other's server default (`overDefaultWindow` on
+ * the minimum of days, `underDefaultMinDays` on the look-back).
+ */
+export type DealFieldError = 'range' | 'order' | 'overDefaultWindow' | 'underDefaultMinDays'
+
+/** The server defaults the form compares against and shows; the same five values the API reports. */
+export interface DealDefaults {
+    min_discount_bps: number
+    min_sold_per_day: number
+    max_share_bps: number
+    window_days: number
+    min_days: number
+}
 
 interface FieldSpec {
     /** URL query key. */
@@ -80,16 +94,53 @@ function valueOf(settings: DealSettings, field: DealField): number | null {
     return value >= spec.min && value <= spec.max ? value : null
 }
 
-/** Which fields cannot be sent, and why. A minimum of days above the look-back is an `order` error. */
-export function validateDealSettings(settings: DealSettings): Partial<Record<DealField, DealFieldError>> {
+/**
+ * Which fields cannot be sent, and why. A minimum of days above the look-back is an error; when
+ * only one of the two is typed it is compared with the other's server default (once known).
+ */
+export function validateDealSettings(
+    settings: DealSettings,
+    defaults: DealDefaults | null = null,
+): Partial<Record<DealField, DealFieldError>> {
     const errors: Partial<Record<DealField, DealFieldError>> = {}
     for (const field of DEAL_FIELDS) {
         if (settings[field] !== '' && valueOf(settings, field) === null) errors[field] = 'range'
     }
     const window = valueOf(settings, 'windowDays')
     const days = valueOf(settings, 'minDays')
-    if (errors.minDays === undefined && window !== null && days !== null && days > window) errors.minDays = 'order'
+    if (window !== null && days !== null) {
+        if (days > window) errors.minDays = 'order'
+    } else if (defaults !== null) {
+        if (days !== null && settings.windowDays === '' && days > defaults.window_days) {
+            errors.minDays = 'overDefaultWindow'
+        }
+        if (window !== null && settings.minDays === '' && window < defaults.min_days) {
+            errors.windowDays = 'underDefaultMinDays'
+        }
+    }
     return errors
+}
+
+/** Basis points as a percent: whole when it is, else with one decimal (rounded half up, integers only). */
+function bpsAsPercent(bps: number): string {
+    const tenths = Math.floor((bps + 5) / 10)
+    return tenths % 10 === 0 ? String(tenths / 10) : formatTenths(tenths)
+}
+
+/** The server default of a field as the form shows it (percent for the percent fields). */
+export function defaultText(field: DealField, defaults: DealDefaults): string {
+    switch (field) {
+        case 'minDiscount':
+            return bpsAsPercent(defaults.min_discount_bps)
+        case 'maxShare':
+            return bpsAsPercent(defaults.max_share_bps)
+        case 'minSold':
+            return String(defaults.min_sold_per_day)
+        case 'windowDays':
+            return String(defaults.window_days)
+        case 'minDays':
+            return String(defaults.min_days)
+    }
 }
 
 /** The API values of the set settings, keyed by API parameter (percent as basis points). */

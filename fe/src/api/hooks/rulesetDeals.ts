@@ -3,7 +3,7 @@ import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
-import type { Page, RulesetDeal, RulesetDealQuery } from '../types'
+import type { DealPage, RulesetDealQuery } from '../types'
 import { unwrap } from '../unwrap'
 
 const STALE_MS = 60_000
@@ -26,13 +26,13 @@ export function useRulesetDeals(
             queryKey: ['rulesetDeals', selection, { page, size }],
             enabled: key !== null && query !== null,
             staleTime: STALE_MS,
-            placeholderData: keepPreviousWhileSame<Page<RulesetDeal>>(selection),
-            queryFn: async (): Promise<Page<RulesetDeal>> => {
+            placeholderData: keepPreviousWhileSame<DealPage>(selection),
+            queryFn: async (): Promise<DealPage> => {
                 if (key === null || query === null) throw new Error('no ruleset selected')
                 const body = await unwrap(
                     client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query } }),
                 )
-                return { items: body.data, meta: body.meta }
+                return { items: body.data, meta: body.meta, settings: body.settings }
             },
         }
     })

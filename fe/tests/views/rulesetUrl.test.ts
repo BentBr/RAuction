@@ -5,7 +5,7 @@ import AppShell from '@/components/layout/AppShell.vue'
 import RulesetPicker from '@/components/layout/RulesetPicker.vue'
 import { useRulesetStore } from '@/stores/ruleset'
 
-import { ruleset } from '../helpers/fixtures'
+import { DEAL_SETTINGS, ruleset } from '../helpers/fixtures'
 import { mountApp } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
@@ -17,7 +17,9 @@ const RULESETS = [ruleset('pvp', { name: 'PvP' }), ruleset('normal', { name: 'No
 function respond(): void {
     get.mockImplementation((path: string) => {
         const list = path === '/api/v1/rulesets' ? RULESETS : []
-        return Promise.resolve({ data: { data: list, meta: { page: 1, size: 50, total: list.length } } })
+        return Promise.resolve({
+            data: { data: list, meta: { page: 1, size: 50, total: list.length }, settings: DEAL_SETTINGS },
+        })
     })
 }
 

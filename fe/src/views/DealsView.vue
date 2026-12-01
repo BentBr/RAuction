@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { DealThresholds } from '@/api/types'
 import { useRulesetDeals } from '@/api/hooks/rulesetDeals'
 import { toDealQuery } from '@/api/dealQuery'
 import { dealRejection } from '@/api/dealRejection'
@@ -15,12 +16,23 @@ import { useActiveRuleset } from '@/composables/useActiveRuleset'
 
 const { t } = useI18n()
 const activeRuleset = useActiveRuleset()
-const { faction, settings } = useDealFilters()
 const { page, size } = usePagination()
 
-const query = computed(() => toDealQuery(faction.value, settings.value, page.value, size.value))
+// The server defaults come with every response and do not depend on the selection, so the last
+// ones stay while another selection loads; before the first response there are none.
+const defaults = ref<DealThresholds | null>(null)
+const { faction, settings } = useDealFilters(defaults)
+
+const query = computed(() => toDealQuery(faction.value, settings.value, page.value, size.value, defaults.value))
 const deals = useRulesetDeals(activeRuleset, query)
 const { data } = deals
+watch(
+    () => data.value?.settings.defaults,
+    (latest) => {
+        if (latest !== undefined) defaults.value = latest
+    },
+    { immediate: true },
+)
 
 // The server knows the limits of the settings; its complaint about one belongs to that setting.
 const rejection = computed(() => dealRejection(deals.error.value))
@@ -32,7 +44,7 @@ const invalidSettings = computed(() => query.value === null)
         <h1 class="text-h6">{{ t('deals.title') }}</h1>
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
         <RulesetGate>
-            <DealFilters :rejection="rejection" />
+            <DealFilters :rejection="rejection" :defaults="defaults" />
             <v-alert v-if="invalidSettings" type="warning" density="compact" :text="t('deals.fixSettings')" />
             <QueryState
                 v-else-if="rejection === null"
