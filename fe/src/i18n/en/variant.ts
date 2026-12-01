@@ -1,4 +1,4 @@
-import type { VariantStat } from '@/utils/variantStats'
+import type { StatDto } from '@/api/types'
 
 export default {
     variant: {
@@ -25,6 +25,6 @@ export default {
             shadow_resistance: 'Shadow resistance',
             nature_resistance: 'Nature resistance',
             arcane_resistance: 'Arcane resistance',
-        } satisfies Record<VariantStat, string>,
+        } satisfies Record<StatDto, string>,
     },
 }

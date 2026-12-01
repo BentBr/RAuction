@@ -60,9 +60,9 @@ const cheapest = computed<FactionKey[]>(() => {
 </script>
 
 <template>
-    <h2 v-if="variant !== null && variant !== undefined" class="faction-cards__variant text-subtitle-1 mb-2">
+    <p v-if="variant !== null && variant !== undefined" class="faction-cards__variant text-subtitle-1 mb-2">
         {{ variantText(variant, variantLabel ?? null) }}
-    </h2>
+    </p>
     <div class="faction-cards mb-4">
         <v-card v-for="faction in FACTIONS" :key="faction" variant="outlined" class="pa-3" :data-faction="faction">
             <div class="d-flex align-center justify-space-between ga-2 mb-2">

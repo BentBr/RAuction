@@ -59,7 +59,7 @@ const variantLabel = computed(() => labels.value.get(variant.value) ?? null)
 usePageTitle(() => {
     const name = item.value?.name ?? null
     const suffix = variantLabel.value?.name ?? null
-    return name === null || suffix === null ? name : `${name} ${suffix}`
+    return name === null || suffix === null ? name : t('item.documentTitle', { name, variant: suffix })
 })
 
 const houses = computed(() => ({

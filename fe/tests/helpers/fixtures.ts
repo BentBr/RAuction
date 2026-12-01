@@ -15,7 +15,6 @@ import type {
     RulesetMarket,
     Scan,
 } from '@/api/types'
-import type { VariantLabel } from '@/utils/variants'
 
 const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
 
@@ -116,7 +115,7 @@ export function rulesetItem(
 }
 
 /** A variant with its own figures; listed at `price` copper or not listed when `null`. */
-export function variant(key: string, price: number | null, label: VariantLabel | null = null): ItemVariant {
+export function variant(key: string, price: number | null, label: ItemVariant['variant_label'] = null): ItemVariant {
     return {
         variant: key,
         variant_label: label,

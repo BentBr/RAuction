@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { createAppI18n } from '@/i18n'
-import { sortVariantOptions, variantLabels, variantText } from '@/utils/variants'
+import { matchesVariant, sortVariantOptions, variantLabels, variantText } from '@/utils/variants'
 
 const i18n = createAppI18n().global
 const text = (key: string, label: Parameters<typeof variantText>[1]) =>
@@ -26,6 +26,13 @@ describe('variantText', () => {
 
     it('shows only the level, capitalised, when nothing else is known', () => {
         expect(text('m:28=5', { name: null, stats: [], level: 16 })).toBe('Level 16')
+    })
+
+    it('shows the stats, with the level when known, for a label without a name', () => {
+        expect(text('b:1', { name: null, stats: ['agility', 'stamina'], level: 16 })).toBe(
+            'Agility, Stamina · level 16',
+        )
+        expect(text('b:1', { name: null, stats: ['spirit'], level: null })).toBe('Spirit')
     })
 
     it('shows the raw key when nothing is known', () => {
@@ -65,5 +72,26 @@ describe('sortVariantOptions', () => {
             ['', null],
         ])
         expect(sortVariantOptions(['e', 'd', 'a', 'b', 'c', ''], labels)).toEqual(['', 'c', 'b', 'a', 'd', 'e'])
+    })
+})
+
+describe('matchesVariant', () => {
+    const title = 'of the Monkey (Agility, Stamina) · level 16'
+
+    it('matches by name, stat or level, ignoring case', () => {
+        expect(matchesVariant(title, 'monkey')).toBe(true)
+        expect(matchesVariant(title, 'STAMINA')).toBe(true)
+        expect(matchesVariant(title, 'level 16')).toBe(true)
+    })
+
+    it('needs every word and ignores surrounding spaces', () => {
+        expect(matchesVariant(title, ' monkey  16 ')).toBe(true)
+        expect(matchesVariant(title, 'monkey 17')).toBe(false)
+        expect(matchesVariant(title, 'whale')).toBe(false)
+    })
+
+    it('matches everything for an empty query', () => {
+        expect(matchesVariant(title, '')).toBe(true)
+        expect(matchesVariant(title, '   ')).toBe(true)
     })
 })

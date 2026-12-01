@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import type { ItemVariant } from '@/api/types'
 import { usePageTitleStore } from '@/stores/pageTitle'
 
 import { factionDetail, rulesetItemDetail, variant } from '../helpers/fixtures'
@@ -12,9 +13,9 @@ vi.mock('vue-chartjs', async () => (await import('../helpers/itemPage')).chartSt
 
 const { respond, mountItem } = itemPage(get)
 
-const MONKEY = { name: 'of the Monkey', stats: ['agility', 'stamina'], level: 16 }
-const BEAR = { name: 'of the Bear', stats: ['stamina'], level: 10 }
-const LEVEL_ONLY = { name: null, stats: [], level: 25 }
+const MONKEY: ItemVariant['variant_label'] = { name: 'of the Monkey', stats: ['agility', 'stamina'], level: 16 }
+const BEAR: ItemVariant['variant_label'] = { name: 'of the Bear', stats: ['stamina'], level: 10 }
+const LEVEL_ONLY: ItemVariant['variant_label'] = { name: null, stats: [], level: 25 }
 
 const named = rulesetItemDetail(
     42,
@@ -76,7 +77,7 @@ describe('ItemView variant names', () => {
         expect(usePageTitleStore(levelOnly.pinia).title).toBe('Bandit Boots')
     })
 
-    it('offers a search field only for more than ten variants, titled by name and level', async () => {
+    it('offers a search field only for more than ten variants, filters the options by name and level', async () => {
         respond({ item: named })
         const few = await mountItem()
         expect(few.wrapper.findComponent({ name: 'VAutocomplete' }).exists()).toBe(false)
@@ -102,10 +103,65 @@ describe('ItemView variant names', () => {
         const { wrapper } = await mountItem()
         const search = wrapper.findComponent({ name: 'VAutocomplete', props: { label: 'Variant' } })
         expect(search.exists()).toBe(true)
-        // Vuetify filters the options by their title, which holds the name and the level.
-        expect(search.props('filterKeys')).toEqual(['title'])
-        const titles = (search.props('items') as { title: string }[]).map((option) => option.title)
-        expect(titles.filter((title) => title.toLowerCase().includes('whale'))).toEqual(['of the Whale · level 14'])
-        expect(titles.filter((title) => title.includes('level 19'))).toEqual(['of the Bear · level 19'])
+        // Vuetify offers each option to the filter with the typed text; the options the filter accepts stay.
+        const options = search.props('items') as { title: string; value: string }[]
+        const customFilter = search.props('customFilter') as (
+            value: string,
+            query: string,
+            item: { raw: { title: string } },
+        ) => boolean
+        const visible = (query: string) =>
+            options.filter((option) => customFilter(option.value, query, { raw: option })).map((o) => o.title)
+        expect(visible('')).toHaveLength(12)
+        expect(visible('whale')).toEqual(['of the Whale · level 14'])
+        expect(visible('level 19')).toEqual(['of the Bear · level 19'])
+    })
+
+    it('shows the raw key as a second line, and as a tooltip everywhere, where two keys read the same', async () => {
+        const twin: ItemVariant['variant_label'] = { name: 'of the Whale', stats: ['spirit'], level: 14 }
+        const item = rulesetItemDetail(
+            42,
+            {
+                alliance: factionDetail(100, [
+                    variant('', 900),
+                    variant('b:7', 100, twin),
+                    variant('b:8', 200, twin),
+                    variant('b:3', 300, MONKEY),
+                ]),
+            },
+            { name: 'Bandit Boots' },
+        )
+        respond({ item })
+        const { wrapper } = await mountItem('/items/42?variant=b%3A8')
+        expect(select(wrapper).props('items')).toEqual([
+            { title: 'Standard', value: '' },
+            { title: 'of the Monkey (Agility, Stamina) · level 16', value: 'b:3' },
+            { title: 'of the Whale (Spirit) · level 14', value: 'b:7', subtitle: 'b:7' },
+            { title: 'of the Whale (Spirit) · level 14', value: 'b:8', subtitle: 'b:8' },
+        ])
+        const chosen = wrapper.get('.variant-select__selection')
+        expect(chosen.attributes('title')).toBe('b:8')
+        expect(chosen.get('.variant-select__key').text()).toBe('b:8')
+        await wrapper.get('.variant-select .v-field').trigger('mousedown')
+        const rows = [...document.body.querySelectorAll('.v-overlay-container .v-list-item')]
+        expect(rows.map((row) => row.querySelector('.v-list-item-subtitle')?.textContent)).toEqual([
+            undefined,
+            undefined,
+            'b:7',
+            'b:8',
+        ])
+        expect(rows.map((row) => row.querySelector('[title]')?.getAttribute('title'))).toEqual([
+            undefined,
+            'b:3',
+            'b:7',
+            'b:8',
+        ])
+    })
+
+    it('keeps the variant out of the page outline', async () => {
+        respond({ item: named })
+        const { wrapper } = await mountItem('/items/42?variant=b%3A3')
+        expect(wrapper.findAll('h1, h2, h3').map((heading) => heading.element.tagName)).toEqual(['H1', 'H2', 'H2'])
+        expect(wrapper.get('.faction-cards__variant').element.tagName).toBe('P')
     })
 })

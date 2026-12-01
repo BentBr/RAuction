@@ -1,10 +1,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import type { Ruleset } from '@/api/types'
 import AppShell from '@/components/layout/AppShell.vue'
 import RulesetPicker from '@/components/layout/RulesetPicker.vue'
+import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
 import { useRulesetStore } from '@/stores/ruleset'
 import { useThemeStore } from '@/stores/theme'
 
@@ -279,14 +281,20 @@ describe('AppShell ruleset change', () => {
         expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde', ruleset: 'pvp' })
     })
 
-    it('leaves a URL without ruleset keys alone', async () => {
+    it('leaves an address without a ruleset to the address sync, whatever the store does', async () => {
+        const Reset = defineComponent({
+            setup() {
+                useRulesetQueryReset()
+                return () => h('div')
+            },
+        })
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const { router, pinia } = await mountApp(AppShell, { route: '/scans?size=25' })
-        await flushPromises()
+        const { router, pinia } = await mountApp(Reset, { route: '/scans?size=25' })
         const replace = vi.spyOn(router, 'replace')
         useRulesetStore(pinia).setRuleset('normal')
         await flushPromises()
         expect(replace).not.toHaveBeenCalled()
+        expect(router.currentRoute.value.query).toEqual({ size: '25' })
     })
 })
 

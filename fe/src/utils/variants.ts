@@ -28,18 +28,28 @@ function statText(stat: string, { t, has }: VariantTranslator): string {
 
 /**
  * How a variant reads: "Standard" for the plain item, "of the Monkey (Agility, Stamina) · level 16"
- * for a named one (the stats and the level only when known), "Level 16" when only the level is
- * known and the raw key when nothing is.
+ * for a named one, "Agility, Stamina · level 16" when only stats are known and "Level 16" when only
+ * the level is; the stats and the level appear only when known. The raw key shows when nothing is known.
  */
 export function variantText(key: string, label: MaybeVariantLabel, translator: VariantTranslator): string {
     const { t } = translator
     if (key === '') return t('variant.standard')
     if (label === null) return key
     const { name, stats, level } = label
-    if (name === null) return level === null ? key : t('variant.levelOnly', { level })
     const joined = stats.map((stat) => statText(stat, translator)).join(t('variant.listSeparator'))
-    const head = stats.length === 0 ? name : t('variant.named', { name, stats: joined })
-    return level === null ? head : `${head}${t('common.separator')}${t('variant.level', { level })}`
+    const head = name === null ? joined : stats.length === 0 ? name : t('variant.named', { name, stats: joined })
+    if (level === null) return head === '' ? key : head
+    if (head === '') return t('variant.levelOnly', { level })
+    return `${head}${t('common.separator')}${t('variant.level', { level })}`
+}
+
+/** Whether an option's text matches a search: every word of the query appears in it, ignoring case. */
+export function matchesVariant(title: string, query: string): boolean {
+    const text = title.toLowerCase()
+    return query
+        .toLowerCase()
+        .split(/\s+/)
+        .every((word) => text.includes(word))
 }
 
 /** The label of each variant over the factions (the first one known wins), keyed by variant. */
