@@ -70,14 +70,18 @@ impl Entry {
 /// What one computation came to; every request that waited for it gets the same outcome.
 type Outcome = Result<Arc<Vec<Deal>>, ApiError>;
 
-/// One computation per key: the first request fills it, the others wait for it.
+/// One computation per key and scan: the first request fills it, the others wait for it. The
+/// scan is part of the key, so a request for a newer scan never joins an older computation.
 type Gate = Arc<OnceCell<Outcome>>;
+
+/// What a gate belongs to: the parameters and the scan the deals are computed for.
+type GateKey = (DealKey, Option<ScanId>);
 
 /// Removes the gate of a key once the last request using it is done, however it ends
 /// (a result, a failure or a dropped request).
 struct GateGuard<'a> {
     cache: &'a DealCache,
-    key: &'a DealKey,
+    key: &'a GateKey,
     /// Left empty after the drop has handed the gate back.
     gate: Gate,
 }
@@ -92,7 +96,7 @@ impl Drop for GateGuard<'_> {
 #[derive(Debug, Default)]
 pub struct DealCache {
     entries: Mutex<HashMap<DealKey, Entry>>,
-    gates: Mutex<HashMap<DealKey, Gate>>,
+    gates: Mutex<HashMap<GateKey, Gate>>,
 }
 
 impl DealCache {
@@ -136,8 +140,10 @@ impl DealCache {
     }
 
     /// The cached deals for `key`, or the result of `load`, which runs once however many
-    /// identical requests arrive meanwhile: the others wait and get its result, a failure
-    /// included. A failure is not cached; the next request after it tries again. A request
+    /// identical requests (same parameters and scan) arrive meanwhile: the others wait and get
+    /// its result, a failure included. A failure goes only to the requests that were already
+    /// waiting when the computation ended; it is not cached and a request arriving afterwards
+    /// computes again. A request
     /// dropped mid-computation hands the computation to a waiting request, and leaves
     /// nothing behind when there is none.
     ///
@@ -157,37 +163,54 @@ impl DealCache {
         if let Some(hit) = self.lookup(&key, scan, now) {
             return Ok(hit);
         }
-        let guard = GateGuard { cache: self, key: &key, gate: self.gate(&key) };
+        let gate_key = (key.clone(), scan);
+        let guard = GateGuard { cache: self, key: &gate_key, gate: self.gate(&gate_key) };
         guard
             .gate
             .get_or_init(|| async {
-                if let Some(hit) = self.lookup(&key, scan, now) {
-                    return Ok(hit);
-                }
-                let deals = Arc::new(load().await?);
-                self.store(key.clone(), scan, now, Arc::clone(&deals));
-                Ok(deals)
+                let outcome = match self.lookup(&key, scan, now) {
+                    Some(hit) => Ok(hit),
+                    None => load().await.map(|deals| {
+                        let deals = Arc::new(deals);
+                        self.store(key, scan, now, Arc::clone(&deals));
+                        deals
+                    }),
+                };
+                // From here on a new request starts its own computation; the requests that
+                // already hold this gate still get its outcome.
+                self.detach(&gate_key, &guard.gate);
+                outcome
             })
             .await
             .clone()
     }
 
-    fn gates(&self) -> MutexGuard<'_, HashMap<DealKey, Gate>> {
+    fn gates(&self) -> MutexGuard<'_, HashMap<GateKey, Gate>> {
         self.gates.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn gate(&self, key: &DealKey) -> Gate {
+    fn gate(&self, key: &GateKey) -> Gate {
         let mut gates = self.gates();
         Arc::clone(gates.entry(key.clone()).or_default())
     }
 
-    /// Hand a request's `gate` back and forget it when no other request holds it. The
-    /// request's own reference is dropped under the lock, so two requests finishing at once
-    /// cannot both see the other's reference and leave the entry behind.
-    fn release(&self, key: &DealKey, gate: Gate) {
+    /// Stop new requests from joining `gate`, once its computation has ended.
+    fn detach(&self, key: &GateKey, gate: &Gate) {
         let mut gates = self.gates();
+        if gates.get(key).is_some_and(|held| Arc::ptr_eq(held, gate)) {
+            gates.remove(key);
+        }
+    }
+
+    /// Hand a request's `gate` back and forget it when no other request holds it (and it is
+    /// still the one registered for `key`). The request's own reference is dropped under the
+    /// lock, so two requests finishing at once cannot both see the other's reference and leave
+    /// the entry behind.
+    fn release(&self, key: &GateKey, gate: Gate) {
+        let mut gates = self.gates();
+        let registered = gates.get(key).is_some_and(|held| Arc::ptr_eq(held, &gate));
         drop(gate);
-        if gates.get(key).is_some_and(|held| Arc::strong_count(held) <= 1) {
+        if registered && gates.get(key).is_some_and(|held| Arc::strong_count(held) <= 1) {
             gates.remove(key);
         }
     }
@@ -370,6 +393,65 @@ mod tests {
             })
             .await;
         assert!(next.is_ok(), "the next request computes normally");
+    }
+
+    #[tokio::test]
+    async fn a_request_for_a_newer_scan_does_not_join_the_computation_of_an_older_one() {
+        let cache = DealCache::default();
+        let newer_calls = std::sync::atomic::AtomicUsize::new(0);
+        let older = cache.get_or_compute(key(14), Some(ScanId(1)), T0, || async {
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            Ok::<Vec<Deal>, ApiError>(Vec::new())
+        });
+        let newer = async {
+            tokio::task::yield_now().await;
+            cache
+                .get_or_compute(key(14), Some(ScanId(2)), T0, || async {
+                    newer_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    Ok::<Vec<Deal>, ApiError>(Vec::new())
+                })
+                .await
+        };
+
+        let (a, b) = tokio::join!(older, newer);
+
+        assert!(a.is_ok() && b.is_ok(), "both answered");
+        assert_eq!(
+            newer_calls.load(std::sync::atomic::Ordering::SeqCst),
+            1,
+            "the newer scan computed for itself instead of taking the older result"
+        );
+        assert_eq!(cache.pending(), 0, "no gate is left behind");
+    }
+
+    #[tokio::test]
+    async fn a_failure_goes_only_to_requests_that_were_already_waiting() {
+        let cache = DealCache::default();
+        let failing = || async {
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            Err::<Vec<Deal>, ApiError>(ApiError::Unavailable)
+        };
+        let never_called = || async { Ok::<Vec<Deal>, ApiError>(Vec::new()) };
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        let mut leader = Box::pin(cache.get_or_compute(key(14), Some(ScanId(1)), T0, failing));
+        assert!(leader.as_mut().poll(&mut cx).is_pending(), "the leader is computing");
+        let mut waiter = Box::pin(cache.get_or_compute(key(14), Some(ScanId(1)), T0, never_called));
+        assert!(waiter.as_mut().poll(&mut cx).is_pending(), "the waiter waits for it");
+
+        let led = leader.await;
+        let late = cache
+            .get_or_compute(key(14), Some(ScanId(1)), T0, || async {
+                Ok::<Vec<Deal>, ApiError>(Vec::new())
+            })
+            .await;
+        let shared = waiter.await;
+
+        assert!(matches!(led, Err(ApiError::Unavailable)), "the leader fails");
+        assert!(matches!(shared, Err(ApiError::Unavailable)), "the waiter shares the failure");
+        assert!(late.is_ok(), "a request arriving afterwards computes itself: {late:?}");
+        assert_eq!(cache.pending(), 0, "no gate is left behind");
     }
 
     #[test]
