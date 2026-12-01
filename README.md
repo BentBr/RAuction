@@ -243,7 +243,7 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/health` | Always 200 while the API process is up (so the container healthcheck means "the API runs"): `{ status: "ok" \| "degraded", version, db_ok, db_latency_us, server_duration_us, scanner_ok, last_check_age_seconds, last_scan_age_seconds, request_id }`. Durations are integer microseconds measured in the API (`db_latency_us` is the round trip of a probe query, `server_duration_us` the whole handler). The scanner counts as alive (`scanner_ok`) when some market was successfully checked (found unchanged or stored; a failed check does not count, so during a Blizzard outage the age grows although the scanner runs) less than twice `SCAN_INTERVAL_SECONDS` ago; the ages are the seconds since the newest successful check of any market and since the newest successful scan, both `null` before there is data or when the database failed (then `scanner_ok` is false). `status` is `degraded` when `db_ok` or `scanner_ok` is false. The probe and the scanner-state read are each cut off after one second (a slow or unreachable database gives `db_ok` false, still 200); `db_ok` reflects the probe alone, so when only the scanner-state read fails `db_ok` stays true, the ages are `null` and the status is `degraded` |
 | `/rulesets` | The configured game rulesets in configuration order, each `{ key, name, markets }` with its houses by faction (`alliance`, `horde`, `neutral`): `house_id`, `faction`, `name`, per kind (items, commodities) the listing count, last checked and last modified time, and `empty` |
 | `/rulesets/{key}/items` | One row per item with the three factions side by side: `alliance`, `horde` and `neutral` objects `{ house_id, min_price, quantity, estimated_sold_per_day }` (always present, `min_price` null when not listed there; the figures of that market's own item list), plus `lowest_price` and `spread` (highest minus lowest faction price in copper, null with fewer than two listing factions). Query as the market list, plus `sort` `price` (lowest), `price_alliance`, `price_horde`, `price_neutral`, `spread`, and `factions`, a comma-separated subset of `alliance`, `horde`, `neutral` (default all three; empty, unknown or repeated names are a 400). Only the selected factions count for `lowest_price`, `spread` (null unless two selected factions list the item), `listed_only`, the price filters and the `price`, `quantity`, `sold_per_day` and `spread` sorts; the three faction objects keep their real figures, and a sort on the price of a faction that is not selected is a 400. Each faction's figures come from that house's newest successful scan, however old it is; a house that was never scanned reads like "not listed" (null price, quantity 0), and `/rulesets` carries each house's `last_checked_at` and `last_modified_at` to tell the two apart |
-| `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity and estimated sold per day) |
+| `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity, estimated sold per day and `variant_label`) |
 | `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals, each house scored with its own cut; reuses the per-market cache. The response has a `settings` object next to `data` and `meta`: `{ applied, defaults }`, each with `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days`, `min_days` (integers; the cut is not a request setting) |
 | `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
@@ -279,6 +279,22 @@ scanner and the migrator connect normally.
 
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
+
+### Variant names
+
+Every variant row of the item detail routes and every deal row carries `variant_label`: `null`, or
+`{ name, stats, level }` with the suffix name (`of the Monkey`), the stats it gives (`agility`,
+`stamina`) and the level the item is scaled to. The raw key (`b:12721;m:28=5240`) stays the identifier
+everywhere, also in the `variant` query parameter, and is what to show when `variant_label` is `null`
+(the plain item, or ids the bundled table does not know).
+
+Blizzard's API has no route that names bonus lists or content tuning ids, so the names come from the
+game client's own data tables (`ItemBonus`, `ItemNameDescription`, `ContentTuning`) as published by
+wago.tools for one game build. They are compiled into the API from
+`crates/domain/data/variant_names.tsv`, are English only, and are not part of Blizzard's API. After a
+game patch run `rdt variant-names [build]` (`./scripts/variant-names.sh`), review the diff of the
+table and commit it; the same build always produces the same file. The table is game data owned by
+Blizzard Entertainment (see `LICENSING.md`).
 
 ## Frontend
 

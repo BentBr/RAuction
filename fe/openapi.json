@@ -1579,6 +1579,7 @@
           "quality",
           "icon_url",
           "variant",
+          "variant_label",
           "buy_up_to",
           "quantity",
           "cost",
@@ -1649,6 +1650,17 @@
           "variant": {
             "type": "string",
             "description": "Variant key; empty for the plain item."
+          },
+          "variant_label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VariantLabelDto",
+                "description": "What the key means (suffix name, stats, scaled level); `null` for the plain item and\nfor keys the bundled game data does not know."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -2848,6 +2860,7 @@
         "description": "One variant of an item (the same item ID with different suffix or bonus data).",
         "required": [
           "variant",
+          "variant_label",
           "min_price",
           "quantity",
           "estimated_sold_per_day"
@@ -2874,6 +2887,55 @@
           "variant": {
             "type": "string",
             "description": "Variant key: sorted bonus lists as `b:5,12742`, modifiers as `m:28=5238`, joined\nwith `;`; empty for the plain item."
+          },
+          "variant_label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VariantLabelDto",
+                "description": "What the key means (suffix name, stats, scaled level); `null` for the plain item and\nfor keys the bundled game data does not know. The raw key stays the identifier."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VariantLabelDto": {
+        "type": "object",
+        "description": "A readable description of a variant key, from the game client data tables (English).",
+        "required": [
+          "name",
+          "stats",
+          "level"
+        ],
+        "properties": {
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The level the item is scaled to; `null` when the key has no known scaling.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The suffix text, such as `of the Monkey`; `null` when the table has no name for the key."
+          },
+          "stats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The stats of the suffix, such as `agility` and `stamina`; stats without a verified\nmeaning are left out, so the list can be empty.",
+            "example": [
+              "agility",
+              "stamina"
+            ]
           }
         }
       }

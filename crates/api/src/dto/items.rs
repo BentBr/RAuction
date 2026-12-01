@@ -4,6 +4,8 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
+use super::variant_label::{VariantLabelDto, label_of};
+
 /// The shown name of an item: the catalogue name, or `Item #<id>` when it has none.
 #[must_use]
 pub fn display_name(item: ItemId, name: &str) -> String {
@@ -63,6 +65,10 @@ pub struct VariantDto {
     /// Variant key: sorted bonus lists as `b:5,12742`, modifiers as `m:28=5238`, joined
     /// with `;`; empty for the plain item.
     pub variant: String,
+    /// What the key means (suffix name, stats, scaled level); `null` for the plain item and
+    /// for keys the bundled game data does not know. The raw key stays the identifier.
+    #[schema(required = true)]
+    pub variant_label: Option<VariantLabelDto>,
     /// The lowest unit price of this variant in copper; `null` when nobody sells it.
     #[schema(required = true)]
     pub min_price: Option<i64>,
@@ -79,6 +85,7 @@ impl From<&ItemRow> for VariantDto {
     fn from(row: &ItemRow) -> Self {
         Self {
             variant: row.variant.as_str().to_owned(),
+            variant_label: label_of(&row.variant),
             min_price: row.min_price,
             quantity: row.quantity,
             estimated_sold_per_day: row.sold_per_day,

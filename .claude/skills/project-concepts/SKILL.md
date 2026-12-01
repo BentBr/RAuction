@@ -79,6 +79,12 @@ The same item ID can differ hugely in value (suffixes, bonus lists, cages). Each
 with `;`, empty when none. Statistics, daily rows, history and deals key on item ID plus variant.
 Commodities have no variant.
 
+Readable names: a small table of game client data (bonus list id to suffix name and stats, content tuning id,
+modifier type 28, to level), as published by wago.tools for one game build, is committed as
+`crates/domain/data/variant_names.tsv` and compiled into `rauction-domain` (`describe(key)`). The API returns it as
+`variant_label` next to the raw key; unknown ids give `null` and the raw key is shown. English only, not Blizzard API
+data; regenerate after a game patch with `rdt variant-names`.
+
 ## Sold estimate (always labelled "estimated")
 
 Minimum remaining time per bucket: SHORT 0, MEDIUM 30 min, LONG 2 h, VERY_LONG 12 h. A listing missing

@@ -8,6 +8,7 @@ mod items;
 mod markets;
 mod rulesets;
 mod scans;
+mod variant_label;
 
 pub use categories::{CategoryDto, SubclassDto};
 pub use deals::{DealDto, DealSettingsDto, DealThresholdsDto};
@@ -19,3 +20,4 @@ pub use rulesets::{
     RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto,
 };
 pub use scans::{ScanDto, ScanErrorKind};
+pub use variant_label::VariantLabelDto;
