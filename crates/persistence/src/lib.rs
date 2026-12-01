@@ -12,7 +12,7 @@ pub mod read;
 mod scan_sql;
 pub mod scan_writer;
 
-pub use error::{InstallationKey, PersistenceError};
+pub use error::PersistenceError;
 pub use installation::ensure_installation;
 pub use markets::MarketRow;
 pub use pool::{ConnectOptions, Db, connect, connect_with};

@@ -15,8 +15,6 @@ pub const DEFAULT_HOUSE_SETS: &str =
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallationSettings {
     pub region: String,
-    /// The ruleset of Blizzard's route path (1 `PvP`, 2 Normal, 3 Roleplay, 15 Roleplay `PvP`).
-    pub ruleset_id: i32,
     /// The rulesets to scan, in configuration order, each with its three houses.
     pub house_sets: Vec<HouseSetting>,
 }
@@ -26,17 +24,12 @@ pub struct InstallationSettings {
 struct Raw {
     #[serde(rename = "bnet_region", default = "default_region")]
     region: String,
-    #[serde(rename = "bnet_ruleset_id", default = "default_ruleset_id")]
-    ruleset_id: i32,
     #[serde(rename = "bnet_house_sets", default = "default_house_sets")]
     house_sets: String,
 }
 
 fn default_region() -> String {
     "eu".to_owned()
-}
-const fn default_ruleset_id() -> i32 {
-    1
 }
 fn default_house_sets() -> String {
     DEFAULT_HOUSE_SETS.to_owned()
@@ -62,11 +55,7 @@ impl InstallationSettings {
         } else {
             raw.house_sets.as_str()
         };
-        Ok(Self {
-            region: raw.region,
-            ruleset_id: raw.ruleset_id,
-            house_sets: parse_house_sets(text)?,
-        })
+        Ok(Self { region: raw.region, house_sets: parse_house_sets(text)? })
     }
 }
 
@@ -78,7 +67,7 @@ mod tests {
     #[test]
     fn defaults_are_eu_and_the_four_known_rulesets() {
         let s = InstallationSettings::from_map(&HashMap::new()).unwrap();
-        assert_eq!((s.region.as_str(), s.ruleset_id), ("eu", 1), "region and route ruleset");
+        assert_eq!(s.region, "eu", "region");
         let sets: Vec<(&str, [i32; 3])> =
             s.house_sets.iter().map(|h| (h.key.as_str(), h.houses())).collect();
         assert_eq!(
@@ -110,11 +99,9 @@ mod tests {
     }
 
     #[test]
-    fn a_ruleset_that_is_not_a_number_is_rejected() {
-        let m = test_map(&[("BNET_RULESET_ID", "pvp")]);
-        assert!(InstallationSettings::from_map(&m).is_err(), "not a number");
-        let valid = test_map(&[("BNET_RULESET_ID", "15")]);
-        assert_eq!(InstallationSettings::from_map(&valid).unwrap().ruleset_id, 15, "override");
+    fn the_route_ruleset_is_not_part_of_the_installation() {
+        let m = test_map(&[("BNET_RULESET_ID", "not-a-number")]);
+        assert!(InstallationSettings::from_map(&m).is_ok(), "only the Blizzard client reads it");
     }
 
     #[test]

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE markets SET ruleset = NULL, faction = NULL WHERE (ruleset IS NOT NULL OR faction IS NOT NULL) AND house_id <> ALL($1::int4[])",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbaf908969621c211697ebcfd007b095b987eb9c864c3dad42e8806e9bb1b911"
+}

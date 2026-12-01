@@ -3,7 +3,11 @@
 
 use time::OffsetDateTime;
 
-use crate::{HouseId, ItemId, ScanId, Variant};
+pub use crate::ruleset_views::{
+    FactionFigures, PerFaction, RulesetHouses, RulesetItemDetail, RulesetItemRow, RulesetItemSort,
+    RulesetRow,
+};
+use crate::{Faction, HouseId, ItemId, ScanId, Variant};
 
 /// The largest page the read queries serve.
 pub const MAX_PAGE_SIZE: u32 = 100;
@@ -156,6 +160,10 @@ pub struct ScanRow {
 pub struct MarketOverview {
     pub house_id: HouseId,
     pub name: String,
+    /// The configured ruleset key; `None` for a house no configured set names.
+    pub ruleset: Option<String>,
+    /// The faction of the house within its ruleset; `None` together with `ruleset`.
+    pub faction: Option<Faction>,
     pub items_listing_count: i32,
     pub commodities_listing_count: i32,
     pub items_checked_at: Option<OffsetDateTime>,

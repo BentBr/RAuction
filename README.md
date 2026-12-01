@@ -196,7 +196,7 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 `docker compose up -d --build api` runs the read-only HTTP API (after the migrator). Locally it is
 `http://api.rauction.docker` (Swagger UI under `/api/docs`, the OpenAPI JSON under
 `/api/openapi.json`); inside the compose network `http://api:8080`. It checks the installation
-(`BNET_REGION`, `BNET_RULESET_ID`) against the database at start and refuses to run on a mismatch.
+(`BNET_REGION`) against the database at start and refuses to run on a mismatch.
 Only `GET` is served. The image carries no curl: `docker compose exec api rauction-api --get
 /api/v1/markets` asks the running API and prints the body.
 

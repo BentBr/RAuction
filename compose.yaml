@@ -106,7 +106,7 @@ services:
 
     # The read-only HTTP API (Swagger UI under /api/docs). Reads DATABASE_URL (from the
     # shared anchor) and passes on the optional API_CORS_ORIGINS, DEALS_*, AH_CUT_BPS and
-    # BNET_REGION / BNET_RULESET_ID / BNET_HOUSE_SETS values of .env; publishes no host port, dinghy routes
+    # BNET_REGION / BNET_HOUSE_SETS values of .env; publishes no host port, dinghy routes
     # api.rauction.docker to it.
     api:
         build:
@@ -117,7 +117,6 @@ services:
             # Only non-secret settings reach the API; the Blizzard credentials stay with
             # the scanner. The defaults repeat those of crates/config.
             BNET_REGION: ${BNET_REGION:-eu}
-            BNET_RULESET_ID: ${BNET_RULESET_ID:-1}
             # Empty means the default sets of crates/config.
             BNET_HOUSE_SETS: ${BNET_HOUSE_SETS:-}
             # Empty: the frontend is served from the same origin (nginx proxies /api), so no

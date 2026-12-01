@@ -1,37 +1,31 @@
 use sqlx::PgPool;
 
-use crate::error::{InstallationKey, PersistenceError};
+use crate::error::PersistenceError;
 
-/// Make sure this database serves exactly `region` and `ruleset_id`.
+/// Make sure this database serves exactly `region`.
 ///
-/// Stores the pair when the database is new. Idempotent for the same pair.
+/// Stores the region when the database is new. Idempotent for the same region. The rulesets
+/// of a region are all scanned into the same database, so nothing about them is stored.
 ///
 /// # Errors
-/// [`PersistenceError::InstallationMismatch`] when a different pair is stored,
+/// [`PersistenceError::InstallationMismatch`] when a different region is stored,
 /// [`PersistenceError::Sqlx`] on database failure.
-pub async fn ensure_installation(
-    pool: &PgPool,
-    region: &str,
-    ruleset_id: i32,
-) -> Result<(), PersistenceError> {
+pub async fn ensure_installation(pool: &PgPool, region: &str) -> Result<(), PersistenceError> {
     let mut tx = pool.begin().await?;
     sqlx::query!(
-        "INSERT INTO installation (region, ruleset_id) VALUES ($1, $2) \
-         ON CONFLICT (only_row) DO NOTHING",
+        "INSERT INTO installation (region) VALUES ($1) ON CONFLICT (only_row) DO NOTHING",
         region,
-        ruleset_id,
     )
     .execute(&mut *tx)
     .await?;
-    let stored =
-        sqlx::query!("SELECT region, ruleset_id FROM installation").fetch_one(&mut *tx).await?;
+    let stored = sqlx::query!("SELECT region FROM installation").fetch_one(&mut *tx).await?;
     tx.commit().await?;
 
-    if stored.region == region && stored.ruleset_id == ruleset_id {
+    if stored.region == region {
         return Ok(());
     }
     Err(PersistenceError::InstallationMismatch {
-        stored: InstallationKey { region: stored.region, ruleset_id: stored.ruleset_id },
-        configured: InstallationKey { region: region.to_owned(), ruleset_id },
+        stored: stored.region,
+        configured: region.to_owned(),
     })
 }

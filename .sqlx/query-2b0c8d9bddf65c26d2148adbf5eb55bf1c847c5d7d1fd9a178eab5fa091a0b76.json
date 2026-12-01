@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE markets m SET ruleset = a.ruleset, faction = a.faction FROM UNNEST($1::int4[], $2::text[], $3::text[]) AS a(house_id, ruleset, faction) WHERE m.house_id = a.house_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b0c8d9bddf65c26d2148adbf5eb55bf1c847c5d7d1fd9a178eab5fa091a0b76"
+}

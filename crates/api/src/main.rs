@@ -61,15 +61,13 @@ async fn serve() -> anyhow::Result<()> {
     };
     let db =
         Db::connect_with(&database.url, &options).await.context("connecting to the database")?;
-    ensure_installation(&db, &installation.region, installation.ruleset_id)
-        .await
-        .context("checking the installation")?;
+    ensure_installation(&db, &installation.region).await.context("checking the installation")?;
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let state = AppState::new(db, clock, deals);
     let origins = api.cors_origin_list();
     info!(
-        bind = %api.bind, statement_timeout_ms = api.db_statement_timeout_ms, region = %installation.region, ruleset = installation.ruleset_id,
+        bind = %api.bind, statement_timeout_ms = api.db_statement_timeout_ms, region = %installation.region,
         cors_origins = origins.len(), "api started"
     );
     HttpServer::new(move || build_app(state.clone(), &origins))

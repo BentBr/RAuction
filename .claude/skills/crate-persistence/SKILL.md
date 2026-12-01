@@ -17,7 +17,7 @@ harness: `rust-foundations`. The migrator that applies the schema: `crate-migrat
 ## Schema
 
 `migrations/0001_init.sql` and the later numbered files. All timestamps are `timestamptz`, prices
-`bigint` copper. Tables: `installation` (one row), `markets` (house ID, name, checked and modified
+`bigint` copper. Tables: `installation` (one row, the region; `ruleset_id` is nullable and no longer written), `markets` (house ID, name, `ruleset` and `faction` set by the scanner from `BNET_HOUSE_SETS`, null for a house no set names, checked and modified
 times per kind), `scans` (status `ok`, `failed`, `rejected`; unique per house, kind and
 source-modified time where `ok`), `listings` (keyed by house and auction ID), `sales_est`,
 `item_stats`, `item_daily`, `item_classes`, `item_subclasses`, `items`.
@@ -29,9 +29,9 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   sets one). `PersistenceError::is_unavailable()` is true for a pool timeout or closed pool, a lost
   connection and Postgres classes 57 (statement timeout), 08 and 53300: callers answer 503, not 500.
   Binaries that may not depend on sqlx hold a `Db`. A bad URL is `InvalidUrl` and never echoes the URL.
-- `ensure_installation(pool, region, ruleset_id)`: inserts when empty, returns
-  `PersistenceError::InstallationMismatch { stored, configured }` when a different pair is stored.
-- `markets::upsert(houses)`, `markets::list` (`MarketRow`), `markets::touch_checked`.
+- `ensure_installation(pool, region)`: inserts the region when empty, returns
+  `PersistenceError::InstallationMismatch { stored, configured }` (both region texts) when a different region is stored; every ruleset of a region goes into the one database.
+- `markets::upsert(houses)`, `markets::assign_sets(&[HouseAssignment])` (sets ruleset and faction of the configured houses and clears every other market, one transaction), `markets::list` (`MarketRow`, with `ruleset` and `faction`), `markets::touch_checked`.
 - `store_snapshot(...)` returns `ScanResult` (`Stored`, `Duplicate`, `Stale`, `Rejected`);
   `record_failure` writes a `failed` scan row.
 - `catalogue::{upsert_items, upsert_classes, items_missing_icon, set_icon}`: `upsert_items` never
@@ -90,6 +90,7 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
   `days` the days with data, `sold_per_day` rounded down (the gate and the output use the same value); items under `min_days`, `min_sold_per_day`, with a
   reference of 0 or without an active listing at or below `reference - min_discount` are left out.
   `cheapest` is `(unit price, units)` per price ascending. Sorted by item ID and variant.
+- Ruleset reads (`read/rulesets.rs`, `ruleset_items.rs`, `ruleset_item.rs`): `rulesets(db)` the stored markets of every configured ruleset (ordered by key, markets by faction; the API restores configuration order), `ruleset_houses(db, key)` the three houses by faction (`None` for an unknown key), `list_ruleset_items(db, key, &ItemFilter, RulesetItemSort, desc, Page, today)` one row per item with `alliance`/`horde`/`neutral` figures (lowest price over variants and kinds, units, item-level sold per day; no price and 0 units where not listed), `lowest_price` and `spread` (highest minus lowest faction price, `None` unless two factions list it). The price filter and the price sort use the lowest price; `listed_only` means listed by at least one faction; sorts are name, lowest price, one faction's price, quantity, sold per day (sum of the three) and spread, missing values last, ties by item ID. `ruleset_item(db, key, item, today)` composes `item_row` and `item_variants` of each house (known when any house knows the item). Faction figures are loaded for the page only, except when sorting by sold per day.
 - `recent_scans(db, house, limit)` newest first, any status; `scan_log(db, house, Page)` the same paged with the total; `categories(db)` classes with subclasses.
 - `markets_overview(db)`: every market with the listing counts of its newest stored `ok` scan per kind (0 without one) and the recorded check and modified times. `newest_ok_scan(db, house)`: the newest `ok` scan ID of the house (changes only when data is stored; the API cache key). `last_ok_scan_at(db)`: when the newest `ok` scan of any house started (also the API's database probe). `item_row(db, house, item, today)`: the row the list shows for one item (also unsold catalogue items, `None` for an item neither listed nor in the catalogue), so a detail page has the item-level figures. `item_exists(db, house, item)`: a catalogue row (placeholders count), any listing in the house or a daily row. `item_labels(db, &[ItemId])`: catalogue name, quality and icon by item ID, unknown items left out, placeholders with an empty name.
 - Indexes the reads rely on: `item_stats` primary key (scan), `item_stats_key`, `item_daily` primary key

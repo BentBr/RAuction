@@ -31,7 +31,7 @@ const CATALOGUE_RETRY: Duration = Duration::from_hours(1);
 /// Startup failures: database, installation mismatch, HTTP client, settings, signals.
 pub async fn run(settings: Settings) -> Result<(), ScannerError> {
     let db = Db::connect(&settings.database.url).await?;
-    ensure_installation(&db, &settings.blizzard.region, settings.blizzard.ruleset_id).await?;
+    ensure_installation(&db, &settings.blizzard.region).await?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let client =
         Arc::new(BlizzardClient::new(blizzard_config(&settings.blizzard), Arc::clone(&clock))?);
@@ -40,8 +40,7 @@ pub async fn run(settings: Settings) -> Result<(), ScannerError> {
     let (trigger, stop) = Shutdown::channel();
     listen_for_shutdown(trigger)?;
     info!(
-        region = %settings.blizzard.region, ruleset = settings.blizzard.ruleset_id,
-        "scanner started"
+        region = %settings.blizzard.region, "scanner started"
     );
 
     let catalogue = tokio::spawn(catalogue_loop(

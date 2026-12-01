@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO installation (region) VALUES ($1) ON CONFLICT (only_row) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7ebb5371b24a4f53c04c8ad5311fd86d05b8080d42bd4f3fc04a4c95cc9d9872"
+}

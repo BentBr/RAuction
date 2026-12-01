@@ -9,6 +9,7 @@ pub mod failure;
 pub mod ids;
 pub mod listing;
 pub mod money;
+pub mod ruleset_views;
 pub mod rulesets;
 pub mod schedule;
 pub mod sold;

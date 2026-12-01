@@ -14,8 +14,16 @@ use crate::pool::Db;
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn markets_overview(db: &Db) -> Result<Vec<MarketOverview>, PersistenceError> {
+    overview(db, false).await
+}
+
+/// [`markets_overview`], optionally only the markets a configured set names.
+pub(super) async fn overview(
+    db: &Db,
+    assigned_only: bool,
+) -> Result<Vec<MarketOverview>, PersistenceError> {
     let rows = sqlx::query!(
-        "SELECT m.house_id, m.name, m.items_checked_at, m.items_modified_at, \
+        "SELECT m.house_id, m.name, m.ruleset, m.faction, m.items_checked_at, m.items_modified_at, \
                 m.commodities_checked_at, m.commodities_modified_at, \
                 COALESCE((SELECT s.listing_count FROM scans s \
                           WHERE s.house_id = m.house_id AND s.kind = 'items' AND s.status = 'ok' \
@@ -26,7 +34,8 @@ pub async fn markets_overview(db: &Db) -> Result<Vec<MarketOverview>, Persistenc
                             AND s.status = 'ok' \
                           ORDER BY s.source_modified_at DESC NULLS LAST LIMIT 1), 0) \
                     AS \"commodities_listing_count!\" \
-         FROM markets m ORDER BY m.house_id"
+         FROM markets m WHERE NOT $1::bool OR m.ruleset IS NOT NULL ORDER BY m.house_id",
+        assigned_only,
     )
     .fetch_all(&**db)
     .await?;
@@ -35,6 +44,8 @@ pub async fn markets_overview(db: &Db) -> Result<Vec<MarketOverview>, Persistenc
         .map(|r| MarketOverview {
             house_id: HouseId(r.house_id),
             name: r.name,
+            ruleset: r.ruleset,
+            faction: r.faction.and_then(|f| f.parse().ok()),
             items_listing_count: r.items_listing_count,
             commodities_listing_count: r.commodities_listing_count,
             items_checked_at: r.items_checked_at,

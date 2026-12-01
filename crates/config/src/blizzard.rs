@@ -30,7 +30,8 @@ pub struct BlizzardSettings {
     pub namespace_item_fallback: String,
     #[serde(rename = "bnet_locale", default = "default_locale")]
     pub locale: String,
-    /// 1 `PvP`, 2 Normal, 3 Roleplay, 15 Roleplay `PvP`.
+    /// The ruleset ID in Blizzard's route path. Blizzard ignores it: every ruleset lists the
+    /// same houses. Which ruleset a house belongs to is `BNET_HOUSE_SETS`.
     #[serde(rename = "bnet_ruleset_id", default = "default_ruleset_id")]
     pub ruleset_id: i32,
 }
