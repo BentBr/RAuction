@@ -3,7 +3,6 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { Faction, RulesetItem, RulesetSortColumn } from '@/api/types'
-import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
 import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
 import { useFactionLabel } from '@/composables/useFactionLabel'
@@ -15,6 +14,7 @@ import { formatCount } from '@/utils/number'
 
 import FactionPriceCell from './FactionPriceCell.vue'
 import ItemName from './ItemName.vue'
+import LowestPrice from './LowestPrice.vue'
 import SortHeader from './SortHeader.vue'
 
 defineProps<{ items: RulesetItem[]; total: number }>()
@@ -108,18 +108,7 @@ function changeSort(next: SortItem[]): void {
             <FactionPriceCell :figures="item[faction]" :emphasised="isEmphasised(item, faction)" />
         </template>
         <template #item.price="{ item }">
-            <div class="d-flex align-center ga-2 flex-wrap justify-end justify-md-start">
-                <span v-if="item.lowest_price === null" class="text-medium-emphasis">—</span>
-                <template v-else>
-                    <MoneyText :copper="item.lowest_price" />
-                    <FactionChip
-                        v-for="faction in cheapestFactions(item)"
-                        :key="faction"
-                        :faction="faction"
-                        size="small"
-                    />
-                </template>
-            </div>
+            <LowestPrice :copper="item.lowest_price" :factions="cheapestFactions(item)" />
         </template>
         <template #item.spread="{ item }">
             <span v-if="item.spread === null" class="text-medium-emphasis">—</span>
