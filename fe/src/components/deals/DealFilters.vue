@@ -7,8 +7,9 @@ import { FACTIONS } from '@/utils/faction'
 
 import DealSettingsPanel from './DealSettingsPanel.vue'
 
-/** The faction choice and the settings of the suggested buys. */
+/** The faction choice and the settings of the suggested buys; `serverError` is the server's complaint about a setting. */
 const { t } = useI18n()
+defineProps<{ serverError: string | null }>()
 const { faction, setFaction } = useDealFilters()
 </script>
 
@@ -23,6 +24,6 @@ const { faction, setFaction } = useDealFilters()
             @choose-all="setFaction(null)"
         />
         <p class="text-caption text-medium-emphasis mt-2 mb-3">{{ t('deals.neutralHint') }}</p>
-        <DealSettingsPanel />
+        <DealSettingsPanel :server-error="serverError" />
     </div>
 </template>

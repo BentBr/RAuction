@@ -7,6 +7,7 @@ import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
 import ItemName from '@/components/items/ItemName.vue'
 import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
+import { NO_VALUE } from '@/utils/duration'
 import { discountTenths, formatTenths } from '@/utils/dealSettings'
 import { formatCount } from '@/utils/number'
 
@@ -33,7 +34,7 @@ const totalProfit = computed(() => props.deals.reduce((sum, deal) => sum + deal.
 
 function discountText(deal: RulesetDeal): string {
     const tenths = discountTenths(deal.buy_up_to, deal.reference_price)
-    return tenths === null ? '—' : t('deals.percent', { value: formatTenths(tenths) })
+    return tenths === null ? NO_VALUE : t('deals.percent', { value: formatTenths(tenths) })
 }
 
 /** One row per item, variant and house. */

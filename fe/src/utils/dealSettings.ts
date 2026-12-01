@@ -42,12 +42,15 @@ export const EMPTY_DEAL_SETTINGS: DealSettings = {
 
 type QueryValue = string | null | (string | null)[] | undefined
 
-/** The settings a URL carries. A value is kept as typed so a bad one can be shown and corrected. */
+/**
+ * The settings a URL carries. A value is kept as typed, however long, so a bad one is shown and
+ * reported as out of range instead of being cut into a different valid number.
+ */
 export function parseDealSettings(query: Record<string, QueryValue>): DealSettings {
     const read = (key: string): string => {
         const raw = query[key]
         const value = Array.isArray(raw) ? raw[0] : raw
-        return typeof value === 'string' ? value.trim().slice(0, MAX_FIELD_LENGTH) : ''
+        return typeof value === 'string' ? value.trim() : ''
     }
     return {
         minDiscount: read(DEAL_FIELD_SPECS.minDiscount.key),
@@ -63,9 +66,9 @@ export function hasDealSettings(settings: DealSettings): boolean {
     return DEAL_FIELDS.some((field) => settings[field] !== '')
 }
 
-/** Percent to basis points, in integers. */
-export function percentToBps(percent: number): number {
-    return percent * 100
+/** Whole percent to basis points (`12` is `1200`); `null` for a number that is not a whole percent. */
+export function percentToBps(percent: number): number | null {
+    return Number.isInteger(percent) ? percent * 100 : null
 }
 
 /** The number a field holds, or `null` when it is unset or not a whole number in its range. */
@@ -94,8 +97,8 @@ export function dealSettingsToApi(settings: DealSettings): Record<string, number
     const api: Record<string, number> = {}
     for (const field of DEAL_FIELDS) {
         const value = valueOf(settings, field)
-        if (value !== null)
-            api[DEAL_FIELD_SPECS[field].api] = DEAL_FIELD_SPECS[field].percent ? percentToBps(value) : value
+        const sent = value !== null && DEAL_FIELD_SPECS[field].percent ? percentToBps(value) : value
+        if (sent !== null) api[DEAL_FIELD_SPECS[field].api] = sent
     }
     return api
 }

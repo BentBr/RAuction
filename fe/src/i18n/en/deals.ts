@@ -5,6 +5,7 @@ export default {
         factionLabel: 'Auction house',
         all: 'All',
         neutralHint: 'A Horde or Alliance player can also buy in the neutral Blackwater house.',
+        fixSettings: 'Fix the settings to see suggested buys.',
         empty: 'No suggested buys right now. Prices need a few days of history first.',
         pageTotal: 'This page: cost {cost}, expected profit {profit} (estimated).',
         settings: {

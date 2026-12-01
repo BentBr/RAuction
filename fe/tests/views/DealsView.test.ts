@@ -6,6 +6,8 @@ import type { RulesetDeal } from '@/api/types'
 import { useRulesetStore } from '@/stores/ruleset'
 import DealsView from '@/views/DealsView.vue'
 
+import { NO_VALUE } from '@/utils/duration'
+
 import { rulesetDeal } from '../helpers/fixtures'
 import { mountApp } from '../helpers/mount'
 
@@ -129,6 +131,12 @@ describe('DealsView', () => {
         expect(wrapper.findAll('tbody tr')).toHaveLength(0)
     })
 
+    it('shows the shared dash for a discount without a usable reference price', async () => {
+        respond([rulesetDeal(1, { reference_price: 0 })])
+        const { wrapper } = await mountDeals()
+        expect(wrapper.findAll('tbody td').some((cell) => cell.text() === NO_VALUE)).toBe(true)
+    })
+
     it('says there are no rows on this page, not that there are no deals, for a page past the end', async () => {
         respond([], 120)
         const { wrapper } = await mountDeals('/deals?page=9')
@@ -219,19 +227,70 @@ describe('DealsView filters', () => {
         expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
     })
 
-    it('writes a typed setting as digits and clears it when emptied', async () => {
+    it('writes a typed setting after a pause in typing and clears it when emptied', async () => {
         const { wrapper, router } = await mountDeals('/deals?page=2&min_days=2')
         const input = wrapper.findAll('.deal-settings input')[0]
-        await input?.setValue('3x0')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ min_discount: '30', min_days: '2' })
-        })
-        await flushPromises()
-        expect(lastQuery()).toMatchObject({ min_discount_bps: 3000, page: 1 })
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await input?.setValue('3')
+        await input?.setValue('30')
+        const before = dealCalls().length
+        await vi.advanceTimersByTimeAsync(299)
+        expect(router.currentRoute.value.query).toEqual({ page: '2', min_days: '2' })
+        expect(dealCalls()).toHaveLength(before)
+        await vi.advanceTimersByTimeAsync(2)
+        expect(router.currentRoute.value.query).toEqual({ min_discount: '30', min_days: '2' })
         await input?.setValue('')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ min_days: '2' })
-        })
+        await vi.advanceTimersByTimeAsync(301)
+        expect(router.currentRoute.value.query).toEqual({ min_days: '2' })
+        vi.useRealTimers()
+        await flushPromises()
+        expect(lastQuery()).toMatchObject({ page: 1 })
+    })
+
+    it('writes two settings typed within the same pause', async () => {
+        const { wrapper, router } = await mountDeals()
+        const inputs = wrapper.findAll('.deal-settings input')
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        await inputs[0]?.setValue('30')
+        await inputs[1]?.setValue('5')
+        await vi.advanceTimersByTimeAsync(301)
+        expect(router.currentRoute.value.query).toEqual({ min_discount: '30', min_sold: '5' })
+    })
+
+    it('does not leave a rejected character visible when the value did not change', async () => {
+        const { wrapper } = await mountDeals('/deals?min_discount=30')
+        const input = wrapper.findAll('.deal-settings input')[0]
+        await input?.setValue('30x')
+        await flushPromises()
+        expect((input?.element as HTMLInputElement).value).toBe('30')
+    })
+
+    it('treats a URL value longer than the field takes as out of range', async () => {
+        const { wrapper } = await mountDeals('/deals?min_sold=12345678')
+        expect(wrapper.text()).toContain('Enter a whole number from 0 to 1000000.')
+        expect(dealCalls()).toHaveLength(0)
+    })
+
+    it('shows the server complaint about a setting at the open settings panel', async () => {
+        get.mockImplementation((path: string) =>
+            path === '/api/v1/rulesets/{key}/deals'
+                ? Promise.reject(
+                      new ApiError(400, { code: 'invalid_parameter', message: 'min_days must not exceed the window' }),
+                  )
+                : Promise.resolve({ data: { data: [] } }),
+        )
+        const { wrapper } = await mountDeals('/deals?min_days=9')
+        expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
+        expect(wrapper.get('.deal-settings__server').text()).toContain('min_days must not exceed the window')
+        expect(wrapper.text()).not.toContain('The request was rejected')
+        expect(wrapper.find('table').exists()).toBe(false)
+    })
+
+    it('keeps the settings open and says what to do while a setting is invalid', async () => {
+        const { wrapper } = await mountDeals('/deals?min_discount=150')
+        expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
+        expect(wrapper.text()).toContain('Fix the settings to see suggested buys.')
+        expect(wrapper.find('table').exists()).toBe(false)
     })
 
     it('shows a field error and sends no request while a setting is out of range', async () => {

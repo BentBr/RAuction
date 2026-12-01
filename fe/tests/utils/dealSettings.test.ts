@@ -22,6 +22,10 @@ describe('percentToBps', () => {
     ])('%i percent is %i basis points', (percent, bps) => {
         expect(percentToBps(percent)).toBe(bps)
     })
+
+    it.each([12.5, Number.NaN, Number.POSITIVE_INFINITY])('is null for %s, which is not a whole percent', (percent) => {
+        expect(percentToBps(percent)).toBeNull()
+    })
 })
 
 describe('parseDealSettings and hasDealSettings', () => {
@@ -31,8 +35,11 @@ describe('parseDealSettings and hasDealSettings', () => {
         ).toEqual(settings({ minDiscount: '30', minSold: '5' }))
     })
 
-    it('cuts a long value', () => {
-        expect(parseDealSettings({ min_sold: '123456789012' }).minSold).toBe('1234567')
+    it('keeps a long value as it is and reports it as out of range instead of cutting it', () => {
+        const parsed = parseDealSettings({ min_sold: '123456789012' })
+        expect(parsed.minSold).toBe('123456789012')
+        expect(validateDealSettings(parsed)).toEqual({ minSold: 'range' })
+        expect(dealSettingsToApi(parsed)).toEqual({})
     })
 
     it('tells whether anything is set', () => {

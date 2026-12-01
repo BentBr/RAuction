@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { ApiError } from '@/api/errors'
 import { useRulesetDeals } from '@/api/hooks/rulesetDeals'
 import { toDealQuery } from '@/api/dealQuery'
 import QueryState from '@/components/common/QueryState.vue'
@@ -19,6 +20,13 @@ const { page, size } = usePagination()
 const query = computed(() => toDealQuery(faction.value, settings.value, page.value, size.value))
 const deals = useRulesetDeals(() => store.rulesetKey, query)
 const { data } = deals
+
+// The server knows the limits of the settings; its message about a rejected one belongs to the settings.
+const settingsError = computed(() => {
+    const error = deals.error.value
+    return error instanceof ApiError && error.status === 400 ? error.message : null
+})
+const invalidSettings = computed(() => query.value === null)
 </script>
 
 <template>
@@ -27,8 +35,10 @@ const { data } = deals
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
         <v-alert v-if="store.rulesetKey === null" type="info" :text="t('ruleset.select')" />
         <template v-else>
-            <DealFilters />
+            <DealFilters :server-error="settingsError" />
+            <v-alert v-if="invalidSettings" type="warning" density="compact" :text="t('deals.fixSettings')" />
             <QueryState
+                v-else-if="settingsError === null"
                 :error="deals.error.value"
                 :pending="deals.isPending.value && query !== null"
                 :fetching="deals.isFetching.value"
@@ -37,7 +47,7 @@ const { data } = deals
                 :empty-text="t('deals.empty')"
                 @retry="deals.refetch()"
             >
-                <DealsTable v-if="query !== null" :deals="data?.items ?? []" :total="data?.meta.total ?? 0" />
+                <DealsTable :deals="data?.items ?? []" :total="data?.meta.total ?? 0" />
             </QueryState>
         </template>
     </section>
