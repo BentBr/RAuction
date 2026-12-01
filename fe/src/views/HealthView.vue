@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useHealth } from '@/api/hooks/health'
 import QueryState from '@/components/common/QueryState.vue'
-import { formatAge, formatMicrosAsMs } from '@/utils/duration'
+import { formatAge, formatMicrosAsMs, formatWholeMs, NO_VALUE } from '@/utils/duration'
 
 const { t } = useI18n()
 const { data, error, isPending, isFetching, refetch } = useHealth()
@@ -23,6 +23,11 @@ interface HealthChip {
     title?: string
 }
 
+/** A text field of the response; a missing one (not a string at runtime) shows as a dash. */
+function textOrDash(value: unknown): string {
+    return typeof value === 'string' && value !== '' ? value : NO_VALUE
+}
+
 const overall = computed(() => {
     if (error.value) return { color: 'error', text: t('health.status.unreachable') }
     const status = data.value?.health.status
@@ -30,15 +35,15 @@ const overall = computed(() => {
     return { color: status === 'ok' ? 'success' : 'warning', text: t(`health.status.${status}`) }
 })
 
-function age(seconds: number | null): string {
-    return seconds === null ? t('health.noData') : formatAge(seconds)
+function ageSentence(seconds: number | null, known: string, none: string): string {
+    return seconds === null ? t(none) : t(known, { age: formatAge(seconds) })
 }
 
 const chips = computed<HealthChip[]>(() => {
     const reading = data.value
     if (reading === undefined) return []
     const { health } = reading
-    const requestId = health.request_id
+    const requestId = textOrDash(health.request_id)
     return [
         health.db_ok
             ? { key: 'database', label: t('health.database'), value: formatMicrosAsMs(health.db_latency_us) }
@@ -48,14 +53,11 @@ const chips = computed<HealthChip[]>(() => {
             label: t('health.scanner'),
             value: t(health.scanner_ok ? 'health.scannerAlive' : 'health.scannerStalled'),
             color: health.scanner_ok ? 'success' : 'warning',
-            hint: t('health.scannerAges', {
-                check: age(health.last_check_age_seconds),
-                scan: age(health.last_scan_age_seconds),
-            }),
+            hint: `${ageSentence(health.last_check_age_seconds, 'health.lastCheck', 'health.noCheck')} ${ageSentence(health.last_scan_age_seconds, 'health.lastScan', 'health.noScan')}`,
         },
         { key: 'server', label: t('health.server'), value: formatMicrosAsMs(health.server_duration_us) },
-        { key: 'network', label: t('health.network'), value: `${String(Math.round(reading.networkMs))} ms` },
-        { key: 'version', label: t('health.version'), value: health.version },
+        { key: 'network', label: t('health.network'), value: formatWholeMs(reading.networkMs) },
+        { key: 'version', label: t('health.version'), value: textOrDash(health.version) },
         {
             key: 'request',
             label: t('health.requestId'),
@@ -73,7 +75,9 @@ const raw = computed(() => (data.value === undefined ? '' : JSON.stringify(data.
     <v-card border flat>
         <v-card-title class="d-flex align-center flex-wrap ga-2">
             <h1 class="health-title">{{ t('health.title') }}</h1>
-            <v-chip v-if="overall" :color="overall.color" class="health-status">{{ overall.text }}</v-chip>
+            <span class="health-status" aria-live="polite">
+                <v-chip v-if="overall" :color="overall.color">{{ overall.text }}</v-chip>
+            </span>
         </v-card-title>
         <v-card-subtitle class="text-wrap">{{ t('health.subtitle') }}</v-card-subtitle>
         <v-card-text>
@@ -82,17 +86,22 @@ const raw = computed(() => (data.value === undefined ? '' : JSON.stringify(data.
                 :pending="isPending"
                 :fetching="isFetching"
                 :has-data="data !== undefined"
-                :empty-text="t('health.title')"
                 @retry="refetch()"
             >
                 <ul class="health-chips">
                     <li v-for="chip in chips" :key="chip.key" :data-chip="chip.key">
-                        <v-chip :color="chip.color" :title="chip.title" :class="{ 'font-mono': chip.mono }">
+                        <v-chip
+                            :color="chip.color"
+                            :title="chip.title ?? chip.hint"
+                            :aria-describedby="chip.hint ? `health-hint-${chip.key}` : undefined"
+                            :class="{ 'font-mono': chip.mono }"
+                        >
                             <span class="text-medium-emphasis mr-1">{{ chip.label }}</span>
                             <span class="tabular">{{ chip.value }}</span>
-                            <v-tooltip v-if="chip.hint" activator="parent" location="bottom" :text="chip.hint" />
                         </v-chip>
-                        <span v-if="chip.hint" class="visually-hidden">{{ chip.hint }}</span>
+                        <span v-if="chip.hint" :id="`health-hint-${chip.key}`" class="visually-hidden">
+                            {{ chip.hint }}
+                        </span>
                     </li>
                 </ul>
                 <div class="d-flex ga-2 mt-4">
@@ -106,7 +115,12 @@ const raw = computed(() => (data.value === undefined ? '' : JSON.stringify(data.
                     </v-btn>
                     <v-btn variant="outlined" :loading="isFetching" @click="refetch()">{{ t('health.refresh') }}</v-btn>
                 </div>
-                <pre v-if="showRaw" id="health-raw" class="health-raw mt-3">{{ raw }}</pre>
+                <div v-if="showRaw" id="health-raw" class="mt-3">
+                    <p id="health-raw-caption" class="text-caption text-medium-emphasis">
+                        {{ t('health.rawCaption') }}
+                    </p>
+                    <pre class="health-raw" aria-labelledby="health-raw-caption">{{ raw }}</pre>
+                </div>
             </QueryState>
         </v-card-text>
     </v-card>

@@ -19,7 +19,7 @@ const props = defineProps<{
     fetching?: boolean
     /** The request worked and returned nothing to list. */
     empty?: boolean
-    emptyText: string
+    emptyText?: string
     /** There is data to show, so a failed refetch must not replace it. */
     hasData?: boolean
 }>()
@@ -38,7 +38,9 @@ const failed = computed(() => props.error !== undefined && props.error !== null)
         </v-alert>
         <v-progress-linear v-if="pending || fetching" indeterminate height="2" color="primary" />
         <template v-if="!pending">
-            <p v-if="empty" class="text-body-2 text-medium-emphasis py-4">{{ emptyText }}</p>
+            <template v-if="empty">
+                <p v-if="emptyText" class="text-body-2 text-medium-emphasis py-4">{{ emptyText }}</p>
+            </template>
             <slot v-else />
         </template>
     </template>

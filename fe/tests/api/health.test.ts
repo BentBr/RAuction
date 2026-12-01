@@ -18,6 +18,15 @@ describe('networkMillis', () => {
         expect(networkMillis(1, 5000)).toBe(0)
     })
 
+    it.each([
+        [Number.NaN, 1000],
+        [10, Number.NaN],
+        [Number.POSITIVE_INFINITY, 1000],
+        [10, undefined as unknown as number],
+    ])('is null for the non-finite timings %s and %s', (roundTrip, serverUs) => {
+        expect(networkMillis(roundTrip, serverUs)).toBeNull()
+    })
+
     it('is the whole round trip when the server took no time', () => {
         expect(networkMillis(12, 0)).toBe(12)
     })

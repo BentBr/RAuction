@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { formatAge, formatMicrosAsMs } from '@/utils/duration'
+import { formatAge, formatMicrosAsMs, formatWholeMs, NO_VALUE } from '@/utils/duration'
 
 describe('formatMicrosAsMs', () => {
     it.each([
@@ -34,5 +34,22 @@ describe('formatAge', () => {
         [42.9, '42 s'],
     ])('%f seconds read %s', (seconds, expected) => {
         expect(formatAge(seconds)).toBe(expected)
+    })
+})
+
+describe('values that are not numbers', () => {
+    it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, undefined as unknown as number])(
+        '%s shows as a dash',
+        (value) => {
+            expect(formatMicrosAsMs(value)).toBe(NO_VALUE)
+            expect(formatAge(value)).toBe(NO_VALUE)
+            expect(formatWholeMs(value)).toBe(NO_VALUE)
+        },
+    )
+
+    it('shows a missing network time as a dash and rounds a real one', () => {
+        expect(formatWholeMs(null)).toBe(NO_VALUE)
+        expect(formatWholeMs(12.4)).toBe('12 ms')
+        expect(formatWholeMs(1234.6)).toBe('1,235 ms')
     })
 })

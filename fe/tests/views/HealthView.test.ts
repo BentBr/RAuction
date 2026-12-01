@@ -68,15 +68,55 @@ describe('HealthView', () => {
         respondWith()
         const { wrapper } = await mountHealth()
         expect(chip(wrapper, 'scanner')).toContain('alive')
-        expect(chip(wrapper, 'scanner')).toContain('Last check 42 s ago, last scan 5 min ago.')
+        expect(chip(wrapper, 'scanner')).toContain('Last check 42 s ago. Last scan 5 min ago.')
     })
 
     it('shows a stalled scanner and says when there is no data yet', async () => {
         respondWith({ scanner_ok: false, last_check_age_seconds: null, last_scan_age_seconds: null })
         const { wrapper } = await mountHealth()
         expect(chip(wrapper, 'scanner')).toContain('stalled')
-        expect(chip(wrapper, 'scanner')).toContain('Last check no data yet ago, last scan no data yet ago.')
+        expect(chip(wrapper, 'scanner')).toContain('No check yet. No scan yet.')
+        expect(chip(wrapper, 'scanner')).not.toContain('ago')
         expect(wrapper.get('[data-chip="scanner"] .v-chip').classes()).toContain('text-warning')
+    })
+
+    it('says each age on its own when only one is known', async () => {
+        respondWith({ last_check_age_seconds: 3 * 3600, last_scan_age_seconds: null })
+        const { wrapper } = await mountHealth()
+        expect(chip(wrapper, 'scanner')).toContain('Last check 3 h ago. No scan yet.')
+    })
+
+    it('describes a chip once for assistive technology', async () => {
+        respondWith()
+        const { wrapper } = await mountHealth()
+        const hint = 'Last check 42 s ago. Last scan 5 min ago.'
+        expect(wrapper.text().split(hint)).toHaveLength(2)
+        const describedBy = wrapper.get('[data-chip="scanner"] .v-chip').attributes('aria-describedby')
+        expect(wrapper.get(`#${describedBy ?? ''}`).text()).toBe(hint)
+        expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
+    })
+
+    it('announces the overall status politely', async () => {
+        respondWith()
+        const { wrapper } = await mountHealth()
+        expect(wrapper.get('.health-status').attributes('aria-live')).toBe('polite')
+    })
+
+    it('never renders a non-finite number or a missing field', async () => {
+        respondWith({
+            db_latency_us: Number.NaN,
+            server_duration_us: Number.POSITIVE_INFINITY,
+            version: undefined as unknown as string,
+            request_id: undefined as unknown as string,
+            last_check_age_seconds: Number.NaN,
+        })
+        const { wrapper } = await mountHealth()
+        expect(wrapper.text()).not.toMatch(/NaN|Infinity|undefined/)
+        expect(chip(wrapper, 'database')).toContain('\u2014')
+        expect(chip(wrapper, 'server')).toContain('\u2014')
+        expect(chip(wrapper, 'network')).toContain('\u2014')
+        expect(chip(wrapper, 'version')).toContain('\u2014')
+        expect(chip(wrapper, 'request')).toContain('\u2014')
     })
 
     it('truncates the request id and keeps the full value as title', async () => {
@@ -106,6 +146,8 @@ describe('HealthView', () => {
         expect(toggle.text()).toBe('Hide raw response')
         expect(toggle.attributes('aria-expanded')).toBe('true')
         expect(wrapper.get('pre').text()).toBe(JSON.stringify({ data: health() }, null, 2))
+        expect(wrapper.get('#health-raw').text()).toContain('Backend response (formatted)')
+        expect(wrapper.get('pre').attributes('aria-labelledby')).toBe('health-raw-caption')
         await toggle.trigger('click')
         expect(wrapper.find('pre').exists()).toBe(false)
     })

@@ -8,17 +8,18 @@ const REFRESH_MS = 30_000
 
 /** A health check with the timings the browser saw. */
 export interface HealthReading {
-    /** The response exactly as received, envelope included. */
+    /** The parsed response body, envelope included (the data as the API sent it, not the literal bytes). */
     body: HealthBody
     health: Health
     /** Wall time of the request in milliseconds. */
     roundTripMs: number
-    /** What the request cost outside the API handler: the round trip minus the server time, never negative. */
-    networkMs: number
+    /** What the request cost outside the API handler: the round trip minus the server time, never negative; `null` when a timing is not a finite number. */
+    networkMs: number | null
 }
 
-/** The part of a round trip that is not server time. */
-export function networkMillis(roundTripMs: number, serverDurationUs: number): number {
+/** The part of a round trip that is not server time; `null` when either timing is not a finite number. */
+export function networkMillis(roundTripMs: number, serverDurationUs: number): number | null {
+    if (!Number.isFinite(roundTripMs) || !Number.isFinite(serverDurationUs)) return null
     return Math.max(0, roundTripMs - serverDurationUs / 1000)
 }
 

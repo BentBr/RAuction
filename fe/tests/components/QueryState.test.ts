@@ -83,6 +83,12 @@ describe('QueryState', () => {
         expect(wrapper.get('[role="alert"]').text()).toContain('The service is unavailable')
     })
 
+    it('shows nothing for an empty result without an empty text', async () => {
+        const { wrapper } = await mountApp(QueryState, { props: { empty: true }, slots: { default: content } })
+        expect(wrapper.find('p').exists()).toBe(false)
+        expect(wrapper.find('.content').exists()).toBe(false)
+    })
+
     it('renders without a slot', async () => {
         const wrapper = await render({})
         expect(wrapper.find('[role="alert"]').exists()).toBe(false)
