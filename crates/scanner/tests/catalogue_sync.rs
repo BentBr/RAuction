@@ -359,3 +359,63 @@ async fn the_icon_pass_stops_for_this_sync_after_five_failed_requests_in_a_row()
     assert_eq!(source.icon_calls.lock().unwrap().len(), 5, "five failed lookups end the pass");
     test_db.teardown().await;
 }
+
+#[tokio::test]
+async fn names_behind_items_that_fail_with_a_500_are_served_in_the_next_sync() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (60..=66).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(0);
+    source.resolvable.extend([65, 66]);
+    source.item_errors.extend((60..=64).map(|id| (id, SourceError::Status(500))));
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+    assert_eq!(item_count(&test_db).await, 0, "the first sync stops after five 500s");
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    let named: i64 = sqlx::query_scalar!("SELECT count(*) FROM items WHERE name <> ''")
+        .fetch_one(&test_db.pool)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(named, 2, "65 and 66 are named although 60 to 64 still fail");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn names_behind_items_with_an_error_of_their_own_are_served_in_the_same_sync() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (60..=67).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(0);
+    source.resolvable.extend([66, 67]);
+    source.item_errors.extend((60..=65).map(|id| (id, SourceError::Decode("bad".to_owned()))));
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    assert_eq!(source.item_calls.lock().unwrap().len(), 8, "every item is asked once");
+    assert_eq!(item_count(&test_db).await, 2, "66 and 67 are stored");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn icons_behind_items_that_fail_with_a_500_are_served_in_the_next_sync() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (1..=7).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(7);
+    source.icon_errors.extend((1..=5).map(|id| (id, SourceError::Status(503))));
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+    assert_eq!(source.icon_calls.lock().unwrap().clone(), vec![1, 2, 3, 4, 5], "first sync");
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    let with_icon: i64 =
+        sqlx::query_scalar!("SELECT count(*) FROM items WHERE icon_url IS NOT NULL")
+            .fetch_one(&test_db.pool)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(with_icon, 2, "6 and 7 got their icons in the second sync");
+    test_db.teardown().await;
+}

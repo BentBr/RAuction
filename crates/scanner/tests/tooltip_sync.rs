@@ -289,3 +289,87 @@ async fn a_recheck_that_finds_nothing_keeps_the_stored_tooltip_until_it_repeats(
     assert_eq!(armor_of(&db, 60).await, None, "replaced when the same result repeats");
     test_db.teardown().await;
 }
+
+#[tokio::test]
+async fn an_error_of_one_item_is_skipped_without_counting_towards_the_stop() {
+    let ids: Vec<i32> = (1..=8).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = source_with_tooltips(
+        8,
+        &[(7, TooltipSource::Forever, "7"), (8, TooltipSource::Forever, "8")],
+    );
+    for id in 1..=6 {
+        let error = if id % 2 == 0 {
+            SourceError::Status(400)
+        } else {
+            SourceError::Decode("x".to_owned())
+        };
+        source.tooltip_errors.insert(id, error);
+    }
+
+    sync_at(&db, &source, 0).await;
+
+    assert_eq!(
+        calls(&source),
+        (1..=8).collect::<Vec<i32>>(),
+        "six items that fail alone stop nothing"
+    );
+    assert!(
+        armor_of(&db, 7).await.is_some() && armor_of(&db, 8).await.is_some(),
+        "the rest is served"
+    );
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn items_that_keep_failing_with_a_500_do_not_keep_the_later_ones_waiting_for_ever() {
+    let ids: Vec<i32> = (1..=9).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = source_with_tooltips(
+        9,
+        &[
+            (6, TooltipSource::Forever, "6"),
+            (7, TooltipSource::Forever, "7"),
+            (8, TooltipSource::Forever, "8"),
+            (9, TooltipSource::Forever, "9"),
+        ],
+    );
+    source.tooltip_errors.extend((1..=5).map(|id| (id, SourceError::Status(500))));
+
+    sync_at(&db, &source, 0).await;
+    assert_eq!(calls(&source), vec![1, 2, 3, 4, 5], "five 500s in a row end the first sync's pass");
+    assert!(armor_of(&db, 6).await.is_none(), "nothing behind them yet");
+
+    sync_at(&db, &source, 1).await;
+    assert_eq!(
+        calls(&source)[5..],
+        [6, 7, 8, 9, 1, 2, 3, 4, 5],
+        "the next sync asks the failed ones last"
+    );
+    for id in 6..=9 {
+        assert!(armor_of(&db, id).await.is_some(), "item {id} is served");
+    }
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_item_that_answers_again_goes_back_to_its_place() {
+    let ids: Vec<i32> = (1..=3).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = source_with_tooltips(3, &[(1, TooltipSource::Forever, "1")]);
+    source.tooltip_errors.insert(1, SourceError::Status(500));
+    sync_at(&db, &source, 0).await;
+    source.tooltip_errors.clear();
+
+    sync_at(&db, &source, 1).await;
+    sync_at(&db, &source, 8).await;
+
+    assert_eq!(armor_of(&db, 1).await.map(|a| a.0), Some("1".to_owned()), "stored once it works");
+    let failures =
+        sqlx::query_scalar!("SELECT count(*) FROM lookup_failures WHERE kind = 'tooltip'")
+            .fetch_one(&test_db.pool)
+            .await
+            .unwrap();
+    assert_eq!(failures, Some(0), "the failure is forgotten after an answer");
+    test_db.teardown().await;
+}

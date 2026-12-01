@@ -49,6 +49,8 @@ pub struct FakeCatalogue {
     pub item_auth_fails: bool,
     /// Single lookups that fail with a transient error.
     pub item_failures: HashSet<i32>,
+    /// Single lookups that fail with this error (checked before `item_failures`).
+    pub item_errors: HashMap<i32, SourceError>,
     pub item_calls: Mutex<Vec<i32>>,
     /// The tooltip of an item, served by `tooltip` and returned with a single lookup; an
     /// item without an entry has none (a miss).
@@ -59,6 +61,10 @@ pub struct FakeCatalogue {
     pub tooltip_auth_fails: bool,
     /// Requested at the first tooltip lookup, so a pass is interrupted after it.
     pub stop_at_first_tooltip: Option<ShutdownTrigger>,
+    /// Tooltip lookups that fail with this error.
+    pub tooltip_errors: HashMap<i32, SourceError>,
+    /// Icon lookups that fail with this error.
+    pub icon_errors: HashMap<i32, SourceError>,
     pub tooltip_calls: Mutex<Vec<i32>>,
 }
 
@@ -76,11 +82,14 @@ impl FakeCatalogue {
             fallback_named: HashSet::new(),
             item_auth_fails: false,
             item_failures: HashSet::new(),
+            item_errors: HashMap::new(),
             item_calls: Mutex::new(Vec::new()),
             tooltips: HashMap::new(),
             tooltip_failures: HashSet::new(),
             tooltip_auth_fails: false,
             stop_at_first_tooltip: None,
+            tooltip_errors: HashMap::new(),
+            icon_errors: HashMap::new(),
             tooltip_calls: Mutex::new(Vec::new()),
         }
     }
@@ -98,6 +107,9 @@ impl CatalogueSource for FakeCatalogue {
         self.item_calls.lock().unwrap().push(id.0);
         if self.item_auth_fails {
             return Err(SourceError::Auth);
+        }
+        if let Some(error) = self.item_errors.get(&id.0) {
+            return Err(error.clone());
         }
         if self.item_failures.contains(&id.0) {
             return Err(SourceError::Status(429));
@@ -124,6 +136,9 @@ impl CatalogueSource for FakeCatalogue {
         if self.tooltip_auth_fails {
             return Err(SourceError::Auth);
         }
+        if let Some(error) = self.tooltip_errors.get(&id.0) {
+            return Err(error.clone());
+        }
         if self.tooltip_failures.contains(&id.0) {
             return Err(SourceError::Status(429));
         }
@@ -140,6 +155,9 @@ impl CatalogueSource for FakeCatalogue {
 
     async fn icon_url(&self, id: ItemId) -> Result<Option<String>, SourceError> {
         self.icon_calls.lock().unwrap().push(id.0);
+        if let Some(error) = self.icon_errors.get(&id.0) {
+            return Err(error.clone());
+        }
         if self.icon_failures.contains(&id.0) {
             return Err(SourceError::Status(429));
         }

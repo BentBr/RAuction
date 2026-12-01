@@ -11,13 +11,12 @@ use std::time::Duration;
 
 use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
 use rauction_persistence::Db;
+use rauction_persistence::lookup_failures::LookupKind;
 use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip, upsert_tooltip};
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
-use crate::item_lookup::{
-    BATCH, FailureStreak, MAX_CONSECUTIVE_FAILURES, days_before, retry_before,
-};
+use crate::item_lookup::{Attempts, BATCH, MAX_CONSECUTIVE_FAILURES, days_before, retry_before};
 use crate::shutdown::Shutdown;
 
 /// After how many days a stored tooltip is fetched again, by where it came from.
@@ -60,7 +59,7 @@ pub(crate) async fn run_tooltip_pass(
     periods: TooltipPeriods,
 ) -> Result<TooltipCounts, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut streak = FailureStreak::default();
+    let mut attempts = Attempts::new(LookupKind::Tooltip);
     let mut counts = TooltipCounts::default();
     let mut throttled = false;
     'batches: loop {
@@ -87,7 +86,7 @@ pub(crate) async fn run_tooltip_pass(
             counts.looked_up = counts.looked_up.saturating_add(1);
             match source.tooltip(id).await {
                 Ok(found) => {
-                    streak.answered();
+                    attempts.answered(db, id).await?;
                     upsert_tooltip(db, id, found.as_ref(), clock.now()).await?;
                     let counter =
                         if found.is_some() { &mut counts.stored } else { &mut counts.missed };
@@ -98,7 +97,7 @@ pub(crate) async fn run_tooltip_pass(
                     warn!(item = %id, error = %e, "tooltip lookup failed, retrying at the next sync");
                     counts.failed = counts.failed.saturating_add(1);
                     skipped.insert(id);
-                    if streak.failed() {
+                    if attempts.failed(db, id, &e, clock.now()).await? {
                         warn!(
                             failures = MAX_CONSECUTIVE_FAILURES,
                             "item tooltip pass stopped for this sync: the requests keep failing"

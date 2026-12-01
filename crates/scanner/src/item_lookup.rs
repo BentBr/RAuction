@@ -15,6 +15,7 @@ use rauction_persistence::catalogue::{
     items_due_for_name_check, items_to_resolve, record_lookup_failed, record_name_checked,
     upsert_resolved_item,
 };
+use rauction_persistence::lookup_failures::{LookupKind, clear_failed, record_failed};
 use rauction_persistence::tooltips::upsert_tooltip;
 use time::OffsetDateTime;
 use tracing::warn;
@@ -27,23 +28,48 @@ pub(crate) const BATCH: usize = 200;
 /// An item no source knows is asked for again after this long.
 const RETRY_AFTER: time::Duration = time::Duration::days(rauction_domain::LOOKUP_RETRY_DAYS);
 
-/// A pass ends for this sync after this many failed requests in a row (anything but "not
-/// found"): Blizzard answering 429 or 5xx would otherwise be asked thousands more times.
+/// A pass ends for this sync after this many failed requests in a row that say the service
+/// is unavailable or throttling ([`SourceError::is_throttling`]): Blizzard answering 429 or 5xx
+/// would otherwise be asked thousands more times. An error of one item and an answer, also
+/// "not found", start the count over.
 pub(crate) const MAX_CONSECUTIVE_FAILURES: u32 = 5;
 
-/// Counts failed requests in a row; any answer, also "not found", starts the count over.
-#[derive(Debug, Default)]
-pub(crate) struct FailureStreak(u32);
+/// The lookups of one pass: records which items failed (so the next candidate list asks them
+/// last) and counts the failures that say the service is struggling.
+#[derive(Debug)]
+pub(crate) struct Attempts {
+    kind: LookupKind,
+    in_a_row: u32,
+}
 
-impl FailureStreak {
-    pub(crate) const fn answered(&mut self) {
-        self.0 = 0;
+impl Attempts {
+    pub(crate) const fn new(kind: LookupKind) -> Self {
+        Self { kind, in_a_row: 0 }
     }
 
-    /// Count a failure; true when the pass should stop.
-    pub(crate) const fn failed(&mut self) -> bool {
-        self.0 = self.0.saturating_add(1);
-        self.0 >= MAX_CONSECUTIVE_FAILURES
+    /// The lookup of `item` got an answer (also "not found"): forget an earlier failure.
+    pub(crate) async fn answered(&mut self, db: &Db, item: ItemId) -> Result<(), ScannerError> {
+        self.in_a_row = 0;
+        clear_failed(db, item, self.kind).await?;
+        Ok(())
+    }
+
+    /// The lookup of `item` failed with `error`: record it, and say whether the pass should
+    /// stop because the service keeps failing.
+    pub(crate) async fn failed(
+        &mut self,
+        db: &Db,
+        item: ItemId,
+        error: &SourceError,
+        now: OffsetDateTime,
+    ) -> Result<bool, ScannerError> {
+        record_failed(db, item, self.kind, now).await?;
+        if error.is_throttling() {
+            self.in_a_row = self.in_a_row.saturating_add(1);
+        } else {
+            self.in_a_row = 0;
+        }
+        Ok(self.in_a_row >= MAX_CONSECUTIVE_FAILURES)
     }
 }
 
@@ -102,7 +128,10 @@ pub(crate) async fn run_pass(
     pass: Pass,
 ) -> Result<Resolved, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut streak = FailureStreak::default();
+    let mut attempts = Attempts::new(match pass {
+        Pass::Missing => LookupKind::Name,
+        Pass::Recheck { .. } => LookupKind::Recheck,
+    });
     let mut resolved = Resolved::default();
     loop {
         let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
@@ -121,13 +150,13 @@ pub(crate) async fn run_pass(
             tokio::time::sleep(pause).await;
             match source.item(id).await {
                 Ok(Some(item)) => {
-                    streak.answered();
+                    attempts.answered(db, id).await?;
                     upsert_resolved_item(db, &item, clock.now()).await?;
                     upsert_tooltip(db, id, item.tooltip.as_ref(), clock.now()).await?;
                     resolved.found = resolved.found.saturating_add(1);
                 }
                 Ok(None) => {
-                    streak.answered();
+                    attempts.answered(db, id).await?;
                     not_found(db, pass, id, clock.now()).await?;
                     resolved.unresolved = resolved.unresolved.saturating_add(1);
                 }
@@ -135,7 +164,7 @@ pub(crate) async fn run_pass(
                 Err(e) => {
                     warn!(item = %id, error = %e, "item lookup failed, retrying at the next sync");
                     skipped.insert(id);
-                    if streak.failed() {
+                    if attempts.failed(db, id, &e, clock.now()).await? {
                         warn!(
                             failures = MAX_CONSECUTIVE_FAILURES,
                             "item lookup pass stopped for this sync: the requests keep failing"

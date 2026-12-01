@@ -8,10 +8,11 @@ use std::time::Duration;
 use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
 use rauction_persistence::Db;
 use rauction_persistence::catalogue::{items_missing_icon, set_icon, upsert_classes, upsert_items};
+use rauction_persistence::lookup_failures::LookupKind;
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
-use crate::item_lookup::{FailureStreak, MAX_CONSECUTIVE_FAILURES, Pass, retry_before, run_pass};
+use crate::item_lookup::{Attempts, MAX_CONSECUTIVE_FAILURES, Pass, retry_before, run_pass};
 use crate::shutdown::Shutdown;
 use crate::tooltip_sync::{TooltipPeriods, run_tooltip_pass};
 
@@ -109,7 +110,7 @@ async fn sync_icons(
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut streak = FailureStreak::default();
+    let mut attempts = Attempts::new(LookupKind::Icon);
     let mut resolved = 0_u64;
     loop {
         let limit = i64::try_from(ICON_BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
@@ -128,7 +129,7 @@ async fn sync_icons(
             tokio::time::sleep(pause).await;
             match source.icon_url(id).await {
                 Ok(url) => {
-                    streak.answered();
+                    attempts.answered(db, id).await?;
                     set_icon(db, id, url.as_deref()).await?;
                     resolved = resolved.saturating_add(1);
                 }
@@ -136,7 +137,7 @@ async fn sync_icons(
                 Err(e) => {
                     warn!(item = %id, error = %e, "icon lookup failed, retrying at the next sync");
                     skipped.insert(id);
-                    if streak.failed() {
+                    if attempts.failed(db, id, &e, clock.now()).await? {
                         warn!(
                             failures = MAX_CONSECUTIVE_FAILURES,
                             "icon pass stopped for this sync: the requests keep failing"
