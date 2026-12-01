@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { defaultVariant, listedVariant, mergeVariants, resolveVariant, variantPrices } from '@/utils/variants'
+import { defaultVariant, mergeVariants, resolveVariant, variantPrices } from '@/utils/variants'
 
 const v = (variant: string, min_price: number | null) => ({ variant, min_price })
 
@@ -65,14 +65,5 @@ describe('variantPrices', () => {
             'b:5',
         )
         expect(prices).toEqual({ alliance: 500, horde: null, neutral: null })
-    })
-})
-
-describe('listedVariant', () => {
-    it('finds a listed variant and nothing for a missing or unlisted one', () => {
-        const list = [v('', 100), v('b:5', null)]
-        expect(listedVariant(list, '')).toEqual(v('', 100))
-        expect(listedVariant(list, 'b:5')).toBeUndefined()
-        expect(listedVariant(list, 'b:9')).toBeUndefined()
     })
 })

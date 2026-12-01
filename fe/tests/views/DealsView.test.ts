@@ -278,21 +278,29 @@ describe('DealsView filters', () => {
         )
     }
 
-    it('shows a range text at the field the server names and not the server text', async () => {
+    it('says at the named field that the server rejected a value that is inside the range', async () => {
         rejectWith('min_discount_bps', 'must be between 0 and 10000')
         const { wrapper } = await mountDeals('/deals?min_discount=30')
         expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
-        expect(wrapper.text()).toContain('Must be between 0 and 100.')
+        expect(wrapper.text()).toContain('The server rejected this value.')
+        expect(wrapper.text()).not.toContain('Enter a whole number from')
         expect(wrapper.text()).not.toContain('10000')
         expect(wrapper.find('.deal-settings__server').exists()).toBe(false)
         expect(wrapper.find('table').exists()).toBe(false)
     })
 
-    it('shows the range of the named field only at that field', async () => {
+    it('shows the rejection only at the field the server names', async () => {
         rejectWith('window_days')
-        const { wrapper } = await mountDeals('/deals?window_days=9')
-        expect(wrapper.text()).toContain('Must be between 1 and 30.')
-        expect(wrapper.text()).not.toContain('Must be between 0 and 100.')
+        const { wrapper } = await mountDeals('/deals?window_days=9&min_discount=30')
+        expect(wrapper.findAll('.deal-settings .v-input--error')).toHaveLength(1)
+        expect(wrapper.text()).toContain('The server rejected this value.')
+    })
+
+    it('shows the range, not the rejection, for a value outside the range', async () => {
+        rejectWith('min_discount_bps')
+        const { wrapper } = await mountDeals('/deals?min_discount=150')
+        expect(wrapper.text()).toContain('Enter a whole number from 0 to 100.')
+        expect(wrapper.text()).not.toContain('The server rejected this value.')
     })
 
     it('falls back to the server text when the named parameter is no setting', async () => {

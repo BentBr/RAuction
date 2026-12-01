@@ -8,7 +8,6 @@ import MoneyText from '@/components/common/MoneyText.vue'
 import { FACTIONS, type FactionKey } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { formatCount } from '@/utils/number'
-import { listedVariant } from '@/utils/variants'
 
 interface CardFigures {
     min_price: number | null
@@ -28,7 +27,15 @@ const { t } = useI18n()
 function figuresOf(faction: FactionKey): CardFigures {
     const detail = props.item[faction]
     if (props.variant === null || props.variant === undefined) return detail
-    return listedVariant(detail.variants, props.variant) ?? { min_price: null, quantity: 0, estimated_sold_per_day: 0 }
+    const wanted = props.variant
+    // An entry without a price still has its units and sales; only a faction without the entry has none.
+    return (
+        detail.variants.find((entry) => entry.variant === wanted) ?? {
+            min_price: null,
+            quantity: 0,
+            estimated_sold_per_day: 0,
+        }
+    )
 }
 
 const figures = computed(() => ({

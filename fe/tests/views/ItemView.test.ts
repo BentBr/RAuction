@@ -143,6 +143,24 @@ describe('ItemView variants', () => {
         expect(plain.map((card) => card.text().includes('Cheapest'))).toEqual([true, false, false])
     })
 
+    it('shows the units and sales of a variant entry that has no price, and zeros only without the entry', async () => {
+        const unpriced = { ...variant('b:5', null), quantity: 4, estimated_sold_per_day: 2 }
+        const item = rulesetItemDetail(42, {
+            alliance: factionDetail(100, [variant('', 100), { ...variant('b:5', 1200), quantity: 7 }]),
+            horde: factionDetail(300, [variant('', 300), unpriced], { house_id: HORDE }),
+            neutral: factionDetail(500, [variant('', 500)], { house_id: NEUTRAL }),
+        })
+        respond({ item })
+        const { wrapper } = await mountItem('/items/42?variant=b%3A5')
+        const [, horde, neutral] = wrapper.findAll('[data-faction]')
+        expect(horde?.text()).toContain('Not listed')
+        expect(horde?.text()).toContain('4 units listed')
+        expect(horde?.text()).toContain('About 2 sold per day (estimated)')
+        expect(neutral?.text()).toContain('Not listed')
+        expect(neutral?.text()).toContain('0 units listed')
+        expect(neutral?.text()).toContain('About 0 sold per day (estimated)')
+    })
+
     it('applies the variant from the URL to the history and the listings', async () => {
         respond({ item: withVariants })
         await mountItem('/items/42?variant=b%3A5')

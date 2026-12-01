@@ -46,12 +46,3 @@ export function variantPrices<K extends string>(
     }
     return prices
 }
-
-/** The entry of one variant in a faction's variants, `undefined` where the faction does not list it. */
-export function listedVariant<V extends { variant: string; min_price: number | null }>(
-    variants: readonly V[],
-    variant: string,
-): V | undefined {
-    const found = variants.find((entry) => entry.variant === variant)
-    return found?.min_price === null ? undefined : found
-}
