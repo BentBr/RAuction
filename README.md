@@ -257,7 +257,7 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   scan rounds fire every few seconds: a round that stored, failed or rejected something is an info
   `scan round` line with the counts and the next check time; quiet rounds are debug lines (set `RUST_LOG=debug`
   to see them) and one info line at most every 10 minutes sums them up ("N checks since the last summary, all
-  unchanged", with the next expected publication). The catalogue passes (search, names, re-checks, tooltips,
+  unchanged", the age of the oldest stored publication among the houses so a house that stays stale for hours stands out, and the next expected publication; it is never sent for zero checks). The first round after a start is always an info line, also when nothing changed. The catalogue passes (search, names, re-checks, tooltips,
   icons) log a start line, a progress line every 1,000 items or 60 seconds, and a summary line when the sync
   ends. They never contain the client secret, the token or the database URL.
 
