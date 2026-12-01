@@ -4,23 +4,20 @@ import { describe, expect, it } from 'vitest'
 
 import { vuetifyTheme } from '@/design-system/theme'
 
-describe('design tokens', () => {
-    it('uses the theme background as the browser theme colour', () => {
-        const html = readFileSync('index.html', 'utf8')
-        const match = /<meta name="theme-color" content="([^"]+)"/.exec(html)
-        expect(match?.[1]).toBe(vuetifyTheme.themes.dark.colors?.['background'])
-    })
-})
-
 type Rgb = [number, number, number]
+type Colors = Record<string, string>
 
 function rgb(hex: string): Rgb {
     const value = Number.parseInt(hex.slice(1), 16)
     return [(value >> 16) & 255, (value >> 8) & 255, value & 255]
 }
 
-function luminance(hex: string): number {
-    const [r, g, b] = rgb(hex).map((channel) => {
+function hex(channels: Rgb): string {
+    return `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}`
+}
+
+function luminance(colour: string): number {
+    const [r, g, b] = rgb(colour).map((channel) => {
         const unit = channel / 255
         return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4
     })
@@ -32,23 +29,81 @@ function contrast(foreground: string, background: string): number {
     return ((light ?? 0) + 0.05) / ((dark ?? 0) + 0.05)
 }
 
-describe('faction tokens', () => {
-    const themes = Object.entries(vuetifyTheme.themes)
+/** `colour` laid over `background` at `alpha`: what a tonal chip paints behind its text. */
+function blend(colour: string, background: string, alpha: number): string {
+    const top = rgb(colour)
+    const bottom = rgb(background)
+    return hex([0, 1, 2].map((i) => (top[i] ?? 0) * alpha + (bottom[i] ?? 0) * (1 - alpha)) as Rgb)
+}
 
-    it.each(themes)('are readable on the %s surface', (_name, theme) => {
-        const colors: Record<string, string> = {}
-        for (const [key, value] of Object.entries(theme.colors ?? {})) {
-            if (typeof value === 'string') colors[key] = value
-        }
-        for (const faction of ['alliance', 'horde', 'neutral']) {
-            const colour = colors[`faction-${faction}`]
-            expect(colour, faction).toBeDefined()
-            expect(contrast(colour ?? '', colors['surface'] ?? ''), faction).toBeGreaterThanOrEqual(4.5)
-        }
+function stringColors(colors: Record<string, unknown> | undefined): Colors {
+    const result: Colors = {}
+    for (const [key, value] of Object.entries(colors ?? {})) {
+        if (typeof value === 'string') result[key] = value
+    }
+    return result
+}
+
+const themes = Object.entries(vuetifyTheme.themes).map(([name, theme]) => [name, stringColors(theme.colors)] as const)
+
+/** Every token that carries text (item quality, coins, factions, status colours). */
+const TEXT_TOKENS = (colors: Colors) =>
+    Object.keys(colors).filter(
+        (key) => /^(quality|money|faction)-/.test(key) || ['error', 'warning', 'success'].includes(key),
+    )
+
+/** Vuetify paints a tonal chip with the colour at 12 % opacity behind its text. */
+const TONAL_ALPHA = 0.12
+const SURFACES = ['background', 'surface', 'surface-light'] as const
+
+describe('design tokens', () => {
+    it('uses the theme background as the browser theme colour and the first paint colour', () => {
+        const html = readFileSync('index.html', 'utf8')
+        const metas = [
+            ...html.matchAll(/<meta name="theme-color" content="([^"]+)" media="\(prefers-color-scheme: (\w+)\)"/g),
+        ]
+        expect(metas.map((match) => [match[2], match[1]])).toEqual([
+            ['dark', vuetifyTheme.themes.dark.colors?.['background']],
+            ['light', vuetifyTheme.themes.light.colors?.['background']],
+        ])
+        for (const [, colors] of themes) expect(html).toContain(`background: ${colors['background'] ?? ''};`)
     })
 
     it('defines the same tokens in both themes', () => {
-        const [dark, light] = themes.map(([, theme]) => Object.keys(theme.colors ?? {}).sort())
+        const [dark, light] = themes.map(([, colors]) => Object.keys(colors).sort())
         expect(light).toEqual(dark)
+    })
+
+    it.each(themes)('has text tokens to check in the %s theme', (_name, colors) => {
+        expect(TEXT_TOKENS(colors).length).toBeGreaterThan(15)
+    })
+})
+
+describe('text contrast (4.5:1)', () => {
+    describe.each(themes)('%s theme', (_name, colors) => {
+        it.each(SURFACES)('every text token is readable on %s', (surface) => {
+            const failing = TEXT_TOKENS(colors)
+                .map((token) => [token, contrast(colors[token] ?? '', colors[surface] ?? '')] as const)
+                .filter(([, ratio]) => ratio < 4.5)
+                .map(([token, ratio]) => `${token} ${ratio.toFixed(2)}`)
+            expect(failing).toEqual([])
+        })
+
+        it.each(['background', 'surface'] as const)(
+            'every status and faction token is readable in a tonal chip on %s',
+            (surface) => {
+                const tokens = TEXT_TOKENS(colors).filter((token) =>
+                    /^(faction|money)-|^(error|warning|success)$/.test(token),
+                )
+                const failing = tokens
+                    .map((token) => {
+                        const colour = colors[token] ?? ''
+                        return [token, contrast(colour, blend(colour, colors[surface] ?? '', TONAL_ALPHA))] as const
+                    })
+                    .filter(([, ratio]) => ratio < 4.5)
+                    .map(([token, ratio]) => `${token} ${ratio.toFixed(2)}`)
+                expect(failing).toEqual([])
+            },
+        )
     })
 })

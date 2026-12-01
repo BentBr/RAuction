@@ -6,6 +6,7 @@ import type { Ruleset } from '@/api/types'
 import AppShell from '@/components/layout/AppShell.vue'
 import RulesetPicker from '@/components/layout/RulesetPicker.vue'
 import { useRulesetStore } from '@/stores/ruleset'
+import { useThemeStore } from '@/stores/theme'
 
 import { respondByPath } from '../helpers/api'
 import { health, ruleset, rulesetMarket } from '../helpers/fixtures'
@@ -178,5 +179,38 @@ describe('AppShell ruleset change', () => {
         useRulesetStore(pinia).setRuleset('normal')
         await flushPromises()
         expect(replace).not.toHaveBeenCalled()
+    })
+})
+
+describe('theme switch', () => {
+    beforeEach(() => {
+        get.mockReset()
+        respondByPath(get, { rulesets: [ruleset('pvp')], health: health() })
+    })
+
+    function switchButton(wrapper: Awaited<ReturnType<typeof mountApp>>['wrapper']) {
+        return wrapper.get('button.theme-switch')
+    }
+
+    it('offers the other theme and switches the app, the page background and the browser colour', async () => {
+        localStorage.setItem('rauction.theme', 'dark')
+        const meta = document.createElement('meta')
+        meta.name = 'theme-color'
+        document.head.append(meta)
+        const { wrapper, pinia } = await mountApp(AppShell, { route: '/deals' })
+        await flushPromises()
+        const button = switchButton(wrapper)
+        expect(button.attributes('aria-label')).toBe('Switch to the light theme')
+        expect(wrapper.get('.v-application').classes()).toContain('v-theme--dark')
+        expect(meta.getAttribute('content')).toBe('#0f1114')
+        await button.trigger('click')
+        await flushPromises()
+        expect(useThemeStore(pinia).theme).toBe('light')
+        expect(localStorage.getItem('rauction.theme')).toBe('light')
+        expect(wrapper.get('.v-application').classes()).toContain('v-theme--light')
+        expect(switchButton(wrapper).attributes('aria-label')).toBe('Switch to the dark theme')
+        expect(meta.getAttribute('content')).toBe('#f4f5f7')
+        expect(document.documentElement.style.backgroundColor).not.toBe('')
+        meta.remove()
     })
 })

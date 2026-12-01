@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
+import { useApplyTheme } from '@/composables/useApplyTheme'
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
 import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
 
 import RulesetPicker from './RulesetPicker.vue'
+import ThemeSwitch from './ThemeSwitch.vue'
 
 const { t } = useI18n()
 useDocumentTitle()
+useApplyTheme()
 useRulesetQueryReset()
 
 const links = [
@@ -25,6 +28,7 @@ const links = [
             <v-app-bar-title class="app-title">{{ t('app.name') }}</v-app-bar-title>
             <template #append>
                 <RulesetPicker />
+                <ThemeSwitch />
             </template>
             <template #extension>
                 <nav class="app-nav" :aria-label="t('nav.label')">
