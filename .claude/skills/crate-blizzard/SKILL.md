@@ -33,7 +33,7 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
 - `since` goes out as `If-Modified-Since` in HTTP-date format; 304 is `Snapshot::NotModified`.
   `modified_at` comes from `Last-Modified`; a 200 without it is `SourceError::Decode`.
 - Item unit price is `buyout / quantity` rounded down; commodities read `unit_price`. Auctions
-  without buyout or unit price, or with quantity 0, are skipped and counted in `skipped`. An unknown
+  without buyout or unit price, with quantity 0, or with a unit price of 0 (a buyout of 0, or a stack that floors to 0 per unit; it would become the item's minimum and median) are skipped and counted in `skipped`. An unknown
   `time_left` is `Decode`. 429 and 5xx are `Status(code)`; truncated JSON is `Decode`.
 - Deserialize straight into typed structs (snapshots are tens of MB) on a blocking thread
   (`spawn_blocking`); never build a generic JSON tree.

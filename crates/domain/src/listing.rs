@@ -84,7 +84,8 @@ impl SnapshotKind {
     }
 }
 
-/// One auction as seen in a snapshot. `unit_price` is the buyout per unit.
+/// One auction as seen in a snapshot. `unit_price` is the buyout per unit; the Blizzard client
+/// only produces listings with a positive one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listing {
     pub auction_id: AuctionId,

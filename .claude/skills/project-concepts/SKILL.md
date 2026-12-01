@@ -63,7 +63,7 @@ worker crate, no alerts. Other WoW versions are out of scope.
   (`SCAN_EXPECTED_PERIOD_SECONDS`, 3600 after the last `Last-Modified`): get token, request with
   `If-Modified-Since`; on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
   and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on.
-- Guards: bid-only auctions and quantity 0 are skipped and counted; a snapshot with under half the
+- Guards: bid-only auctions, quantity 0 and a unit price of 0 are skipped and counted; a snapshot with under half the
   previous listings (previous at least 1000), or an empty one after a non-empty one, is rejected and
   writes nothing until a second newer snapshot confirms it; a `Last-Modified` already
   stored is never stored twice. Item unit price is the stack buyout divided by quantity, floored.
