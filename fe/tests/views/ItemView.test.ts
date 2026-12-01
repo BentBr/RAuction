@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import ItemView from '@/views/ItemView.vue'
-import { mountApp, pageQuery } from '../helpers/mount'
+import { mountApp, pageQuery, switchRuleset } from '../helpers/mount'
 import { factionDetail, rulesetItemDetail, variant } from '../helpers/fixtures'
 import { HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
 
@@ -74,6 +74,19 @@ describe('ItemView', () => {
         await router.push('/items/42?ruleset=pvp&faction=horde')
         await flushPromises()
         expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp&factions=horde&quality=RARE&page=2')
+    })
+
+    it('links back to the plain list of the new ruleset after the ruleset changed on the item page', async () => {
+        respond({ item: new ApiError(404, { code: 'not_found', message: 'item' }) })
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const mounted = await mountApp(ItemView, { route: '/items?ruleset=pvp&quality=RARE' })
+        const { wrapper, router } = mounted
+        await router.push('/items/42?ruleset=pvp')
+        await flushPromises()
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp&quality=RARE')
+        await switchRuleset(mounted, 'normal')
+        await flushPromises()
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=normal')
     })
 
     it('links back to the plain list when the previous entry is not the item list', async () => {

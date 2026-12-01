@@ -111,8 +111,19 @@ describe('DealsView default values', () => {
                 ? Promise.reject(new ApiError(503, { code: 'unavailable', message: 'down' }))
                 : Promise.resolve({ data: dealsBody([rulesetDeal(1)]) }),
         )
-        await mountDealsPage('/deals?min_days=20')
-        expect(lastDealQuery(get)).toMatchObject({ min_days: 20 })
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        try {
+            const { wrapper } = await mountDealsPage('/deals?min_days=20')
+            expect(dealCalls(get)).toHaveLength(0)
+            expect(wrapper.find('.deals-holding').exists()).toBe(true)
+            await vi.advanceTimersByTimeAsync(1100)
+            await flushPromises()
+            expect(defaultsCalls(get)).toHaveLength(2)
+            expect(wrapper.find('.deals-holding').exists()).toBe(false)
+            expect(lastDealQuery(get)).toMatchObject({ min_days: 20 })
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('accepts a typed pair that is consistent even when it contradicts a default', async () => {
@@ -178,6 +189,14 @@ describe('DealsView default values', () => {
                 'Discount ≥ 30 %',
                 'Look-back 7 days',
             ])
+        })
+
+        it('does not store a collapse for a click while a wrong setting keeps it open', async () => {
+            const { wrapper } = await mountDealsPage('/deals?min_discount=150')
+            await toggle(wrapper).trigger('click')
+            await flushPromises()
+            expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
+            expect(localStorage.getItem('rauction.dealSettingsCollapsed')).toBeNull()
         })
 
         it('stays open while a setting is wrong even when it was collapsed', async () => {

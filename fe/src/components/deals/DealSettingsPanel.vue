@@ -39,6 +39,8 @@ const forcedOpen = computed(() => Object.keys(errors.value).length > 0 || props.
 const open = computed({
     get: () => (forcedOpen.value || !collapsed.value ? ['settings'] : []),
     set: (next: unknown) => {
+        // While a wrong setting keeps the panel open, a click is not a choice to collapse it.
+        if (forcedOpen.value) return
         // Without `multiple` the panels report the open value itself, not a list.
         collapsed.value = !(next === 'settings' || (Array.isArray(next) && next.includes('settings')))
         writeStorage(COLLAPSED_KEY, String(collapsed.value))

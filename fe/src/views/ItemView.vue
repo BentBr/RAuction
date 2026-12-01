@@ -19,6 +19,7 @@ import { previousPage } from '@/router/previousPage'
 import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
+import { rulesetParam } from '@/utils/rulesetParam'
 import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
 import { useRoute, useRouter } from 'vue-router'
 
@@ -28,11 +29,16 @@ const router = useRouter()
 const activeRuleset = useActiveRuleset()
 const rulesetTo = useRulesetTo()
 
-// The list the user came from, with its filters, when the previous entry is the item list; else the plain list.
+// The list the user came from, with its filters, when the previous page is the item list of the
+// ruleset the address names now; else the plain list of that ruleset.
 const backToList = computed(() => {
     const previous = previousPage(router)
-    const isList = previous !== null && previous.split(/[?#]/)[0] === '/items'
-    return isList ? previous : rulesetTo({ name: 'items' })
+    if (previous !== null) {
+        const from = new URL(previous, 'http://app')
+        if (from.pathname === '/items' && from.searchParams.get('ruleset') === rulesetParam(route.query))
+            return previous
+    }
+    return rulesetTo({ name: 'items' })
 })
 
 const itemId = computed(() => Number(route.params['itemId']))

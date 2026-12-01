@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
+import { isRetryable } from '../errors'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
 import type { DealPage, DealThresholds, RulesetDealQuery } from '../types'
 import { unwrap } from '../unwrap'
@@ -51,6 +52,8 @@ export function useDealDefaults(rulesetKey: MaybeRefOrGetter<string | null>) {
             queryKey: ['dealDefaults', key],
             enabled: key !== null,
             staleTime: DEFAULTS_STALE_MS,
+            // A held lone days value waits for these: give up after one retry.
+            retry: (count: number, error: unknown) => count < 1 && isRetryable(error),
             queryFn: async (): Promise<DealThresholds> => {
                 if (key === null) throw new Error('no ruleset selected')
                 const body = await unwrap(
