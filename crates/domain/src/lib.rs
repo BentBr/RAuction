@@ -29,7 +29,7 @@ pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};
 pub use money::{Bps, Copper};
 pub use monotonic::{MonotonicClock, StepMonotonic, SystemMonotonic};
 pub use rulesets::{Faction, HouseAssignment, HouseSet, ParseFactionError, assignments};
-pub use schedule::{Schedule, next_check};
+pub use schedule::{Schedule, next_check, next_expected};
 pub use sold::{Outcome, outcome_for_missing};
 pub use source::{AuctionSource, House, Snapshot, SourceError};
 pub use tooltip::{

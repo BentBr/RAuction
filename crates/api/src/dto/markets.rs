@@ -1,3 +1,4 @@
+use rauction_domain::next_expected;
 use rauction_domain::views::MarketOverview;
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -18,6 +19,37 @@ pub struct KindStatusDto {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true)]
     pub last_modified_at: Option<OffsetDateTime>,
+    /// When the source is expected to publish this kind next: the last publication plus
+    /// `SCAN_EXPECTED_PERIOD_SECONDS` (an hour by default), moved forward by whole periods
+    /// while that lies in the past, so an overdue publication reads as one period later than
+    /// the missed one and never as a time already gone. `null` when nothing was published yet.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    pub next_expected_at: Option<OffsetDateTime>,
+}
+
+/// What the status of a kind is measured against: the current time and the expected time
+/// between two publications.
+#[derive(Debug, Clone, Copy)]
+pub struct ScanTiming {
+    pub now: OffsetDateTime,
+    pub expected_period_seconds: i64,
+}
+
+impl KindStatusDto {
+    fn new(
+        listing_count: i32,
+        checked: Option<OffsetDateTime>,
+        modified: Option<OffsetDateTime>,
+        timing: ScanTiming,
+    ) -> Self {
+        Self {
+            listing_count,
+            last_checked_at: checked,
+            last_modified_at: modified,
+            next_expected_at: next_expected(modified, timing.now, timing.expected_period_seconds),
+        }
+    }
 }
 
 /// One auction house of the installation.
@@ -40,24 +72,27 @@ pub struct MarketDto {
     pub empty: bool,
 }
 
-impl From<MarketOverview> for MarketDto {
-    fn from(m: MarketOverview) -> Self {
+impl MarketDto {
+    #[must_use]
+    pub fn new(m: MarketOverview, timing: ScanTiming) -> Self {
         Self {
             house_id: m.house_id.0,
             name: m.name,
             ruleset: m.ruleset,
             faction: m.faction.map(FactionDto::from),
             empty: m.items_listing_count == 0 && m.commodities_listing_count == 0,
-            items: KindStatusDto {
-                listing_count: m.items_listing_count,
-                last_checked_at: m.items_checked_at,
-                last_modified_at: m.items_modified_at,
-            },
-            commodities: KindStatusDto {
-                listing_count: m.commodities_listing_count,
-                last_checked_at: m.commodities_checked_at,
-                last_modified_at: m.commodities_modified_at,
-            },
+            items: KindStatusDto::new(
+                m.items_listing_count,
+                m.items_checked_at,
+                m.items_modified_at,
+                timing,
+            ),
+            commodities: KindStatusDto::new(
+                m.commodities_listing_count,
+                m.commodities_checked_at,
+                m.commodities_modified_at,
+                timing,
+            ),
         }
     }
 }

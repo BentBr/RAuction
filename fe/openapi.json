@@ -2412,7 +2412,8 @@
         "required": [
           "listing_count",
           "last_checked_at",
-          "last_modified_at"
+          "last_modified_at",
+          "next_expected_at"
         ],
         "properties": {
           "last_checked_at": {
@@ -2435,6 +2436,14 @@
             "type": "integer",
             "format": "int32",
             "description": "Listings in the newest stored scan of this kind (0 when there is none)."
+          },
+          "next_expected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the source is expected to publish this kind next: the last publication plus\n`SCAN_EXPECTED_PERIOD_SECONDS` (an hour by default), moved forward by whole periods\nwhile that lies in the past, so an overdue publication reads as one period later than\nthe missed one and never as a time already gone. `null` when nothing was published yet."
           }
         }
       },
@@ -2660,12 +2669,22 @@
         "required": [
           "key",
           "name",
-          "markets"
+          "markets",
+          "last_scan_at",
+          "next_expected_at"
         ],
         "properties": {
           "key": {
             "type": "string",
             "description": "The key to use in the ruleset routes, such as `pvp`."
+          },
+          "last_scan_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The newest successful check over the ruleset's houses and kinds: a snapshot stored or\nfound unchanged (`last_checked_at` of the houses); failed checks do not count. `null`\nbefore the first one."
           },
           "markets": {
             "type": "array",
@@ -2677,6 +2696,14 @@
           "name": {
             "type": "string",
             "description": "The name to show: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given."
+          },
+          "next_expected_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The earliest `next_expected_at` over the ruleset's houses and kinds: when the next\npublication of any of them is expected. `null` when nothing was published yet."
           }
         }
       },

@@ -57,8 +57,11 @@ pub async fn list_rulesets(
     // The database says which rulesets exist; the configuration orders them (configured keys in
     // configuration order, then the others by key) and gives them their display names.
     stored.sort_by_key(|row| state.ruleset_position(&row.key));
-    let rows =
-        stored.into_iter().map(|row| RulesetDto::new(state.ruleset_name(&row.key), row)).collect();
+    let timing = state.scan_timing();
+    let rows = stored
+        .into_iter()
+        .map(|row| RulesetDto::new(state.ruleset_name(&row.key), row, timing))
+        .collect();
     Ok(paged(rows, page))
 }
 

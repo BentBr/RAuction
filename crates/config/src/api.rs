@@ -25,6 +25,11 @@ pub struct ApiSettings {
     /// checked for twice this long.
     #[serde(rename = "scan_interval_seconds", default = "default_scan_interval_seconds")]
     pub scan_interval_seconds: u64,
+    /// The expected time between two publications of one endpoint in seconds
+    /// (`SCAN_EXPECTED_PERIOD_SECONDS`, above 0), the scanner's own variable: the API adds it to
+    /// the last publication to say when the next one is expected.
+    #[serde(rename = "scan_expected_period_seconds", default = "default_expected_period_seconds")]
+    pub expected_period_seconds: u64,
 }
 
 /// The largest accepted statement timeout: ten minutes.
@@ -36,6 +41,10 @@ const fn default_statement_timeout_ms() -> u64 {
 
 const fn default_scan_interval_seconds() -> u64 {
     600
+}
+
+const fn default_expected_period_seconds() -> u64 {
+    3600
 }
 
 fn default_bind() -> String {
@@ -77,6 +86,11 @@ impl ApiSettings {
         if self.scan_interval_seconds == 0 {
             return Err(ConfigError::Validation(
                 "SCAN_INTERVAL_SECONDS must be greater than 0".to_owned(),
+            ));
+        }
+        if self.expected_period_seconds == 0 {
+            return Err(ConfigError::Validation(
+                "SCAN_EXPECTED_PERIOD_SECONDS must be greater than 0".to_owned(),
             ));
         }
         for origin in self.cors_origin_list() {
@@ -133,6 +147,18 @@ mod tests {
         assert_eq!(ApiSettings::from_map(&set).unwrap().scan_interval_seconds, 120, "override");
         for bad in ["0", "-1", "soon"] {
             let rejected = test_map(&[("SCAN_INTERVAL_SECONDS", bad)]);
+            assert!(ApiSettings::from_map(&rejected).is_err(), "{bad} accepted");
+        }
+    }
+
+    #[test]
+    fn the_expected_period_defaults_to_an_hour_and_must_be_above_zero() {
+        let default = ApiSettings::from_map(&HashMap::new()).unwrap();
+        assert_eq!(default.expected_period_seconds, 3600, "default");
+        let set = test_map(&[("SCAN_EXPECTED_PERIOD_SECONDS", "1800")]);
+        assert_eq!(ApiSettings::from_map(&set).unwrap().expected_period_seconds, 1800, "override");
+        for bad in ["0", "-1", "hourly"] {
+            let rejected = test_map(&[("SCAN_EXPECTED_PERIOD_SECONDS", bad)]);
             assert!(ApiSettings::from_map(&rejected).is_err(), "{bad} accepted");
         }
     }
