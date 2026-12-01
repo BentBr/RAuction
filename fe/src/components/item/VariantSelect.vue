@@ -70,7 +70,7 @@ function filter(_value: unknown, query: string, option?: { raw: Option }): boole
     >
         <template #selection="{ item }">
             <span class="variant-select__selection" :title="item.value || undefined">
-                {{ item.title }}
+                <span class="variant-select__text">{{ item.title }}</span>
                 <small v-if="keyShown.has(item.value)" class="variant-select__key text-medium-emphasis">
                     {{ item.value }}
                 </small>
@@ -96,9 +96,13 @@ function filter(_value: unknown, query: string, option?: { raw: Option }): boole
     line-height: 1.2;
     overflow: hidden;
 }
+.variant-select__text,
 .variant-select__key {
-    font-size: 0.7rem;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.variant-select__key {
+    font-size: 0.7rem;
 }
 </style>
