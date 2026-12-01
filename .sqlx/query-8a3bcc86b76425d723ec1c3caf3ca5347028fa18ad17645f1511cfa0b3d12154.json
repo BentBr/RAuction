@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM items WHERE icon_url IS NULL AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $2) ORDER BY id LIMIT $1",
+  "query": "SELECT items.id FROM items LEFT JOIN lookup_failures lf ON lf.item_id = items.id AND lf.kind = 'icon' WHERE items.icon_url IS NULL AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $2) ORDER BY lf.failed_at NULLS FIRST, items.id LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "a01053be8f52852453f48be96f2623cfbe1c336723b0dfdc5cdd30d94e959923"
+  "hash": "8a3bcc86b76425d723ec1c3caf3ca5347028fa18ad17645f1511cfa0b3d12154"
 }

@@ -356,3 +356,48 @@ async fn a_tooltip_needs_its_item_and_goes_with_it() {
     assert_eq!(rows, Some(0), "clearing items leaves no tooltip behind");
     db.teardown().await;
 }
+
+#[tokio::test]
+async fn a_held_result_keeps_the_time_it_was_first_seen_whichever_pass_sees_it_again() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    list_items_at(&db, &[1], t0()).await;
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Forever)), t0()).await.unwrap();
+    let day = |n| t0() + Duration::days(n);
+
+    upsert_tooltip(&db.pool, ItemId(1), None, day(100)).await.unwrap();
+    upsert_tooltip(&db.pool, ItemId(1), None, day(100)).await.unwrap();
+    assert_eq!(
+        source_of(&db, 1).await,
+        Some(TooltipSource::Forever),
+        "the same pass twice in a row"
+    );
+    upsert_tooltip(&db.pool, ItemId(1), None, day(101)).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "another pass a day later");
+    upsert_tooltip(&db.pool, ItemId(1), None, day(106)).await.unwrap();
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "still inside the period");
+    assert!(needing(&db, day(106)).await.is_empty(), "not asked for before the period is over");
+    assert_eq!(needing(&db, day(108)).await, vec![1], "asked for again once it is");
+    upsert_tooltip(&db.pool, ItemId(1), None, day(107)).await.unwrap();
+    assert_eq!(
+        source_of(&db, 1).await,
+        None,
+        "replaced once the period since the first sighting is over"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn two_different_worse_results_that_alternate_never_replace_the_stored_tooltip() {
+    let db = TestDb::new().await;
+    seed(&db, &[1]).await;
+    upsert_tooltip(&db.pool, ItemId(1), Some(&helm(TooltipSource::Forever)), t0()).await.unwrap();
+    let classic = helm(TooltipSource::Classic);
+
+    for (n, result) in [(100, None), (110, Some(&classic)), (120, None), (130, Some(&classic))] {
+        upsert_tooltip(&db.pool, ItemId(1), result, t0() + Duration::days(n)).await.unwrap();
+    }
+
+    assert_eq!(source_of(&db, 1).await, Some(TooltipSource::Forever), "the stored tooltip stays");
+    db.teardown().await;
+}

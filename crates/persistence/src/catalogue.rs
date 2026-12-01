@@ -101,8 +101,10 @@ pub async fn upsert_items_from(
     Ok(result.rows_affected())
 }
 
-/// Up to `limit` items named through the fallback namespace whose name was last
-/// checked before `checked_before`, the longest unchecked first. An item checked
+/// Up to `limit` items named through the fallback namespace and due a name check.
+///
+/// Their name was last checked before `checked_before`, the longest unchecked first (items whose
+/// re-check failed come after the others, see [`crate::lookup_failures`]). An item checked
 /// exactly at `checked_before` is not due yet.
 ///
 /// # Errors
@@ -113,9 +115,10 @@ pub async fn items_due_for_name_check(
     limit: i64,
 ) -> Result<Vec<ItemId>, PersistenceError> {
     let rows = sqlx::query!(
-        "SELECT id FROM items \
-         WHERE name_source = 'fallback' AND name_checked_at < $1 \
-         ORDER BY name_checked_at, id LIMIT $2",
+        "SELECT items.id FROM items \
+         LEFT JOIN lookup_failures lf ON lf.item_id = items.id AND lf.kind = 'recheck' \
+         WHERE items.name_source = 'fallback' AND items.name_checked_at < $1 \
+         ORDER BY lf.failed_at NULLS FIRST, items.name_checked_at, items.id LIMIT $2",
         checked_before,
         limit,
     )
@@ -152,7 +155,8 @@ pub(crate) fn discovery_start(retry_before: OffsetDateTime) -> Result<Date, Pers
         .ok_or(PersistenceError::OutOfRange("discovery window"))
 }
 
-/// Up to `limit` item IDs, ascending, that are not resolved.
+/// Up to `limit` item IDs that are not resolved, ascending; ones whose lookup failed before
+/// come after the others (see [`crate::lookup_failures`]).
 ///
 /// Not resolved means a placeholder row (empty name) whose last failed lookup is before
 /// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet), listed
@@ -176,7 +180,9 @@ pub async fn items_to_resolve(
              SELECT ids.item_id FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
                                       UNION SELECT item_id FROM item_daily WHERE day >= $3) ids \
              WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.id = ids.item_id) \
-         ) candidates ORDER BY candidates.item_id LIMIT $2",
+         ) candidates \
+         LEFT JOIN lookup_failures lf ON lf.item_id = candidates.item_id AND lf.kind = 'name' \
+         ORDER BY lf.failed_at NULLS FIRST, candidates.item_id LIMIT $2",
         retry_before,
         limit,
         since,
@@ -255,7 +261,8 @@ pub async fn upsert_classes(pool: &PgPool, classes: &[ItemClass]) -> Result<(), 
     Ok(())
 }
 
-/// Up to `limit` item IDs, ascending, that have no icon lookup yet and that users can
+/// Up to `limit` item IDs, ascending (failed icon lookups last, see
+/// [`crate::lookup_failures`]), that have no icon lookup yet and that users can
 /// see in lists.
 ///
 /// An item without an icon qualifies when it has an active listing or an `item_daily`
@@ -273,11 +280,12 @@ pub async fn items_missing_icon(
 ) -> Result<Vec<ItemId>, PersistenceError> {
     let since = discovery_start(retry_before)?;
     let rows = sqlx::query!(
-        "SELECT id FROM items \
-         WHERE icon_url IS NULL \
-           AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
-                      UNION SELECT item_id FROM item_daily WHERE day >= $2) \
-         ORDER BY id LIMIT $1",
+        "SELECT items.id FROM items \
+         LEFT JOIN lookup_failures lf ON lf.item_id = items.id AND lf.kind = 'icon' \
+         WHERE items.icon_url IS NULL \
+           AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
+                            UNION SELECT item_id FROM item_daily WHERE day >= $2) \
+         ORDER BY lf.failed_at NULLS FIRST, items.id LIMIT $1",
         limit,
         since,
     )

@@ -5,6 +5,7 @@
 pub mod catalogue;
 mod error;
 mod installation;
+pub mod lookup_failures;
 pub mod markets;
 mod pool;
 pub mod prune;

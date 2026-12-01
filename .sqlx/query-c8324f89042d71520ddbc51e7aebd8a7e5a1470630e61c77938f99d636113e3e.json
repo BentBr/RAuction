@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM items WHERE name_source = 'fallback' AND name_checked_at < $1 ORDER BY name_checked_at, id LIMIT $2",
+  "query": "SELECT items.id FROM items LEFT JOIN lookup_failures lf ON lf.item_id = items.id AND lf.kind = 'recheck' WHERE items.name_source = 'fallback' AND items.name_checked_at < $1 ORDER BY lf.failed_at NULLS FIRST, items.name_checked_at, items.id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "162022462568ae598961cdabfb1d88e18cc9643d0770292d1e0282da3a8d16c5"
+  "hash": "c8324f89042d71520ddbc51e7aebd8a7e5a1470630e61c77938f99d636113e3e"
 }

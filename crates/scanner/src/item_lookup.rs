@@ -25,7 +25,7 @@ use crate::shutdown::Shutdown;
 /// Item IDs are fetched from the database in batches of this size.
 pub(crate) const BATCH: usize = 200;
 /// An item no source knows is asked for again after this long.
-const RETRY_AFTER: time::Duration = time::Duration::days(7);
+const RETRY_AFTER: time::Duration = time::Duration::days(rauction_domain::LOOKUP_RETRY_DAYS);
 
 /// A pass ends for this sync after this many failed requests in a row (anything but "not
 /// found"): Blizzard answering 429 or 5xx would otherwise be asked thousands more times.

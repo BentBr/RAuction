@@ -172,14 +172,25 @@ pub enum Verdict {
     Hold,
 }
 
+/// A worse result a re-check found before, and whether it was first seen long enough ago.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Held {
+    pub found: Found,
+    /// The retry period has passed since `found` was first seen.
+    pub ripe: bool,
+}
+
 /// Whether a lookup result replaces the stored tooltip.
 ///
 /// A re-check must not downgrade a stored tooltip on a brief outage of the better
 /// source: a result at least as good as the stored one replaces it, a worse one only
-/// when the same worse result was already seen at the previous check (`pending`).
+/// when the same worse result was first seen at least the retry period ago (`held`).
+/// Another worse result does not confirm the held one, so results that alternate never
+/// replace the stored tooltip.
 #[must_use]
-pub fn judge(stored: Found, pending: Option<Found>, result: Found) -> Verdict {
-    if result >= stored || pending == Some(result) { Verdict::Replace } else { Verdict::Hold }
+pub fn judge(stored: Found, held: Option<Held>, result: Found) -> Verdict {
+    let confirmed = held.is_some_and(|h| h.found == result && h.ripe);
+    if result >= stored || confirmed { Verdict::Replace } else { Verdict::Hold }
 }
 
 #[cfg(test)]
@@ -187,16 +198,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_better_or_equal_result_replaces_and_a_worse_one_must_repeat() {
+    fn a_better_or_equal_result_replaces_and_a_worse_one_must_be_confirmed_after_the_period() {
         use Found::{Classic, Forever, Nothing};
+        let held = |found, ripe| Some(Held { found, ripe });
         assert_eq!(judge(Nothing, None, Nothing), Verdict::Replace, "nothing over nothing");
         assert_eq!(judge(Classic, None, Forever), Verdict::Replace, "an upgrade");
         assert_eq!(judge(Forever, None, Forever), Verdict::Replace, "the same");
         assert_eq!(judge(Forever, None, Classic), Verdict::Hold, "a first downgrade");
         assert_eq!(judge(Forever, None, Nothing), Verdict::Hold, "a first miss");
-        assert_eq!(judge(Forever, Some(Classic), Classic), Verdict::Replace, "repeated");
-        assert_eq!(judge(Forever, Some(Classic), Nothing), Verdict::Hold, "a different worse one");
-        assert_eq!(judge(Classic, Some(Nothing), Nothing), Verdict::Replace, "repeated miss");
+        assert_eq!(judge(Forever, held(Classic, false), Classic), Verdict::Hold, "too soon");
+        assert_eq!(judge(Forever, held(Classic, true), Classic), Verdict::Replace, "confirmed");
+        assert_eq!(judge(Forever, held(Classic, true), Nothing), Verdict::Hold, "another result");
+        assert_eq!(
+            judge(Classic, held(Nothing, true), Nothing),
+            Verdict::Replace,
+            "miss confirmed"
+        );
     }
 
     #[test]

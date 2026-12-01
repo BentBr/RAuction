@@ -7,6 +7,13 @@ use crate::ids::ItemId;
 use crate::source::SourceError;
 use crate::tooltip::Tooltip;
 
+/// The retry period in days.
+///
+/// An item no source knows, and a tooltip lookup that found nothing, is asked for again after
+/// this many days; a worse result of a re-check must be seen again this long after it was first
+/// seen before it replaces a stored tooltip.
+pub const LOOKUP_RETRY_DAYS: i64 = 7;
+
 /// One catalogue entry. A missing optional field from the source is zero (or an
 /// empty string); the read layer decides what to show for it.
 #[derive(Debug, Clone, PartialEq, Eq)]

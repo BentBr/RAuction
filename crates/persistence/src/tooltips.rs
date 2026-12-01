@@ -4,9 +4,11 @@
 //! table is bounded by the `items` table (one row per item), so the prune has
 //! nothing to delete here.
 
-use rauction_domain::{Found, ItemId, TOOLTIP_SHAPE, Tooltip, Verdict, judge};
+use rauction_domain::{
+    Found, Held, ItemId, LOOKUP_RETRY_DAYS, TOOLTIP_SHAPE, Tooltip, Verdict, judge,
+};
 use sqlx::PgPool;
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use tracing::warn;
 
 use crate::catalogue::discovery_start;
@@ -42,13 +44,29 @@ fn stored_found(source_body: Option<serde_json::Value>, shape: i16) -> Found {
     Found::of(usable.as_ref())
 }
 
+/// The worse result a row holds back, and whether it was first seen at least the retry period
+/// before `now`.
+fn held_result(
+    found: Option<&str>,
+    first_seen: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+) -> Option<Held> {
+    let found = found.and_then(Found::parse)?;
+    let ripe = first_seen.is_some_and(|seen| {
+        now.checked_sub(Duration::days(LOOKUP_RETRY_DAYS)).is_some_and(|due| seen <= due)
+    });
+    Some(Held { found, ripe })
+}
+
 /// Store the result of one lookup: a tooltip, or `None` for "looked up, nothing there".
 ///
 /// A result at least as good as the stored tooltip replaces the row. A worse one (a Classic
 /// tooltip over a Forever one, nothing over either) leaves the stored tooltip in place and
-/// only remembers that it was seen; it replaces the tooltip when the same worse result comes
-/// again at the next check ([`judge`]). A stored body of an older shape or one that does not
-/// decode is replaced by whatever comes. The row is written in the current shape.
+/// only remembers when it was first seen; the same worse result replaces the tooltip when it
+/// is seen again at least [`LOOKUP_RETRY_DAYS`] after that first sighting, whichever pass sees
+/// it, and another worse result starts the wait over ([`judge`]). A stored body of an older
+/// shape or one that does not decode is replaced by whatever comes. The row is written in the
+/// current shape.
 ///
 /// # Errors
 /// [`PersistenceError::Json`] when the tooltip cannot be encoded,
@@ -64,14 +82,16 @@ pub async fn upsert_tooltip(
     let result = Found::of(tooltip);
     let mut tx = pool.begin().await?;
     let row = sqlx::query!(
-        "SELECT body, shape, downgrade_to FROM item_tooltips WHERE item_id = $1 FOR UPDATE",
+        "SELECT body, shape, downgrade_to, downgrade_seen_at FROM item_tooltips \
+         WHERE item_id = $1 FOR UPDATE",
         item.0
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let pending = row.as_ref().and_then(|r| r.downgrade_to.as_deref()).and_then(Found::parse);
+    let held =
+        row.as_ref().and_then(|r| held_result(r.downgrade_to.as_deref(), r.downgrade_seen_at, now));
     let stored = row.map_or(Found::Nothing, |r| stored_found(r.body, r.shape));
-    match judge(stored, pending, result) {
+    match judge(stored, held, result) {
         Verdict::Replace => {
             sqlx::query!(
                 "INSERT INTO item_tooltips (item_id, source, body, fetched_at, shape) \
@@ -89,6 +109,8 @@ pub async fn upsert_tooltip(
             .execute(&mut *tx)
             .await?;
         }
+        // The same worse result seen again keeps the time it was first seen.
+        Verdict::Hold if held.is_some_and(|h| h.found == result) => {}
         Verdict::Hold => {
             sqlx::query!(
                 "UPDATE item_tooltips SET downgrade_to = $2, downgrade_seen_at = $3 \
@@ -105,7 +127,8 @@ pub async fn upsert_tooltip(
     Ok(())
 }
 
-/// Up to `limit` catalogue items, ascending by ID, whose tooltip should be fetched.
+/// Up to `limit` catalogue items whose tooltip should be fetched, ascending by ID, those whose
+/// last lookup failed after the others (see [`crate::lookup_failures`]).
 ///
 /// An item qualifies when it has a name and is actively listed or has an `item_daily`
 /// row in the discovery window (the day before `bounds.retry_before`), and it has no
@@ -128,6 +151,7 @@ pub async fn items_needing_tooltip(
     let rows = sqlx::query!(
         "SELECT items.id FROM items \
          LEFT JOIN item_tooltips t ON t.item_id = items.id \
+         LEFT JOIN lookup_failures lf ON lf.item_id = items.id AND lf.kind = 'tooltip' \
          WHERE items.name <> '' \
            AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
                             UNION SELECT item_id FROM item_daily WHERE day >= $5) \
@@ -140,7 +164,7 @@ pub async fn items_needing_tooltip(
                 OR (t.downgrade_seen_at IS NULL \
                     AND ((t.source = 'classic' AND t.fetched_at < $2) \
                       OR (t.source = 'forever' AND t.fetched_at < $3)))) \
-         ORDER BY items.id LIMIT $4",
+         ORDER BY lf.failed_at NULLS FIRST, items.id LIMIT $4",
         bounds.retry_before,
         bounds.classic_before,
         bounds.forever_before,
