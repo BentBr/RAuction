@@ -99,6 +99,11 @@ impl RulesetMarketDto {
 }
 
 /// One item's figures in the house of one faction.
+///
+/// The figures come from that house's newest successful scan of each kind, however old it is:
+/// a house whose scans stopped keeps showing its last data. A house that was never scanned
+/// reads like an item that is not listed (`min_price` null, `quantity` 0); the `/rulesets`
+/// markets carry the per-house `last_checked_at` and `last_modified_at` that tell the two apart.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FactionFiguresDto {
     /// The faction's auction house; `null` when the scanner has no stored market for it.

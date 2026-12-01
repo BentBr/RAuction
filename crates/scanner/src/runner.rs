@@ -135,15 +135,11 @@ impl Scanner {
         next_check(seen, now, &self.schedule)
     }
 
-    /// Log once, at the first index fetch, which houses of the index are not scanned.
-    fn announce_unconfigured(&mut self, unconfigured: &[HouseId]) {
-        if self.announced {
-            return;
-        }
-        self.announced = true;
-        if !unconfigured.is_empty() {
-            let houses: Vec<String> = unconfigured.iter().map(ToString::to_string).collect();
-            info!(houses = %houses.join(","), "houses of the index that no set names are not scanned");
+    /// Log once, after the first index fetch that worked, which houses of the index are not
+    /// scanned.
+    fn announce_unconfigured(&mut self, refreshed: bool, unconfigured: &[HouseId]) {
+        if let Some(houses) = take_announcement(&mut self.announced, refreshed, unconfigured) {
+            info!(houses = %houses, "houses of the index that no set names are not scanned");
         }
     }
 
@@ -154,7 +150,7 @@ impl Scanner {
         let now = self.clock.now();
         if self.houses_due.is_none_or(|at| at <= now) {
             let known = known_houses(db, &*self.source, &self.sets).await;
-            self.announce_unconfigured(&known.unconfigured);
+            self.announce_unconfigured(known.refreshed, &known.unconfigured);
             // A failed fetch is retried after one interval, not on the next round.
             let wait = if known.refreshed {
                 HOUSES_REFRESH
@@ -187,5 +183,48 @@ impl Scanner {
                 self.states.insert(endpoint, EndpointState { seen, next_check: next });
             }
         }
+    }
+}
+
+/// The houses to announce, once: `None` when they were announced already, when the index could
+/// not be fetched (the flag stays unset, so the line is not lost) or when there are none.
+fn take_announcement(
+    announced: &mut bool,
+    refreshed: bool,
+    unconfigured: &[HouseId],
+) -> Option<String> {
+    if *announced || !refreshed {
+        return None;
+    }
+    *announced = true;
+    (!unconfigured.is_empty())
+        .then(|| unconfigured.iter().map(ToString::to_string).collect::<Vec<_>>().join(","))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_unconfigured_houses_are_announced_once_after_the_first_working_index() {
+        let mut announced = false;
+        let houses = [HouseId(112), HouseId(115)];
+
+        assert_eq!(take_announcement(&mut announced, false, &[]), None, "index down at start");
+        assert!(!announced, "the flag is not spent by a failed fetch");
+        assert_eq!(
+            take_announcement(&mut announced, true, &houses).as_deref(),
+            Some("112,115"),
+            "announced when the index works"
+        );
+        assert_eq!(take_announcement(&mut announced, true, &houses), None, "only once");
+    }
+
+    #[test]
+    fn nothing_is_announced_when_every_house_is_named_but_the_flag_is_spent() {
+        let mut announced = false;
+
+        assert_eq!(take_announcement(&mut announced, true, &[]), None, "nothing to say");
+        assert!(announced, "a working index counts as announced");
     }
 }

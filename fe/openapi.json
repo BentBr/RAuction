@@ -1764,7 +1764,7 @@
       },
       "FactionFiguresDto": {
         "type": "object",
-        "description": "One item's figures in the house of one faction.",
+        "description": "One item's figures in the house of one faction.\n\nThe figures come from that house's newest successful scan of each kind, however old it is:\na house whose scans stopped keeps showing its last data. A house that was never scanned\nreads like an item that is not listed (`min_price` null, `quantity` 0); the `/rulesets`\nmarkets carry the per-house `last_checked_at` and `last_modified_at` that tell the two apart.",
         "required": [
           "house_id",
           "min_price",
