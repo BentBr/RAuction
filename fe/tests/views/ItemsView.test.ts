@@ -49,12 +49,6 @@ async function mountItems(route = '/items', rulesetKey: string | null = 'pvp') {
     return result
 }
 
-type Wrapper = Awaited<ReturnType<typeof mountItems>>['wrapper']
-
-function field(wrapper: Wrapper, label: string) {
-    return wrapper.get(`input[aria-label="${label}"], label:has(+ input)`)
-}
-
 describe('ItemsView', () => {
     beforeEach(() => {
         get.mockReset()

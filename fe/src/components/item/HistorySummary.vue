@@ -1,0 +1,52 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useFactionLabel } from '@/composables/useFactionLabel'
+import { useMoneyText } from '@/composables/useMoneyText'
+import { FACTIONS } from '@/utils/faction'
+import { type HistorySeries, summarizePrices } from '@/utils/history'
+
+/** The lowest and the latest price of the chart for each faction as a table for assistive technology. */
+const props = defineProps<{ series: HistorySeries }>()
+const { t } = useI18n()
+const factionLabel = useFactionLabel()
+const moneyText = useMoneyText()
+
+const rows = computed(() =>
+    FACTIONS.map((faction) => {
+        const prices = summarizePrices(props.series.price[faction])
+        return {
+            faction,
+            prices: prices === null ? null : { lowest: moneyText(prices.lowest), latest: moneyText(prices.latest) },
+        }
+    }),
+)
+</script>
+
+<template>
+    <table class="visually-hidden">
+        <caption>
+            {{
+                t('item.history.summary')
+            }}
+        </caption>
+        <thead>
+            <tr>
+                <th scope="col">{{ t('item.history.faction') }}</th>
+                <th scope="col">{{ t('item.history.lowest') }}</th>
+                <th scope="col">{{ t('item.history.latest') }}</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr v-for="row in rows" :key="row.faction">
+                <th scope="row">{{ factionLabel.name(row.faction) }}</th>
+                <template v-if="row.prices">
+                    <td>{{ row.prices.lowest }}</td>
+                    <td>{{ row.prices.latest }}</td>
+                </template>
+                <td v-else colspan="2">{{ t('item.history.noPrices') }}</td>
+            </tr>
+        </tbody>
+    </table>
+</template>

@@ -4,16 +4,16 @@ import { computed } from 'vue'
 
 import { qualityVar } from '@/utils/quality'
 
-const props = defineProps<{ url: string | null; quality: string | null }>()
+const props = withDefaults(defineProps<{ url: string | null; quality: string | null; size?: number }>(), { size: 36 })
 
-const style = computed(() => ({ '--quality': qualityVar(props.quality) }))
+const style = computed(() => ({ '--quality': qualityVar(props.quality), '--size': `${String(props.size)}px` }))
 const hasIcon = computed(() => props.url !== null && props.url !== '')
 </script>
 
 <template>
     <span class="item-icon" :style="style">
         <img v-if="hasIcon" class="item-icon__image" :src="url ?? undefined" alt="" loading="lazy" />
-        <v-icon v-else class="item-icon__placeholder" :icon="mdiHelp" size="20" />
+        <v-icon v-else class="item-icon__placeholder" :icon="mdiHelp" :size="Math.round(size * 0.55)" />
     </span>
 </template>
 
@@ -23,8 +23,8 @@ const hasIcon = computed(() => props.url !== null && props.url !== '')
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: var(--size);
+    height: var(--size);
     box-sizing: border-box;
     border: 2px solid rgb(var(--quality));
     border-radius: 4px;

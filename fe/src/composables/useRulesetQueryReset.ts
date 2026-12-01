@@ -4,11 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { useRulesetStore } from '@/stores/ruleset'
 
 /** Query keys that belong to one ruleset's lists; a view that adds a list filter adds its key here. */
-export const RULESET_SCOPED_QUERY = ['page', 'faction'] as const
+export const RULESET_SCOPED_QUERY = ['page', 'faction', 'variant'] as const
 
 /**
  * Drop the given query keys from the URL when the user changes the ruleset, so the new ruleset
- * starts on its first page with its default faction. The first selection (nothing was selected
+ * starts on its first page with its default faction and an item's default variant. The first selection (nothing was selected
  * before, as on a first visit) keeps the URL as it is.
  */
 export function useRulesetQueryReset(keys: readonly string[] = RULESET_SCOPED_QUERY): void {

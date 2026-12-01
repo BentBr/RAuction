@@ -1,4 +1,17 @@
-import type { Faction, FactionFigures, Health, Ruleset, RulesetItem, RulesetMarket, Scan } from '@/api/types'
+import type {
+    Faction,
+    FactionDetail,
+    FactionFigures,
+    HistoryPoint,
+    Health,
+    ItemVariant,
+    Listing,
+    Ruleset,
+    RulesetItem,
+    RulesetItemDetail,
+    RulesetMarket,
+    Scan,
+} from '@/api/types'
 
 const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
 
@@ -94,6 +107,70 @@ export function rulesetItem(
         alliance: figures(alliance),
         horde: figures(horde, { house_id: 113 }),
         neutral: figures(neutral, { house_id: 116 }),
+        ...overrides,
+    }
+}
+
+/** A variant with its own figures; listed at `price` copper or not listed when `null`. */
+export function variant(key: string, price: number | null): ItemVariant {
+    return { variant: key, min_price: price, quantity: price === null ? 0 : 5, estimated_sold_per_day: 1 }
+}
+
+/** One faction of an item page: its house, the figures over its variants and the variants. */
+export function factionDetail(
+    price: number | null,
+    variants: ItemVariant[] = [variant('', price)],
+    overrides: Partial<FactionDetail> = {},
+): FactionDetail {
+    return {
+        house_id: 110,
+        min_price: price,
+        quantity: price === null ? 0 : 12,
+        estimated_sold_per_day: price === null ? 0 : 3,
+        variants,
+        ...overrides,
+    }
+}
+
+/** An item page's data; the lowest price and the spread follow the faction prices. */
+export function rulesetItemDetail(
+    id: number,
+    factions: { alliance?: FactionDetail; horde?: FactionDetail; neutral?: FactionDetail } = {},
+    overrides: Partial<RulesetItemDetail> = {},
+): RulesetItemDetail {
+    const alliance = factions.alliance ?? factionDetail(null)
+    const horde = factions.horde ?? factionDetail(null, undefined, { house_id: 113 })
+    const neutral = factions.neutral ?? factionDetail(null, undefined, { house_id: 116 })
+    const listed = [alliance, horde, neutral].flatMap((f) => (f.min_price === null ? [] : [f.min_price]))
+    return {
+        item_id: id,
+        name: `Item ${String(id)}`,
+        quality: 'EPIC',
+        class_id: 2,
+        subclass_id: 1,
+        icon_url: null,
+        lowest_price: listed.length === 0 ? null : Math.min(...listed),
+        spread: listed.length < 2 ? null : Math.max(...listed) - Math.min(...listed),
+        alliance,
+        horde,
+        neutral,
+        ...overrides,
+    }
+}
+
+/** A point of a price history at `at`. */
+export function historyPoint(at: string, minPrice: number, overrides: Partial<HistoryPoint> = {}): HistoryPoint {
+    return { at, min_price: minPrice, median_price: minPrice + 50, quantity: 10, estimated_sold: null, ...overrides }
+}
+
+/** An active listing. */
+export function listing(price: number, overrides: Partial<Listing> = {}): Listing {
+    return {
+        unit_price: price,
+        quantity: 5,
+        bid: null,
+        time_left: 'LONG',
+        first_seen_at: '2026-12-01T01:00:00Z',
         ...overrides,
     }
 }

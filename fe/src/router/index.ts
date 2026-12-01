@@ -25,7 +25,7 @@ export const routes: RouteRecordRaw[] = [
         path: '/items/:itemId(\\d+)',
         name: 'item',
         meta: { titleKey: 'nav.item' },
-        component: () => import('@/views/PendingView.vue'),
+        component: () => import('@/views/ItemView.vue'),
     },
     {
         path: '/scans',

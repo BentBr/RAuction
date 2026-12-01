@@ -112,7 +112,7 @@ describe('AppShell', () => {
     })
 
     it('links the pages and renders the current one', async () => {
-        const { wrapper } = await mountApp(AppShell, { route: '/items' })
+        const { wrapper } = await mountApp(AppShell, { route: '/deals' })
         await flushPromises()
         const links = wrapper.findAll('nav a').map((link) => link.attributes('href'))
         expect(links).toEqual(['/deals', '/items', '/scans', '/health'])
@@ -151,9 +151,11 @@ describe('AppShell ruleset change', () => {
         respondByPath(get, { rulesets: [ruleset('pvp'), ruleset('normal')], health: health() })
     })
 
-    it('starts the new ruleset on its first page with its default faction', async () => {
+    it('starts the new ruleset on its first page with its default faction and variant', async () => {
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const { router, pinia } = await mountApp(AppShell, { route: '/scans?page=2&faction=horde&size=25' })
+        const { router, pinia } = await mountApp(AppShell, {
+            route: '/scans?page=2&faction=horde&variant=b%3A5&size=25',
+        })
         await flushPromises()
         useRulesetStore(pinia).setRuleset('normal')
         await vi.waitFor(() => {
