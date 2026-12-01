@@ -266,8 +266,8 @@ async fn sorting_puts_missing_prices_last_either_way() {
 #[tokio::test]
 async fn sorting_by_sold_per_day() {
     let db = seeded().await;
-    daily(&db, HOUSE, 2, "", today(), 5000, 30).await;
-    daily(&db, HOUSE, 3, "", today(), 700, 90).await;
+    daily(&db, HOUSE, 2, "", today() - Duration::days(1), 5000, 30).await;
+    daily(&db, HOUSE, 3, "", today() - Duration::days(1), 700, 90).await;
 
     let rows = list_sorted(&db, &ItemFilter::default(), ItemSort::SoldPerDay, true).await;
 
@@ -346,8 +346,8 @@ async fn an_item_is_one_row_with_its_cheapest_variant() {
         &[(11, 2, "b:5", 1, 9000), (12, 2, "b:7", 2, 4000), (13, 2, "b:7", 1, 4500)],
     )
     .await;
-    daily(&db, HOUSE, 2, "b:5", today(), 9000, 4).await;
-    daily(&db, HOUSE, 2, "b:7", today(), 4000, 6).await;
+    daily(&db, HOUSE, 2, "b:5", today() - Duration::days(1), 9000, 4).await;
+    daily(&db, HOUSE, 2, "b:7", today() - Duration::days(1), 4000, 6).await;
 
     let rows = list(&db, &search("iron")).await;
     assert_eq!(rows.len(), 1, "variants are folded into the item");
@@ -355,8 +355,8 @@ async fn an_item_is_one_row_with_its_cheapest_variant() {
     assert_eq!(row.variant, Variant::from_stored("b:7"), "the variant holding the lowest price");
     assert_eq!((row.min_price, row.quantity), (Some(4000), 4), "lowest price, all units");
     assert_eq!(
-        row.sold_per_day, 11,
-        "4 + 6 for the variants and 1 for the plain listing that sold out"
+        row.sold_per_day, 10,
+        "4 + 6 over the one complete day; the plain listing that sold out today is not a complete day"
     );
 
     let variants = item_variants(&handle(&db), HOUSE, ItemId(2), today()).await.unwrap();
@@ -386,15 +386,46 @@ async fn variants_of_an_unlisted_or_unknown_item() {
 }
 
 #[tokio::test]
-async fn sold_per_day_averages_the_last_14_days_of_data() {
+async fn sold_per_day_averages_the_14_complete_days_before_today() {
     let db = seeded().await;
-    daily(&db, HOUSE, 1, "", today(), 100, 10).await;
+    daily(&db, HOUSE, 1, "", today(), 100, 1000).await;
     daily(&db, HOUSE, 1, "", today() - Duration::days(1), 100, 20).await;
-    daily(&db, HOUSE, 1, "", today() - Duration::days(13), 100, 6).await;
-    daily(&db, HOUSE, 1, "", today() - Duration::days(14), 100, 1000).await;
+    daily(&db, HOUSE, 1, "", today() - Duration::days(2), 100, 5).await;
+    daily(&db, HOUSE, 1, "", today() - Duration::days(14), 100, 7).await;
+    daily(&db, HOUSE, 1, "", today() - Duration::days(15), 100, 1000).await;
 
     let rows = list(&db, &search("linen")).await;
 
-    assert_eq!(rows[0].sold_per_day, 12, "(10 + 20 + 6) / 3 days, the 15th day back is outside");
+    assert_eq!(
+        rows[0].sold_per_day, 10,
+        "(20 + 5 + 7) / 3 days rounded down; today and the 15th day back are outside"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn equal_sort_keys_do_not_repeat_or_skip_rows_across_pages() {
+    let db = TestDb::new().await;
+    seed_catalogue(
+        &db,
+        &(1..=5).map(|id| catalogue_item(id, "Same Name", "COMMON", 0, 1, 1)).collect::<Vec<_>>(),
+    )
+    .await;
+    let listed: Vec<fixtures::Row> = (1..=5).map(|id| (i64::from(id), id, "", 1, 100)).collect();
+    items_snapshot(&db, t0(), &listed).await;
+    let filter = ItemFilter { listed_only: true, ..ItemFilter::default() };
+
+    for sort in [ItemSort::Price, ItemSort::Quantity, ItemSort::Name, ItemSort::SoldPerDay] {
+        let mut seen = Vec::new();
+        for page in 1..=3 {
+            let (rows, total) =
+                list_items(&handle(&db), HOUSE, &filter, sort, true, Page::new(page, 2), today())
+                    .await
+                    .unwrap();
+            assert_eq!(total, 5, "total on page {page}");
+            seen.extend(ids(&rows));
+        }
+        assert_eq!(seen, vec![1, 2, 3, 4, 5], "every row once, in a stable order");
+    }
     db.teardown().await;
 }

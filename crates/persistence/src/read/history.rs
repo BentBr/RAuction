@@ -3,7 +3,7 @@
 
 use rauction_domain::views::{HistoryPoint, HistoryRange};
 use rauction_domain::{HouseId, ItemId, Variant};
-use time::{Date, Duration, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime, UtcOffset};
 
 use crate::error::PersistenceError;
 use crate::pool::Db;
@@ -92,7 +92,7 @@ async fn per_day(
 ) -> Result<Vec<HistoryPoint>, PersistenceError> {
     let first: Option<Date> = days.and_then(|n| {
         let back = Duration::days(n.saturating_sub(1));
-        now.date().checked_sub(back)
+        now.to_offset(UtcOffset::UTC).date().checked_sub(back)
     });
     let rows = sqlx::query!(
         "SELECT (day::timestamp AT TIME ZONE 'UTC') AS \"at!\", min_price, median_price, \
@@ -105,7 +105,7 @@ async fn per_day(
         item.0,
         variant.as_str(),
         first,
-        now.date(),
+        now.to_offset(UtcOffset::UTC).date(),
     )
     .fetch_all(&**db)
     .await?;

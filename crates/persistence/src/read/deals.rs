@@ -4,15 +4,15 @@
 use rauction_domain::{Copper, DealInput, DealParams, HouseId, ItemId, Variant};
 use time::Date;
 
+use super::window::complete_days;
 use crate::error::PersistenceError;
 use crate::pool::Db;
 
 /// The items and variants of `house` worth scoring, each with the active
 /// listings at or below the discount threshold.
 ///
-/// The window is the `window_days` days before `today` (today itself is not
-/// complete). The reference price is the median of the daily median prices in
-/// the window; `days` counts the days with data and `sold_per_day` is the sold
+/// The window is the `window_days` complete UTC days before `today`, a UTC
+/// date. The reference price is the median of the daily median prices in the window; `days` counts the days with data and `sold_per_day` is the sold
 /// estimate over those days, rounded down. Items with fewer than `min_days`
 /// days, a `sold_per_day` below `min_sold_per_day` or a reference price of 0
 /// are left out, and so are those with no listing at or below
@@ -27,21 +27,21 @@ pub async fn deal_candidates(
     params: &DealParams,
     today: Date,
 ) -> Result<Vec<DealInput>, PersistenceError> {
+    let (from, to) = complete_days(today, params.window_days);
     let rows = sqlx::query!(
         "WITH win AS ( \
              SELECT item_id, variant, \
                     percentile_disc(0.5) WITHIN GROUP (ORDER BY median_price) AS reference, \
-                    count(*)::int4 AS days, (sum(sold_qty) / count(*))::int8 AS sold_per_day \
+                    count(*)::int4 AS days, \
+                    floor(sum(sold_qty)::numeric / count(*))::int8 AS sold_per_day \
              FROM item_daily \
-             WHERE house_id = $1 AND day >= $2::date - $3::int4 AND day < $2::date \
+             WHERE house_id = $1 AND day >= $2 AND day < $3 \
              GROUP BY item_id, variant \
-             HAVING count(*) >= $4::int4 \
-                AND sum(sold_qty) / count(*) >= $5::int8 \
-                AND percentile_disc(0.5) WITHIN GROUP (ORDER BY median_price) > 0 \
          ), cutoff AS ( \
              SELECT w.*, w.reference - floor(w.reference::numeric * $6::int8 / 10000)::int8 \
                         AS threshold \
              FROM win w \
+             WHERE w.days >= $4::int4 AND w.sold_per_day >= $5::int8 AND w.reference > 0 \
          ) \
          SELECT t.item_id AS \"item_id!\", t.variant AS \"variant!\", \
                 t.reference AS \"reference!\", t.days AS \"days!\", \
@@ -59,8 +59,8 @@ pub async fn deal_candidates(
          ) c \
          ORDER BY t.item_id, t.variant",
         house.0,
-        today,
-        i32::from(params.window_days),
+        from,
+        to,
         i32::from(params.min_days),
         i64::from(params.min_sold_per_day),
         i64::from(params.min_discount.get()),

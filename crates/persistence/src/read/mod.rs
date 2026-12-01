@@ -10,6 +10,7 @@ mod listings;
 mod scans;
 mod search;
 mod sold;
+mod window;
 
 pub use categories::categories;
 pub use deals::deal_candidates;

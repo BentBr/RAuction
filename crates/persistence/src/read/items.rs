@@ -31,8 +31,8 @@ struct Request<'a> {
 /// placeholder) is `Item #<id>` without category. With `listed_only` off,
 /// catalogue items that nobody sells are included without a price; unresolved
 /// placeholders are not. Sorting is by the chosen column then item ID; items
-/// without a price come last in either direction. `today` ends the 14 day
-/// window of the sold estimate.
+/// without a price come last in either direction. `today`, a UTC date, ends the 14 complete
+/// days of the sold estimate (today itself is not in it).
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -107,7 +107,7 @@ async fn run(db: &Db, request: &Request<'_>) -> Result<(Vec<ItemRow>, i64), Pers
     // Ranking by the sold estimate needs it for every item; otherwise it is
     // loaded for the rows of the page only.
     let everything = if by_sold {
-        Some(sold::load(db, request.house, request.today, None).await?)
+        Some(sold::load(db, request.house, request.today, None, false).await?)
     } else {
         None
     };
@@ -118,7 +118,14 @@ async fn run(db: &Db, request: &Request<'_>) -> Result<(Vec<ItemRow>, i64), Pers
         all
     } else {
         let page_items: Vec<i32> = records.iter().map(|r| r.item_id).collect();
-        sold::load(db, request.house, request.today, Some(&page_items)).await?
+        sold::load(
+            db,
+            request.house,
+            request.today,
+            Some(&page_items),
+            request.variants_of.is_some(),
+        )
+        .await?
     };
     let rows = records
         .into_iter()

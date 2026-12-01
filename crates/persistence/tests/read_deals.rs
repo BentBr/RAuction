@@ -117,7 +117,7 @@ async fn the_window_ends_before_today_and_reaches_back_window_days() {
     history(&db, 1, "", &[0, 1, 2, 3, 4], 1000, 50).await; // today does not count: 4 days
     history(&db, 2, "", &[1, 2, 3, 4, 15], 1000, 50).await; // 15 days back is outside
     history(&db, 3, "", &[1, 2, 3, 4, 14], 1000, 50).await; // 14 days back is inside
-    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 1, 100), (3, 3, "", 1, 100)]).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 10, 100), (3, 3, "", 1, 100)]).await;
 
     let found = candidates(&db).await;
 
@@ -170,5 +170,34 @@ async fn variants_are_candidates_on_their_own_history() {
     assert_eq!(found[0].variant, Variant::from_stored("b:1"), "variant");
     assert_eq!(found[0].reference_price, Copper(5000), "its own reference");
     assert_eq!(found[0].cheapest, vec![(Copper(3000), 2)], "its own listings");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn sold_per_day_is_rounded_down_for_the_gate_and_the_output() {
+    let db = TestDb::new().await;
+    // item 1: 7 sold over 2 days
+    daily(&db, HOUSE, 1, "", today() - Duration::days(1), 1000, 3).await;
+    daily(&db, HOUSE, 1, "", today() - Duration::days(2), 1000, 4).await;
+    for (back, sold) in [(1, 25), (2, 24), (3, 25), (4, 24), (5, 25), (6, 24)] {
+        daily(&db, HOUSE, 2, "", today() - Duration::days(back), 1000, sold).await; // 24.5 a day
+    }
+    for (back, sold) in [(1, 20), (2, 19), (3, 20), (4, 19), (5, 20), (6, 19)] {
+        daily(&db, HOUSE, 3, "", today() - Duration::days(back), 1000, sold).await; // 19.5 a day
+    }
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 10, 100), (3, 3, "", 1, 100)]).await;
+    let loose = DealParams { min_days: 2, min_sold_per_day: 1, ..params() };
+
+    let found = deal_candidates(&handle(&db), HOUSE, &loose, today()).await.unwrap();
+
+    let sold: Vec<(i32, u32)> = found.iter().map(|c| (c.item_id.0, c.sold_per_day)).collect();
+    assert_eq!(sold, vec![(1, 3), (2, 24), (3, 19)], "7 over 2 days is 3; 24.5 is 24; 19.5 is 19");
+    let strict = candidates(&db).await;
+    assert_eq!(
+        strict.iter().map(|c| c.item_id.0).collect::<Vec<_>>(),
+        vec![2],
+        "19.5 a day does not pass a minimum of 20"
+    );
+    assert_eq!(score(&strict[0], &params()).unwrap().quantity, 4, "the cap uses 24, not 25");
     db.teardown().await;
 }

@@ -1,51 +1,48 @@
-//! The sold estimate per day of items and variants: units sold over the last
-//! days that have data, divided by those days.
+//! The sold estimate per day of items and variants: units sold over the
+//! complete days that have data, divided by those days, rounded down.
 
 use std::collections::HashMap;
 
 use rauction_domain::HouseId;
 use time::Date;
 
+use super::window::complete_days;
 use crate::error::PersistenceError;
 use crate::pool::Db;
 
-/// Days the estimate looks back, `today` included.
-const WINDOW_DAYS: i32 = 14;
+/// Days the estimate looks back.
+const WINDOW_DAYS: u16 = 14;
 
-/// Estimated units sold per day for each variant of the given items (every
-/// item of the house when `items` is `None`), rounded down per variant.
-/// Variants without sales in the window report 0 or are absent.
+/// The estimate per key: an `(item, variant)` pair when loaded per variant,
+/// an `(item, "")` pair per item otherwise.
 #[derive(Debug, Default)]
 pub(super) struct SoldPerDay {
-    per_variant: HashMap<(i32, String), i64>,
+    per_key: HashMap<(i32, String), i64>,
 }
 
 impl SoldPerDay {
-    /// One variant of one item.
+    /// One variant of one item (loaded per variant); 0 without data.
     pub(super) fn of_variant(&self, item: i32, variant: &str) -> i64 {
-        self.per_variant.get(&(item, variant.to_owned())).copied().unwrap_or(0)
+        self.per_key.get(&(item, variant.to_owned())).copied().unwrap_or(0)
     }
 
-    /// An item: the sum over its variants.
+    /// One item (loaded per item); 0 without data.
     pub(super) fn of_item(&self, item: i32) -> i64 {
-        self.per_variant
-            .iter()
-            .filter(|((id, _), _)| *id == item)
-            .fold(0_i64, |sum, (_, per_day)| sum.saturating_add(*per_day))
+        self.of_variant(item, "")
     }
 
-    /// Every item that sold, with its per day total, for ranking.
+    /// Every `(item, per day)` of an estimate loaded per item, for ranking.
     pub(super) fn per_item(&self) -> Vec<(i32, i64)> {
-        let mut totals: HashMap<i32, i64> = HashMap::new();
-        for ((item, _), per_day) in &self.per_variant {
-            let total = totals.entry(*item).or_insert(0);
-            *total = total.saturating_add(*per_day);
-        }
-        totals.into_iter().collect()
+        self.per_key.iter().map(|((item, _), per_day)| (*item, *per_day)).collect()
     }
 }
 
-/// Load the estimate for `items`, or for every item of `house` when `None`.
+/// Load the estimate for `items`, or for every item of `house` when `None`,
+/// over the 14 complete days before `today` (a UTC date).
+///
+/// Per variant when `by_variant`, else per item: the item's sold units over
+/// all its variants divided by its days with data, rounded down once. An item
+/// without a complete day has no entry.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -54,20 +51,24 @@ pub(super) async fn load(
     house: HouseId,
     today: Date,
     items: Option<&[i32]>,
+    by_variant: bool,
 ) -> Result<SoldPerDay, PersistenceError> {
+    let (from, to) = complete_days(today, WINDOW_DAYS);
     let rows = sqlx::query!(
-        "SELECT item_id, variant, (sum(sold_qty) / count(*))::int8 AS \"per_day!\" \
+        "SELECT item_id, CASE WHEN $5::bool THEN variant ELSE '' END AS \"variant!\", \
+                floor(sum(sold_qty)::numeric / count(DISTINCT day))::int8 AS \"per_day!\" \
          FROM item_daily \
-         WHERE house_id = $1 AND day > $2::date - $3::int4 AND day <= $2::date \
+         WHERE house_id = $1 AND day >= $2 AND day < $3 \
            AND ($4::int4[] IS NULL OR item_id = ANY($4)) \
-         GROUP BY item_id, variant",
+         GROUP BY item_id, 2",
         house.0,
-        today,
-        WINDOW_DAYS,
+        from,
+        to,
         items,
+        by_variant,
     )
     .fetch_all(&**db)
     .await?;
-    let per_variant = rows.into_iter().map(|r| ((r.item_id, r.variant), r.per_day)).collect();
-    Ok(SoldPerDay { per_variant })
+    let per_key = rows.into_iter().map(|r| ((r.item_id, r.variant), r.per_day)).collect();
+    Ok(SoldPerDay { per_key })
 }

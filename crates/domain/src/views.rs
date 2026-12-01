@@ -86,9 +86,11 @@ pub struct ItemRow {
     pub icon_url: Option<String>,
     pub min_price: Option<i64>,
     pub quantity: i64,
-    /// Estimated units sold per day: sold units over the last 14 days divided
-    /// by the days that have data, rounded down per variant (an item row sums
-    /// its variants).
+    /// Estimated units sold per day: the units sold over the 14 complete UTC
+    /// days before the query's `today` (a UTC date), divided by the days that
+    /// have data, rounded down. An item row sums its variants first and rounds
+    /// once. Today's partial day never counts, so an item with no complete day
+    /// yet reports 0.
     pub sold_per_day: i64,
 }
 

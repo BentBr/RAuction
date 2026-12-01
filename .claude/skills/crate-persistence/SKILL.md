@@ -65,22 +65,25 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
   from the catalogue, or with a placeholder (`name = ''`), are `Item #<id>` without category or quality;
   `listed_only = false` adds named catalogue items nobody sells (no price, quantity 0), not
   placeholders. Class and subclass are `None` without a row in `item_classes` / `item_subclasses`.
-  The level filter is the required level. Search escapes `%`, `_` and `\` (`read/search.rs`), matches
-  names case-insensitively, and a bare number or `Item #n` also matches that item ID. Prices sort with
+  The level filter is the required level. Search drops NUL bytes, keeps at most 100 characters, escapes `%`, `_` and `\` (`read/search.rs`),
+  matches names case-insensitively (non-ASCII letters too, with a UTF-8 database), and a bare number or `Item #n` also matches that item ID. Prices sort with
   missing ones last in both directions; ties by item ID. A page past the end still reports the total.
 - `item_variants(db, house, item, today)`: the listed variants, cheapest first, each with its own
   numbers; one priceless row for a catalogue item nobody sells; none for an unknown item.
-- Sold per day (`read/sold.rs`): sold units over the last 14 days (today included) divided by the days
-  with data, rounded down per variant; an item sums its variants. It is loaded for the rows of the page
-  only, except when sorting by it (then for every item, the slowest list query).
+- Sold per day (`read/sold.rs`, window in `read/window.rs`): sold units over the 14 complete UTC days
+  before `today` (a UTC date; today's partial row never counts) divided by the days with data, rounded
+  down. A variant row uses its own days; an item row sums the units of all its variants first and rounds
+  once. No complete day gives 0. The same window (`day >= today - n AND day < today`) serves the deal
+  candidates. The estimate is loaded for the rows of the page only, except when sorting by it (then for
+  every item, the slowest list query).
 - `current_listings(db, house, item, &Variant, Page)`: active listings by unit price then auction ID,
   with the total.
-- `history(db, house, item, &Variant, HistoryRange, now)`: `Day` (24 h) and `Week` read `item_stats`
+- `history(db, house, item, &Variant, HistoryRange, now)` (days are UTC days of `now`): `Day` (24 h) and `Week` read `item_stats`
   per scan (no `sold_qty`); `Month` (30 days), `Quarter` (90) and `All` read `item_daily`, points at
   midnight UTC. A day's row also reflects scans of that day after `now`.
 - `deal_candidates(db, house, &DealParams, today)`: data only, scoring is `rauction_domain::score`. The
-  window is the `window_days` days before `today`; reference price is the median of daily medians,
-  `days` the days with data, `sold_per_day` as above; items under `min_days`, `min_sold_per_day`, with a
+  window is the `window_days` complete UTC days before `today`; reference price is the median of daily medians,
+  `days` the days with data, `sold_per_day` rounded down (the gate and the output use the same value); items under `min_days`, `min_sold_per_day`, with a
   reference of 0 or without an active listing at or below `reference - min_discount` are left out.
   `cheapest` is `(unit price, units)` per price ascending. Sorted by item ID and variant.
 - `recent_scans(db, house, limit)` newest first, any status; `categories(db)` classes with subclasses.
