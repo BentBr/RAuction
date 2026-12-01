@@ -19,7 +19,7 @@ use std::time::Duration;
 
 use db::TestDb;
 use fake_catalogue::FakeCatalogue;
-use rauction_domain::{CatalogueSource, Clock, FixedClock, HouseId, SnapshotKind};
+use rauction_domain::{CatalogueSource, Clock, FixedClock, HouseId, SnapshotKind, SourceError};
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{
     CatalogueSettings, CatalogueTiming, Shutdown, ShutdownTrigger, catalogue_loop,
@@ -49,13 +49,29 @@ struct Running {
     handle: JoinHandle<()>,
 }
 
+/// What the loop finds when it starts.
+#[derive(Clone, Copy, Default)]
+struct Setup {
+    /// Listings are stored before the loop starts, as after a restart.
+    listings_first: bool,
+    /// Every search page fails until the test clears it.
+    search_fails: bool,
+}
+
 /// Start the loop over an empty database and a catalogue of items 1 and 2 plus the item 60 the
 /// search misses.
 async fn start(timing: CatalogueTiming) -> Running {
+    start_with(timing, Setup::default()).await
+}
+
+async fn start_with(timing: CatalogueTiming, setup: Setup) -> Running {
     let test_db = TestDb::new().await;
     let db = Db::from(test_db.pool.clone());
     let mut fake = FakeCatalogue::new(2);
     fake.resolvable.insert(60);
+    if setup.search_fails {
+        fake.page_error = std::sync::Mutex::new(Some(SourceError::Status(500)));
+    }
     let source = Arc::new(fake);
     let (round_done, first_round) = watch::channel(false);
     let (trigger, stop) = Shutdown::channel();
@@ -64,6 +80,17 @@ async fn start(timing: CatalogueTiming) -> Running {
     let clock: Arc<dyn Clock> = Arc::new(FixedClock::new(NOW));
     let shared = Arc::clone(&source);
     let as_source: Arc<dyn CatalogueSource> = shared;
+    let pending = Running {
+        test_db,
+        db: db.clone(),
+        source: Arc::clone(&source),
+        round_done,
+        trigger,
+        handle: tokio::spawn(async {}),
+    };
+    if setup.listings_first {
+        pending.store_listings().await;
+    }
     let handle = tokio::spawn(catalogue_loop(
         db.clone(),
         as_source,
@@ -73,7 +100,7 @@ async fn start(timing: CatalogueTiming) -> Running {
         first_round,
         stop,
     ));
-    Running { test_db, db, source, round_done, trigger, handle }
+    Running { handle, ..pending }
 }
 
 impl Running {
@@ -174,10 +201,12 @@ async fn a_sync_that_found_listings_is_followed_by_the_usual_period() {
 }
 
 #[tokio::test]
-async fn a_sync_without_any_listing_is_repeated_soon_and_then_finds_them() {
+async fn a_sync_without_any_listing_repeats_only_the_passes_on_listed_items_soon_and_then_finds_them()
+ {
     let run = start(timing()).await;
     run.round_done.send_replace(true);
-    eventually("three syncs", || run.syncs() >= 3).await;
+    eventually("the search", || run.syncs() == 1).await;
+    quiet().await;
     assert!(run.name_lookups().is_empty(), "nothing to look up yet");
 
     run.store_listings().await;
@@ -185,8 +214,48 @@ async fn a_sync_without_any_listing_is_repeated_soon_and_then_finds_them() {
     eventually("the name lookup", || run.name_lookups() == vec![60]).await;
     eventually("the icons", || run.icon_lookups() == 3).await;
     quiet().await;
+    assert_eq!(run.syncs(), 1, "the repeats did not search the catalogue again");
+    run.finish().await;
+}
+
+#[tokio::test]
+async fn listings_that_exist_at_start_do_not_wait_for_a_fresh_scan_round() {
+    let run = start_with(timing(), Setup { listings_first: true, ..Setup::default() }).await;
+
+    eventually("the name lookup without a round", || run.name_lookups() == vec![60]).await;
+
+    eventually("the icons", || run.icon_lookups() == 3).await;
+    run.finish().await;
+}
+
+#[tokio::test]
+async fn a_failed_search_does_not_keep_the_passes_on_listed_items_from_running() {
+    let run = start_with(timing(), Setup { listings_first: true, search_fails: true }).await;
+
+    eventually("the name lookups", || run.name_lookups().contains(&60)).await;
+
+    assert!(run.syncs() >= 1, "the search was tried");
+    run.finish().await;
+}
+
+#[tokio::test]
+async fn a_failed_search_is_retried_after_the_retry_period_and_then_the_period_applies() {
+    let mut quick = timing();
+    quick.retry = Duration::from_millis(80);
+    let run = start_with(quick, Setup { listings_first: true, search_fails: true }).await;
+    eventually("the failed search", || run.syncs() >= 1).await;
+    *run.source.page_error.lock().unwrap() = None;
+
+    eventually("the retried search", || run.syncs() >= 2).await;
+    quiet().await;
     let settled = run.syncs();
     quiet().await;
-    assert_eq!(run.syncs(), settled, "with listings the period applies again");
+
+    assert_eq!(run.syncs(), settled, "after a good search the period applies again");
+    let stored = sqlx::query_scalar!("SELECT count(*) FROM items WHERE name <> ''")
+        .fetch_one(&run.test_db.pool)
+        .await
+        .unwrap();
+    assert!(stored >= Some(2), "the retried search stored the items: {stored:?}");
     run.finish().await;
 }

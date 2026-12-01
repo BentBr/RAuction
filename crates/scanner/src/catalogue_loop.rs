@@ -11,11 +11,11 @@ use std::time::Duration;
 
 use rauction_domain::{CatalogueSource, Clock};
 use rauction_persistence::Db;
+use rauction_persistence::catalogue::has_active_listings;
 use tokio::sync::watch;
 use tracing::{error, info, warn};
 
-use crate::catalogue_sync::{CatalogueSettings, ListedSync, sync_listed, sync_search};
-use crate::error::ScannerError;
+use crate::catalogue_sync::{CatalogueSettings, sync_listed, sync_search};
 use crate::shutdown::Shutdown;
 
 /// When the catalogue is synced again.
@@ -53,30 +53,19 @@ pub async fn catalogue_loop(
     mut first_round: watch::Receiver<bool>,
     mut stop: Shutdown,
 ) {
-    let mut gate_open = false;
+    let mut cycle = Cycle { search_due: true, gate_open: false };
     while !stop.is_requested() {
-        let synced = sync_once(
+        let wait = sync_once(
             &db,
             &*source,
             &*clock,
             &settings,
             timing,
             &mut first_round,
-            &mut gate_open,
+            &mut cycle,
             &stop,
         )
         .await;
-        let wait = match synced {
-            Ok(listed) if listed.had_listings => timing.period,
-            Ok(_) => {
-                info!("no listing yet, the catalogue is synced again soon");
-                timing.soon
-            }
-            Err(e) => {
-                error!(error = %e, "catalogue sync failed, retrying later");
-                timing.retry
-            }
-        };
         tokio::select! {
             () = tokio::time::sleep(wait) => {}
             () = stop.wait() => {}
@@ -84,7 +73,20 @@ pub async fn catalogue_loop(
     }
 }
 
-/// One sync: the search, then (after the first scan round, once) the passes on listed items.
+/// What carries over from one sync to the next.
+struct Cycle {
+    /// The search part has to run: at start, after the period and after a failed search. A repeat
+    /// because no listing existed only runs the passes on listed items.
+    search_due: bool,
+    /// The wait for the first scan round is over (or was not needed).
+    gate_open: bool,
+}
+
+/// One sync: the search when it is due, then (after the first scan round, once) the passes on
+/// listed items. Returns how long to wait for the next one.
+///
+/// A failed search does not keep the passes on listed items from running; it is retried after
+/// `retry`, and so is a failed pass.
 #[expect(
     clippy::too_many_arguments,
     reason = "the loop's own state and its collaborators, passed once"
@@ -96,18 +98,48 @@ async fn sync_once(
     settings: &CatalogueSettings,
     timing: CatalogueTiming,
     first_round: &mut watch::Receiver<bool>,
-    gate_open: &mut bool,
+    cycle: &mut Cycle,
     stop: &Shutdown,
-) -> Result<ListedSync, ScannerError> {
-    let searched = sync_search(db, source, clock, stop).await?;
-    if !*gate_open {
-        wait_for_first_round(first_round, timing.first_round_wait, stop).await;
-        *gate_open = true;
+) -> Duration {
+    let mut searched = 0;
+    let mut failed = false;
+    if cycle.search_due {
+        match sync_search(db, source, clock, stop).await {
+            Ok(stored) => {
+                searched = stored;
+                cycle.search_due = false;
+            }
+            Err(e) => {
+                error!(error = %e, "catalogue search failed, retrying later");
+                failed = true;
+            }
+        }
+    }
+    if !cycle.gate_open {
+        // Listings that are already stored (a restart) need no fresh scan round.
+        if !has_active_listings(db).await.unwrap_or(false) {
+            wait_for_first_round(first_round, timing.first_round_wait, stop).await;
+        }
+        cycle.gate_open = true;
     }
     if stop.is_requested() {
-        return Ok(ListedSync { found: 0, had_listings: true });
+        return timing.period;
     }
-    sync_listed(db, source, clock, settings, searched, stop).await
+    match sync_listed(db, source, clock, settings, searched, stop).await {
+        Err(e) => {
+            error!(error = %e, "catalogue sync failed, retrying later");
+            timing.retry
+        }
+        Ok(_) if failed => timing.retry,
+        Ok(listed) if listed.had_listings => {
+            cycle.search_due = true;
+            timing.period
+        }
+        Ok(_) => {
+            info!("no listing yet, the passes on listed items run again soon");
+            timing.soon
+        }
+    }
 }
 
 /// Wait until the first scan round is done, `limit` has passed or `stop` is requested.

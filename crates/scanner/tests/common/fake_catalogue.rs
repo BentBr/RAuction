@@ -36,6 +36,8 @@ pub struct FakeCatalogue {
     pub page_size: usize,
     /// Return the first page again and again, ignoring the cursor.
     pub stuck: bool,
+    /// Every search page fails with this error while set.
+    pub page_error: Mutex<Option<SourceError>>,
     pub page_calls: Mutex<Vec<i32>>,
     pub icon_failures: HashSet<i32>,
     pub icon_none: HashSet<i32>,
@@ -74,6 +76,7 @@ impl FakeCatalogue {
             total,
             page_size: 1000,
             stuck: false,
+            page_error: Mutex::new(None),
             page_calls: Mutex::new(Vec::new()),
             icon_failures: HashSet::new(),
             icon_none: HashSet::new(),
@@ -99,6 +102,10 @@ impl FakeCatalogue {
 impl CatalogueSource for FakeCatalogue {
     async fn item_page(&self, after_id: ItemId) -> Result<Vec<CatalogueItem>, SourceError> {
         self.page_calls.lock().unwrap().push(after_id.0);
+        let error = self.page_error.lock().unwrap().clone();
+        if let Some(error) = error {
+            return Err(error);
+        }
         let after = if self.stuck { 0 } else { after_id.0 };
         Ok(((after + 1)..=self.total).take(self.page_size).map(item).collect())
     }
