@@ -20,7 +20,7 @@ import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
 import { rulesetParam } from '@/utils/rulesetParam'
-import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
+import { defaultVariant, mergeVariants, variantLabels, variantPrices } from '@/utils/variants'
 import { useRoute, useRouter } from 'vue-router'
 
 const { t } = useI18n()
@@ -49,11 +49,18 @@ const unknown = computed(
     () => !isItemId(itemId.value) || (query.error.value instanceof ApiError && query.error.value.status === 404),
 )
 
-usePageTitle(() => item.value?.name ?? null)
-
 const variantLists = computed(() => FACTIONS.map((faction) => item.value?.[faction].variants ?? []))
 const variants = computed(() => mergeVariants(variantLists.value))
+const labels = computed(() => variantLabels(variantLists.value))
 const { variant, setVariant } = useItemVariant(variants, () => defaultVariant(variantLists.value))
+const variantLabel = computed(() => labels.value.get(variant.value) ?? null)
+
+// A named variant is part of the document title ("Bandit Boots of the Monkey").
+usePageTitle(() => {
+    const name = item.value?.name ?? null
+    const suffix = variantLabel.value?.name ?? null
+    return name === null || suffix === null ? name : t('item.documentTitle', { name, variant: suffix })
+})
 
 const houses = computed(() => ({
     alliance: item.value?.alliance.house_id ?? null,
@@ -95,10 +102,15 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
             >
                 <template v-if="item">
                     <ItemHeader :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
-                    <FactionCards :item="item" :variant="variants.length > 1 ? variant : null" />
+                    <FactionCards
+                        :item="item"
+                        :variant="variants.length > 1 ? variant : null"
+                        :variant-label="variantLabel"
+                    />
                     <VariantSelect
                         v-if="variants.length > 1"
                         :variants="variants"
+                        :labels="labels"
                         :model-value="variant"
                         @update:model-value="setVariant"
                     />

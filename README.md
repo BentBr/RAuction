@@ -161,7 +161,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `BNET_NAMESPACE_ITEM_FALLBACK` | `static-classic1x-eu` | Static namespace asked for an item the main one has no record of (empty disables) |
 | `BNET_LOCALE` | `en_GB` | Locale for item names |
 | `BNET_RULESET_ID` | `1` | The ruleset ID in Blizzard's route path (`/data/wow/ruleset/{id}/auctions/`) and nothing else. Blizzard ignores it: every ruleset lists the same fifteen houses and returns identical auctions through each. Which ruleset a house belongs to is `BNET_HOUSE_SETS` |
-| `BNET_HOUSE_SETS` | `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125` | The auction houses to scan, as `key:alliance,horde,neutral` entries separated by `;`. Blizzard lists fifteen numbered houses that are really five game rulesets with one Alliance, one Horde and one Blackwater (neutral) house each, and does not say which set is which ruleset. Keys are lowercase `[a-z0-9-]+` and unique, each set has exactly three positive house IDs, and no ID appears twice. Shown as `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given. A house Blizzard lists that no set names is not scanned. `110,113,116` is PvP (confirmed by several sources), `111,114,117` is Normal (likely), `119,120,121` and `123,124,125` are the two roleplay rulesets and which is which is not confirmed; `112,115,118` is empty. To check a mapping, compare a price in game with the per-faction numbers the API shows for that ruleset |
+| `BNET_HOUSE_SETS` | `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125` | The auction houses to scan, as `key:alliance,horde,neutral` entries separated by `;`. Blizzard lists fifteen numbered houses that are really five game rulesets with one Alliance, one Horde and one Blackwater (neutral) house each, and does not say which set is which ruleset. Keys are lowercase `[a-z0-9-]+` and unique, each set has exactly three positive house IDs, and no ID appears twice. Shown as `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given. A house Blizzard lists that no set names is not scanned. `110,113,116` is PvP and `111,114,117` is Normal (both confirmed in game); `119,120,121` and `123,124,125` are the two roleplay rulesets and which is which is not confirmed; `112,115,118` is empty. To check a mapping, compare a price in game with the per-faction numbers the API shows for that ruleset |
 | `SCAN_INTERVAL_SECONDS` | `600` | Seconds between checks of an endpoint outside the hot window (above 0). The API reads it too: its health endpoint calls the scanner dead when no market was checked for twice this long |
 | `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0) |
 | `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
@@ -243,11 +243,11 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/health` | Always 200 while the API process is up (so the container healthcheck means "the API runs"): `{ status: "ok" \| "degraded", version, db_ok, db_latency_us, server_duration_us, scanner_ok, last_check_age_seconds, last_scan_age_seconds, request_id }`. Durations are integer microseconds measured in the API (`db_latency_us` is the round trip of a probe query, `server_duration_us` the whole handler). The scanner counts as alive (`scanner_ok`) when some market was successfully checked (found unchanged or stored; a failed check does not count, so during a Blizzard outage the age grows although the scanner runs) less than twice `SCAN_INTERVAL_SECONDS` ago; the ages are the seconds since the newest successful check of any market and since the newest successful scan, both `null` before there is data or when the database failed (then `scanner_ok` is false). `status` is `degraded` when `db_ok` or `scanner_ok` is false. The probe and the scanner-state read are each cut off after one second (a slow or unreachable database gives `db_ok` false, still 200); `db_ok` reflects the probe alone, so when only the scanner-state read fails `db_ok` stays true, the ages are `null` and the status is `degraded` |
 | `/rulesets` | The configured game rulesets in configuration order, each `{ key, name, markets }` with its houses by faction (`alliance`, `horde`, `neutral`): `house_id`, `faction`, `name`, per kind (items, commodities) the listing count, last checked and last modified time, and `empty` |
 | `/rulesets/{key}/items` | One row per item with the three factions side by side: `alliance`, `horde` and `neutral` objects `{ house_id, min_price, quantity, estimated_sold_per_day }` (always present, `min_price` null when not listed there; the figures of that market's own item list), plus `lowest_price` and `spread` (highest minus lowest faction price in copper, null with fewer than two listing factions). Query as the market list, plus `sort` `price` (lowest), `price_alliance`, `price_horde`, `price_neutral`, `spread`, and `factions`, a comma-separated subset of `alliance`, `horde`, `neutral` (default all three; empty, unknown or repeated names are a 400). Only the selected factions count for `lowest_price`, `spread` (null unless two selected factions list the item), `listed_only`, the price filters and the `price`, `quantity`, `sold_per_day` and `spread` sorts; the three faction objects keep their real figures, and a sort on the price of a faction that is not selected is a 400. Each faction's figures come from that house's newest successful scan, however old it is; a house that was never scanned reads like "not listed" (null price, quantity 0), and `/rulesets` carries each house's `last_checked_at` and `last_modified_at` to tell the two apart |
-| `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity and estimated sold per day) |
+| `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity, estimated sold per day and `variant_label`) |
 | `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals, each house scored with its own cut; reuses the per-market cache. The response has a `settings` object next to `data` and `meta`: `{ applied, defaults }`, each with `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days`, `min_days` (integers; the cut is not a request setting) |
 | `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
-| `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions). Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
+| `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions); a row names its cheapest variant (`cheapest_variant`) and carries that variant's `cheapest_variant_label`. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`; `all` is every stored day, so it reaches back `RETENTION_ITEM_DAILY_DAYS` at most) |
@@ -279,6 +279,23 @@ scanner and the migrator connect normally.
 
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
+
+### Variant names
+
+Every variant row of the item detail routes, every deal row and, as `cheapest_variant_label`, every
+row of the per-market item list carries `variant_label`: `null`, or `{ name, stats, level }` with the
+suffix name (`of the Monkey`), the stats it gives (an enum: `agility`, `stamina`, ...) and the level
+the item is scaled to. The raw key (`b:12721;m:28=5240`) stays the identifier
+everywhere, also in the `variant` query parameter, and is what to show when `variant_label` is `null`
+(the plain item, or ids the bundled table does not know).
+
+Blizzard's API has no route that names bonus lists or content tuning ids, so the names come from the
+game client's own data tables (`ItemBonus`, `ItemNameDescription`, `ContentTuning`) as published by
+wago.tools for one game build. They are compiled into the API from
+`crates/domain/data/variant_names.tsv`, are English only, and are not part of Blizzard's API. After a
+game patch run `rdt variant-names [build]` (`./scripts/variant-names.sh`), review the diff of the
+table and commit it; the same build always produces the same file. The table is game data owned by
+Blizzard Entertainment (see `LICENSING.md`).
 
 ## Frontend
 
@@ -323,6 +340,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
 | `rdt openapi` | Regenerate `fe/openapi.json` from the API annotations (`./scripts/openapi.sh write`) |
 | `rdt openapi-check` | Fail when `fe/openapi.json` differs from the generated document (`./scripts/openapi.sh check`) |
+| `rdt variant-names` | Regenerate the bundled variant name table from the game data tables (`./scripts/variant-names.sh`, optional build argument) |
 | `rdt fe-lint` | Frontend format check, eslint, knip and typecheck in the node container |
 | `rdt fe-test` | Frontend tests (vitest) in the node container |
 | `rdt fe-coverage` | Frontend coverage with the 90 % threshold (`./scripts/fe-coverage.sh run`) |
@@ -335,6 +353,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
+| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus, ItemNameDescription and ContentTuning through the compose tooling services `variant-names-download` (curl) and `variant-names` (Python, no network); developer rows named `Test` are dropped; stable output, an unchanged table keeps its file and generation date |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
 | `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |

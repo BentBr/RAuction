@@ -1,10 +1,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
 
 import { ApiError } from '@/api/errors'
 import type { Ruleset } from '@/api/types'
 import AppShell from '@/components/layout/AppShell.vue'
 import RulesetPicker from '@/components/layout/RulesetPicker.vue'
+import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
 import { useRulesetStore } from '@/stores/ruleset'
 import { useThemeStore } from '@/stores/theme'
 
@@ -48,6 +50,21 @@ describe('RulesetPicker', () => {
         expect(options[0]).toContain('PvP')
         expect(options[0]).toContain('4,500 listings')
         expect(options.join(' ')).not.toContain('Roleplay')
+    })
+
+    it('says "1 listing" for a single listing', async () => {
+        const single = ruleset('pvp', {
+            name: 'PvP',
+            markets: [rulesetMarket('alliance', { items: 1, commodities: 0 })],
+        })
+        respondWithRulesets([single])
+        const { wrapper } = await mountApp(RulesetPicker)
+        await flushPromises()
+        await wrapper.get('.v-field').trigger('mousedown')
+        await flushPromises()
+        const options = Array.from(document.body.querySelectorAll('.v-list-item')).map((node) => node.textContent)
+        expect(options[0]).toContain('1 listing')
+        expect(options[0]).not.toContain('1 listings')
     })
 
     it('stores the ruleset the user picks', async () => {
@@ -279,14 +296,20 @@ describe('AppShell ruleset change', () => {
         expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde', ruleset: 'pvp' })
     })
 
-    it('leaves a URL without ruleset keys alone', async () => {
+    it('leaves an address without a ruleset to the address sync, whatever the store does', async () => {
+        const Reset = defineComponent({
+            setup() {
+                useRulesetQueryReset()
+                return () => h('div')
+            },
+        })
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const { router, pinia } = await mountApp(AppShell, { route: '/scans?size=25' })
-        await flushPromises()
+        const { router, pinia } = await mountApp(Reset, { route: '/scans?size=25' })
         const replace = vi.spyOn(router, 'replace')
         useRulesetStore(pinia).setRuleset('normal')
         await flushPromises()
         expect(replace).not.toHaveBeenCalled()
+        expect(router.currentRoute.value.query).toEqual({ size: '25' })
     })
 })
 

@@ -16,6 +16,7 @@ pub mod schedule;
 pub mod sold;
 pub mod source;
 pub mod variant;
+pub mod variant_label;
 pub mod views;
 
 pub use catalogue::{CatalogueItem, CatalogueSource, ItemClass, NameSource, ResolvedItem};
@@ -31,3 +32,4 @@ pub use schedule::{Schedule, next_check};
 pub use sold::{Outcome, outcome_for_missing};
 pub use source::{AuctionSource, House, Snapshot, SourceError};
 pub use variant::Variant;
+pub use variant_label::{Stat, TableError, VariantLabel, describe};

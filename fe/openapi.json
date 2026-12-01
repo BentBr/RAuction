@@ -1579,6 +1579,7 @@
           "quality",
           "icon_url",
           "variant",
+          "variant_label",
           "buy_up_to",
           "quantity",
           "cost",
@@ -1649,6 +1650,17 @@
           "variant": {
             "type": "string",
             "description": "Variant key; empty for the plain item."
+          },
+          "variant_label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VariantLabelDto",
+                "description": "What the key means (suffix name, stats, scaled level); `null` for the plain item and\nfor keys the bundled game data does not know."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -2111,6 +2123,7 @@
           "subclass_id",
           "icon_url",
           "cheapest_variant",
+          "cheapest_variant_label",
           "min_price",
           "quantity",
           "estimated_sold_per_day"
@@ -2119,6 +2132,17 @@
           "cheapest_variant": {
             "type": "string",
             "description": "The variant holding the lowest price; empty for the plain item."
+          },
+          "cheapest_variant_label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VariantLabelDto",
+                "description": "What the cheapest variant's key means; `null` for the plain item and for keys the\nbundled game data does not know."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "class_id": {
             "type": [
@@ -2827,6 +2851,29 @@
           "sold_per_day"
         ]
       },
+      "StatDto": {
+        "type": "string",
+        "description": "An item stat of a variant label.",
+        "enum": [
+          "agility",
+          "strength",
+          "intellect",
+          "spirit",
+          "stamina",
+          "defense_rating",
+          "attack_power",
+          "spell_healing",
+          "spell_damage",
+          "mana_regeneration",
+          "spell_power",
+          "health_regeneration",
+          "fire_resistance",
+          "frost_resistance",
+          "shadow_resistance",
+          "nature_resistance",
+          "arcane_resistance"
+        ]
+      },
       "SubclassDto": {
         "type": "object",
         "required": [
@@ -2848,6 +2895,7 @@
         "description": "One variant of an item (the same item ID with different suffix or bonus data).",
         "required": [
           "variant",
+          "variant_label",
           "min_price",
           "quantity",
           "estimated_sold_per_day"
@@ -2874,6 +2922,51 @@
           "variant": {
             "type": "string",
             "description": "Variant key: sorted bonus lists as `b:5,12742`, modifiers as `m:28=5238`, joined\nwith `;`; empty for the plain item."
+          },
+          "variant_label": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VariantLabelDto",
+                "description": "What the key means (suffix name, stats, scaled level); `null` for the plain item and\nfor keys the bundled game data does not know. The raw key stays the identifier."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "VariantLabelDto": {
+        "type": "object",
+        "description": "A readable description of a variant key, from the game client data tables (English).",
+        "required": [
+          "name",
+          "stats",
+          "level"
+        ],
+        "properties": {
+          "level": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The level the item is scaled to; `null` when the key has no known scaling.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The suffix text, such as `of the Monkey`; `null` when the table has no name for the key."
+          },
+          "stats": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatDto"
+            },
+            "description": "The stats of the suffix; stats without a verified meaning are left out, so the list can\nbe empty."
           }
         }
       }

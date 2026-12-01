@@ -66,6 +66,7 @@ function rowKey(deal: RulesetDeal): string {
                 :quality="item.quality"
                 :icon-url="item.icon_url"
                 :variant="item.variant"
+                :variant-label="item.variant_label"
                 :faction="item.faction"
             />
         </template>

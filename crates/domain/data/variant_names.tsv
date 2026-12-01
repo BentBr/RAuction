@@ -1,0 +1,394 @@
+# Variant names for the auction variant keys, from the game client data tables
+# ItemBonus, ItemNameDescription and ContentTuning as published by wago.tools.
+# Game data owned by Blizzard Entertainment; English names.
+# Build: 1.60.1.71139
+# Generated: 2026-12-01
+# Regenerate with scripts/variant-names.sh; do not edit by hand.
+# bonus <TAB> bonus list id <TAB> suffix name <TAB> stat ids, comma separated
+# tuning <TAB> content tuning id <TAB> scaled level
+bonus	12688	of Intellect	5
+bonus	12689	of Spirit	6
+bonus	12690	of Stamina	7
+bonus	12691	of the Owl	5,6
+bonus	12718	of the Eagle	5,7
+bonus	12719	of the Whale	6,7
+bonus	12720	of the Owl	5,6
+bonus	12721	of the Monkey	3,7
+bonus	12722	of the Bear	7,4
+bonus	12723	of the Gorilla	5,4
+bonus	12724	of the Falcon	3,5
+bonus	12725	of the Boar	6,4
+bonus	12726	of the Wolf	3,6
+bonus	12727	of the Tiger	3,4
+bonus	12728	of Agility	3
+bonus	12729	of Intellect	5
+bonus	12730	of Spirit	6
+bonus	12731	of Stamina	7
+bonus	12732	of Strength	4
+bonus	12733	of Power	38
+bonus	12734	of Magic	45
+bonus	12735	of Healing	42,41
+bonus	12736	of Defense	12
+bonus	12737	of Regeneration	46
+bonus	12738	of Concentration	43
+bonus	12739	of Eluding	3
+bonus	12740	of Arcane Protection	56,7
+bonus	12741	of Fire Protection	51,7
+bonus	12742	of Frost Protection	52,7
+bonus	12743	of Nature Protection	55,7
+bonus	12744	of Shadow Protection	54,7
+bonus	12745	of the Sorcerer	5,7,45
+bonus	12746	of the Elder	5,45,6
+bonus	12747	of the Channeler	45,6,7
+bonus	12748	of the Physician	42,41,5,7
+bonus	12749	of the Prophet	5,42,41,6
+bonus	12750	of the Hierophant	42,41,6,7
+bonus	12751	of the Bandit	3,38,7
+bonus	12752	of the Beast	3,7,4
+bonus	12753	of the Champion	12,7,4
+bonus	12754	of the Defender	12,45,7
+bonus	12755	of the Knight	45,7,4
+bonus	12756	of Arcane Wrath	89
+bonus	12757	of Fiery Wrath	85
+bonus	12758	of Frozen Wrath	87
+bonus	12759	of Holy Wrath	84
+bonus	12760	of Nature's Wrath	86
+bonus	12761	of Shadow Wrath	88
+bonus	12905	of the Sorcerer	5,7,45
+bonus	12906	of the Sorcerer	5,7,45
+bonus	12907	of the Elder	5,45,6
+bonus	12908	of the Elder	5,45,6
+bonus	12909	of the Channeler	45,6,7
+bonus	12910	of the Channeler	45,6,7
+bonus	12911	of the Physician	42,41,5,7
+bonus	12912	of the Physician	42,41,5,7
+bonus	12913	of the Prophet	5,42,41,6
+bonus	12914	of the Prophet	5,42,41,6
+bonus	12915	of the Hierophant	42,41,6,7
+bonus	12916	of the Hierophant	42,41,6,7
+bonus	12917	of Magic	5,45
+bonus	12918	of Magic	5,45
+bonus	12919	of Healing	5,42,41
+bonus	12920	of Healing	5,42,41
+bonus	12923	of the Sorcerer	5,7,45
+bonus	12924	of the Elder	5,45,6
+bonus	12925	of the Physician	42,41,5,7
+bonus	12926	of the Prophet	5,42,41,6
+bonus	12927	of the Hierophant	42,41,6,7
+bonus	12928	of the Sorcerer	5,7,45
+bonus	12929	of the Channeler	45,6,7
+bonus	12930	of the Elder	5,45,6
+bonus	12931	of the Channeler	45,6,7
+bonus	12932	of the Physician	42,41,5,7
+bonus	12933	of the Prophet	5,42,41,6
+bonus	12934	of the Hierophant	42,41,6,7
+bonus	12935	of the Bandit	3,38,7
+bonus	12936	of the Beast	3,7,4
+bonus	12937	of the Champion	12,7,4
+bonus	12938	of the Defender	12,45,7
+bonus	12939	of the Knight	45,7,4
+bonus	12940	of the Bandit	3,38,7
+bonus	12941	of the Beast	3,7,4
+bonus	12942	of the Champion	12,7,4
+bonus	12943	of the Defender	12,45,7
+bonus	12944	of the Knight	45,7,4
+bonus	12945	of the Eagle	5,7
+bonus	12946	of the Whale	6,7
+bonus	12947	of the Owl	5,6
+bonus	12948	of the Monkey	3,7
+bonus	12949	of the Bear	7,4
+bonus	12950	of the Gorilla	5,4
+bonus	12951	of the Falcon	3,5
+bonus	12952	of the Boar	6,4
+bonus	12953	of the Wolf	3,6
+bonus	12954	of the Tiger	3,4
+bonus	12955	of Intellect	5
+bonus	12956	of Agility	3
+bonus	12957	of Spirit	6
+bonus	12958	of Stamina	7
+bonus	12959	of Strength	4
+bonus	12960	of Power	38
+bonus	12961	of Magic	45
+bonus	12962	of Healing	42,41
+bonus	12963	of Arcane Resistance	56,7
+bonus	12964	of Fire Protection	51,7
+bonus	12965	of Frost Protection	52,7
+bonus	12966	of Nature Protection	55,7
+bonus	12967	of Shadow Protection	54,7
+bonus	12968	of Holy Wrath	84
+bonus	12969	of the Physician	42,41,5,7
+bonus	12970	of the Prophet	5,42,41,6
+bonus	12971	of the Hierophant	42,41,6,7
+bonus	12972	of the Beast	3,7,4
+bonus	12973	of the Knight	45,7,4
+bonus	12974	of Defense	12
+bonus	12975	of the Champion	12,7,4
+bonus	12976	of the Defender	12,45,7
+bonus	12977	of Arcane Wrath	89
+bonus	12978	of Fiery Wrath	85
+bonus	12979	of Frozen Wrath	87
+bonus	12980	of Shadow Wrath	88
+bonus	12981	of the Sorcerer	5,7,45
+bonus	12982	of the Elder	5,45,6
+bonus	12983	of the Channeler	45,6,7
+bonus	12984	of Nature's Wrath	86
+bonus	12985	of the Bandit	3,38,7
+bonus	12986	of Frost Resistance	52
+bonus	12987	of Nature Resistance	55
+bonus	12988	of Shadow Resistance	54
+bonus	12989	of Fire Resistance	51
+bonus	12992	of Arcane Resistance	56
+bonus	12993	of Frost Resistance	52
+bonus	12994	of Nature Resistance	55
+bonus	12995	of Shadow Resistance	54
+bonus	12996	of Fire Resistance	51
+bonus	12997	of Arcane Resistance	56
+bonus	12998	of Frost Resistance	52
+bonus	12999	of Nature Resistance	55
+bonus	13000	of Shadow Resistance	54
+bonus	13001	of Fire Resistance	51
+bonus	13002	of Arcane Resistance	56
+bonus	13003	of Frost Resistance	52
+bonus	13004	of Nature Resistance	55
+bonus	13005	of Shadow Resistance	54
+bonus	13006	of Fire Resistance	51
+bonus	13007	of Arcane Resistance	56
+bonus	13008	of Frost Resistance	52
+bonus	13009	of Shadow Resistance	54
+bonus	13010	of Nature Resistance	55
+bonus	13011	of Fire Resistance	51
+bonus	13012	of the Eagle	5,7
+bonus	13013	of the Whale	6,7
+bonus	13014	of the Monkey	3,7
+bonus	13015	of the Bear	7,4
+bonus	13016	of the Boar	6,4
+bonus	13017	of the Wolf	3,6
+bonus	13018	of the Tiger	3,4
+bonus	13019	of Agility	3
+bonus	13020	of Stamina	7
+bonus	13021	of Strength	4
+bonus	13022	of Power	38
+bonus	13023	of the Beast	3,7,4
+bonus	13024	of the Bandit	3,38,7
+bonus	13025	of Holy Wrath	84
+bonus	13026	of the Champion	12,7,4
+bonus	13027	of the Defender	12,45,7
+bonus	13028	of the Eagle	5,7
+bonus	13029	of the Whale	6,7
+bonus	13030	of the Monkey	3,7
+bonus	13031	of the Bear	7,4
+bonus	13032	of the Boar	6,4
+bonus	13033	of the Wolf	3,6
+bonus	13034	of the Tiger	3,4
+bonus	13035	of Agility	3
+bonus	13036	of Stamina	7
+bonus	13037	of Strength	4
+bonus	13038	of Power	38
+bonus	13039	of the Beast	3,7,4
+bonus	13040	of the Bandit	3,38,7
+bonus	13041	of Holy Wrath	84
+bonus	13042	of the Champion	12,7,4
+bonus	13043	of the Defender	12,45,7
+bonus	13044	of the Owl	5,6
+bonus	13045	of Intellect	5
+bonus	13046	of Spirit	6
+bonus	13047	of the Physician	42,41,5,7
+bonus	13048	of the Prophet	5,42,41,6
+bonus	13049	of the Hierophant	42,41,6,7
+bonus	13050	of the Sorcerer	5,7,45
+bonus	13051	of the Elder	5,45,6
+bonus	13052	of the Channeler	45,6,7
+bonus	13053	of Magic	45
+bonus	13054	of Healing	42,41
+bonus	13055	of Magic	45
+bonus	13056	of Healing	42,41
+bonus	13057	of Arcane Wrath	89
+bonus	13058	of Fiery Wrath	85
+bonus	13059	of Frozen Wrath	87
+bonus	13060	of Holy Wrath	84
+bonus	13061	of Nature's Wrath	86
+bonus	13062	of Shadow Wrath	88
+bonus	13063	of Regeneration	46
+bonus	13064	of Concentration	43
+bonus	13065	of the Eagle	5,7
+bonus	13066	of the Whale	6,7
+bonus	13067	of the Owl	5,6
+bonus	13068	of Intellect	5
+bonus	13069	of Spirit	6
+bonus	13070	of the Physician	42,41,5,7
+bonus	13071	of the Prophet	5,42,41,6
+bonus	13072	of the Hierophant	42,41,6,7
+bonus	13073	of the Sorcerer	5,7,45
+bonus	13074	of the Elder	5,45,6
+bonus	13075	of the Channeler	45,6,7
+bonus	13076	of Magic	45
+bonus	13077	of Healing	42,41
+bonus	13078	of Arcane Wrath	89
+bonus	13079	of Fiery Wrath	85
+bonus	13080	of Frozen Wrath	87
+bonus	13081	of Holy Wrath	84
+bonus	13082	of Nature's Wrath	86
+bonus	13083	of Shadow Wrath	88
+bonus	13084	of Arcane Wrath	89
+bonus	13085	of Fiery Wrath	85
+bonus	13086	of Frozen Wrath	87
+bonus	13087	of Nature's Wrath	86
+bonus	13088	of Shadow Wrath	88
+bonus	13089	of the Owl	5,6
+bonus	13090	of Spirit	6
+bonus	13091	of Intellect	5
+bonus	13092	of the Sorcerer	5,7,45
+bonus	13093	of the Elder	5,45,6
+bonus	13094	of the Channeler	45,6,7
+bonus	13095	of the Prophet	5,42,41,6
+bonus	13096	of the Physician	42,41,5,7
+bonus	13097	of the Hierophant	42,41,6,7
+bonus	13098	of Arcane Resistance	56
+bonus	13099	of the Gorilla	5,4
+bonus	13100	of the Falcon	3,5
+bonus	13101	of Magic	5,45
+bonus	13102	of Healing	5,42,41
+bonus	13103	of Defense	12
+bonus	13104	of the Sorcerer	5,7,45
+bonus	13105	of the Elder	5,45,6
+bonus	13106	of the Channeler	45,6,7
+bonus	13107	of the Physician	42,41,5,7
+bonus	13108	of the Prophet	5,42,41,6
+bonus	13109	of the Hierophant	42,41,6,7
+bonus	13110	of the Champion	12,7,4
+bonus	13111	of the Defender	12,45,7
+bonus	13112	of Defense	12
+bonus	13113	of the Eagle	5,7
+bonus	13114	of the Whale	6,7
+bonus	13115	of the Owl	5,6
+bonus	13116	of Intellect	5
+bonus	13117	of Spirit	6
+bonus	13118	of Stamina	7
+bonus	13119	of Arcane Protection	56,7
+bonus	13120	of Fire Protection	51,7
+bonus	13121	of Frost Protection	52,7
+bonus	13122	of Nature Protection	55,7
+bonus	13123	of Shadow Protection	54,7
+bonus	13124	of the Physician	42,41,5,7
+bonus	13125	of the Prophet	5,42,41,6
+bonus	13126	of the Hierophant	42,41,6,7
+bonus	13127	of the Sorcerer	5,7,45
+bonus	13128	of the Elder	5,45,6
+bonus	13129	of the Channeler	45,6,7
+bonus	13130	of Magic	45
+bonus	13131	of Healing	42,41
+bonus	13132	of Arcane Wrath	89
+bonus	13133	of Fiery Wrath	85
+bonus	13134	of Frozen Wrath	87
+bonus	13135	of Holy Wrath	84
+bonus	13136	of Nature's Wrath	86
+bonus	13137	of Shadow Wrath	88
+bonus	13138	of the Eagle	5,7
+bonus	13139	of the Whale	6,7
+bonus	13140	of the Owl	5,6
+bonus	13141	of the Monkey	3,7
+bonus	13142	of the Bear	7,4
+bonus	13143	of the Falcon	3,5
+bonus	13144	of the Gorilla	5,4
+bonus	13145	of the Boar	6,4
+bonus	13146	of the Wolf	3,6
+bonus	13147	of the Tiger	3,4
+bonus	13148	of Agility	3
+bonus	13149	of Intellect	5
+bonus	13150	of Spirit	6
+bonus	13151	of Stamina	7
+bonus	13152	of Strength	4
+bonus	13153	of Power	38
+bonus	13154	of Magic	45
+bonus	13155	of Healing	42,41
+bonus	13156	of Defense	12
+bonus	13157	of Arcane Resistance	56,7
+bonus	13158	of Fire Protection	51,7
+bonus	13159	of Frost Protection	52,7
+bonus	13160	of Nature Protection	55,7
+bonus	13161	of Shadow Protection	54,7
+bonus	13162	of Arcane Wrath	89
+bonus	13163	of Nature's Wrath	86
+bonus	13164	of the Sorcerer	5,7,45
+bonus	13165	of the Elder	5,45,6
+bonus	13166	of the Channeler	45,6,7
+bonus	13167	of the Physician	42,41,5,7
+bonus	13168	of the Prophet	5,42,41,6
+bonus	13169	of the Hierophant	42,41,6,7
+bonus	13170	of the Bandit	3,38,7
+bonus	13171	of the Beast	3,7,4
+bonus	13172	of the Champion	12,7,4
+bonus	13177	of Arcane Protection	56,7
+bonus	13178	of Fire Protection	51,7
+bonus	13179	of Frost Protection	52,7
+bonus	13180	of Nature Protection	55,7
+bonus	13181	of Shadow Protection	54,7
+bonus	13182	of the Knight	45,7,4
+bonus	13188	of the Eagle	5,7
+bonus	13189	of the Whale	6,7
+bonus	13190	of the Monkey	3,7
+bonus	13191	of the Bear	7,4
+bonus	13192	of the Gorilla	5,4
+bonus	13193	of the Boar	6,4
+bonus	13194	of the Tiger	3,4
+bonus	13195	of the Beast	3,7,4
+bonus	13196	of the Knight	45,7,4
+bonus	13197	of Defense	12
+bonus	13198	of the Champion	12,7,4
+bonus	13199	of the Defender	12,45,7
+bonus	13200	of the Eagle	5,7
+bonus	13201	of the Whale	6,7
+bonus	13202	of the Owl	5,6
+bonus	13203	of Intellect	5
+bonus	13204	of Spirit	6
+bonus	13205	of Eluding	3
+bonus	13777	of the Gorilla	5,4
+bonus	13778	of the Falcon	3,5
+bonus	13779	of Fire Protection	51,7
+bonus	13780	of Frost Protection	52,7
+bonus	13781	of Nature Protection	55,7
+bonus	13782	of Shadow Protection	54,7
+bonus	13783	of Nature's Wrath	86
+bonus	13784	of the Knight	45,7,4
+tuning	371	1
+tuning	4509	60
+tuning	4512	28
+tuning	4522	35
+tuning	4549	26
+tuning	4550	55
+tuning	5084	60
+tuning	5237	22
+tuning	5238	48
+tuning	5239	53
+tuning	5240	16
+tuning	5241	54
+tuning	5242	25
+tuning	5243	42
+tuning	5244	13
+tuning	5245	34
+tuning	5246	24
+tuning	5247	30
+tuning	5248	57
+tuning	5249	18
+tuning	5250	23
+tuning	5251	55
+tuning	5252	45
+tuning	5253	35
+tuning	5254	17
+tuning	5255	42
+tuning	5256	15
+tuning	5841	1
+tuning	5905	20
+tuning	5906	40
+tuning	5995	5
+tuning	6051	10
+tuning	6061	48
+tuning	6326	40
+tuning	6773	60
+tuning	6874	26
+tuning	7000	13
+tuning	7033	60
+tuning	7321	13
+tuning	7323	13
+tuning	7413	40
+tuning	7566	53

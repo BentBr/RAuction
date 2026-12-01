@@ -115,8 +115,14 @@ export function rulesetItem(
 }
 
 /** A variant with its own figures; listed at `price` copper or not listed when `null`. */
-export function variant(key: string, price: number | null): ItemVariant {
-    return { variant: key, min_price: price, quantity: price === null ? 0 : 5, estimated_sold_per_day: 1 }
+export function variant(key: string, price: number | null, label: ItemVariant['variant_label'] = null): ItemVariant {
+    return {
+        variant: key,
+        variant_label: label,
+        min_price: price,
+        quantity: price === null ? 0 : 5,
+        estimated_sold_per_day: 1,
+    }
 }
 
 /** One faction of an item page: its house, the figures over its variants and the variants. */
@@ -186,6 +192,7 @@ export function rulesetDeal(id: number, overrides: Partial<RulesetDeal> = {}): R
         quality: 'RARE',
         icon_url: null,
         variant: '',
+        variant_label: null,
         buy_up_to: 7500,
         quantity: 4,
         cost: 28000,

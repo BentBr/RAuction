@@ -77,6 +77,20 @@ describe('DealsView', () => {
         expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('b:5,12742')
     })
 
+    it('captions a variant with its readable name and the raw key when it has no label', async () => {
+        respond([
+            rulesetDeal(8, {
+                variant: 'b:5,12742',
+                variant_label: { name: 'of the Monkey', stats: ['agility'], level: 16 },
+            }),
+            rulesetDeal(9, { variant: 'b:99' }),
+        ])
+        const { wrapper } = await mountDeals()
+        const rows = wrapper.findAll('tbody tr')
+        expect(rows[0]?.text()).toContain('of the Monkey (Agility) · level 16')
+        expect(rows[1]?.text()).toContain('b:99')
+    })
+
     it('labels the sold figure as estimated', async () => {
         respond([rulesetDeal(1)])
         const { wrapper } = await mountDeals()

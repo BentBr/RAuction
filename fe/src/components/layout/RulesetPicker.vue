@@ -45,7 +45,9 @@ const items = computed(() =>
     (rulesets.value ?? []).filter(hasListings).map((ruleset) => ({
         value: ruleset.key,
         title: ruleset.name,
-        props: { subtitle: t('ruleset.listings', { count: formatCount(totalListings(ruleset)) }) },
+        props: {
+            subtitle: t('ruleset.listings', { count: formatCount(totalListings(ruleset)) }, totalListings(ruleset)),
+        },
     })),
 )
 </script>

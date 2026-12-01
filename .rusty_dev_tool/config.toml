@@ -48,6 +48,11 @@ no_docker_compose = true
         "alias" = "openapi-check"
         "execution"  = "./scripts/openapi.sh check"
 
+    [commands.variant-names]
+        "description" = "Regenerate the bundled variant name table from the game data tables (optional build argument)"
+        "alias" = "variant-names"
+        "execution"  = "./scripts/variant-names.sh"
+
     [commands.fe-lint]
         "description" = "Frontend format check, eslint, knip and typecheck (inside the node container)"
         "alias" = "fe-lint"

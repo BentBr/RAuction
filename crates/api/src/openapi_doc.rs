@@ -7,7 +7,8 @@ use crate::dto::{
     CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionDto,
     FactionFiguresDto, HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto,
     KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
-    RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, SubclassDto, VariantDto,
+    RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, StatDto, SubclassDto, VariantDto,
+    VariantLabelDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
 use crate::query::{RangeParam, RulesetSortColumn, SortColumn};
@@ -53,7 +54,7 @@ use crate::routes::{
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
         HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
-        VariantDto, ListingDto, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
+        VariantDto, VariantLabelDto, StatDto, ListingDto, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
         ScanErrorKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,
@@ -103,18 +104,50 @@ mod tests {
     }
 
     #[test]
+    fn the_stats_of_a_variant_label_are_an_enum_of_exactly_the_named_stats() {
+        let doc = document();
+        let schemas = &doc["components"]["schemas"];
+        let named: Vec<&str> = rauction_domain::Stat::ALL.iter().map(|stat| stat.key()).collect();
+
+        let listed: Vec<&str> = schemas["StatDto"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap())
+            .collect();
+
+        assert_eq!(listed, named, "the enum values are the domain stat names, in id order");
+        assert_eq!(
+            schemas["VariantLabelDto"]["properties"]["stats"]["items"]["$ref"],
+            "#/components/schemas/StatDto",
+            "the stats list refers to the enum"
+        );
+    }
+
+    #[test]
     fn nullable_fields_that_are_always_sent_are_required() {
         let doc = document();
         let schemas = &doc["components"]["schemas"];
         for (schema, fields) in [
-            ("ItemDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
+            (
+                "ItemDto",
+                vec![
+                    "quality",
+                    "class_id",
+                    "subclass_id",
+                    "icon_url",
+                    "min_price",
+                    "cheapest_variant_label",
+                ],
+            ),
             ("ItemDetailDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
-            ("VariantDto", vec!["min_price"]),
+            ("VariantDto", vec!["min_price", "variant_label"]),
             ("ListingDto", vec!["bid"]),
             ("HistoryPointDto", vec!["estimated_sold"]),
             ("HealthDto", vec!["last_check_age_seconds", "last_scan_age_seconds"]),
             ("KindStatusDto", vec!["last_checked_at", "last_modified_at"]),
-            ("DealDto", vec!["quality", "icon_url"]),
+            ("DealDto", vec!["quality", "icon_url", "variant_label"]),
+            ("VariantLabelDto", vec!["name", "level"]),
             ("ScanDto", vec!["source_modified_at", "error"]),
             ("MarketDto", vec!["ruleset", "faction"]),
             ("FactionFiguresDto", vec!["house_id", "min_price"]),

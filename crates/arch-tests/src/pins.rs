@@ -104,7 +104,8 @@ fn commands(script: &str) -> Vec<String> {
 fn names_version(command: &str) -> bool {
     let tokens: Vec<&str> = command.split_whitespace().collect();
     let followed = tokens.iter().zip(tokens.iter().skip(1));
-    let spaced = followed.into_iter().any(|(flag, _)| *flag == "--version");
+    let spaced =
+        followed.into_iter().any(|(flag, value)| *flag == "--version" && !value.starts_with('-'));
     spaced
         || tokens.iter().any(|token| {
             token.strip_prefix("--version=").is_some_and(|value| !value.is_empty())
@@ -277,6 +278,7 @@ mod tests {
     fn a_version_flag_without_a_value_or_an_install_without_one_fails() {
         for script in [
             "cargo install cargo-deny --locked --version",
+            "cargo install cargo-deny --version --locked",
             "cargo install cargo-deny --version= --locked",
             "cargo install cargo-deny \\\n            --locked",
             "cargo binstall --no-confirm cargo-deny",

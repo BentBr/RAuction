@@ -5,9 +5,11 @@ import { useI18n } from 'vue-i18n'
 import type { RulesetItemDetail } from '@/api/types'
 import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
+import { useVariantText } from '@/composables/useVariantText'
 import { FACTIONS, type FactionKey } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { formatCount } from '@/utils/number'
+import type { MaybeVariantLabel } from '@/utils/variants'
 
 interface CardFigures {
     min_price: number | null
@@ -18,11 +20,16 @@ interface CardFigures {
 /**
  * One card per faction with its lowest price, the units listed and the estimated sales per day; the
  * cheapest is marked. The figures are those of the item over all its variants, or, when `variant`
- * is given (an item with several variants), those of that variant alone; a faction that does not
- * list it reads "Not listed".
+ * is given (an item with several variants), those of that variant alone, under a heading that names
+ * it (read from `variantLabel`); a faction that does not list it reads "Not listed".
  */
-const props = defineProps<{ item: RulesetItemDetail; variant?: string | null }>()
+const props = defineProps<{
+    item: RulesetItemDetail
+    variant?: string | null
+    variantLabel?: MaybeVariantLabel
+}>()
 const { t } = useI18n()
+const variantText = useVariantText()
 
 function figuresOf(faction: FactionKey): CardFigures {
     const detail = props.item[faction]
@@ -53,6 +60,9 @@ const cheapest = computed<FactionKey[]>(() => {
 </script>
 
 <template>
+    <p v-if="variant !== null && variant !== undefined" class="faction-cards__variant text-subtitle-1 mb-2">
+        {{ variantText(variant, variantLabel ?? null) }}
+    </p>
     <div class="faction-cards mb-4">
         <v-card v-for="faction in FACTIONS" :key="faction" variant="outlined" class="pa-3" :data-faction="faction">
             <div class="d-flex align-center justify-space-between ga-2 mb-2">
@@ -72,7 +82,13 @@ const cheapest = computed<FactionKey[]>(() => {
                     <MoneyText :copper="figures[faction].min_price" />
                 </p>
                 <p class="text-body-2">
-                    {{ t('item.unitsListed', { count: formatCount(figures[faction].quantity) }) }}
+                    {{
+                        t(
+                            'item.unitsListed',
+                            { count: formatCount(figures[faction].quantity) },
+                            figures[faction].quantity,
+                        )
+                    }}
                 </p>
                 <p class="text-body-2">
                     {{ t('item.soldPerDay', { count: formatCount(figures[faction].estimated_sold_per_day) }) }}

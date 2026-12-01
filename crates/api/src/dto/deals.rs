@@ -4,6 +4,7 @@ use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::items::display_name;
+use super::variant_label::{VariantLabelDto, label_of};
 
 /// A suggested buy: cheap listings of an item (and variant) worth buying to resell.
 #[derive(Debug, Serialize, ToSchema)]
@@ -17,6 +18,10 @@ pub struct DealDto {
     pub icon_url: Option<String>,
     /// Variant key; empty for the plain item.
     pub variant: String,
+    /// What the key means (suffix name, stats, scaled level); `null` for the plain item and
+    /// for keys the bundled game data does not know.
+    #[schema(required = true)]
+    pub variant_label: Option<VariantLabelDto>,
     /// The highest unit price to pay, in copper: the price of the last unit taken.
     pub buy_up_to: i64,
     /// Units to buy: the cheap units, capped at a share of the estimated sold per day.
@@ -45,6 +50,7 @@ impl DealDto {
             quality: label.and_then(|l| l.quality.clone()),
             icon_url: label.and_then(|l| l.icon_url.clone()),
             variant: deal.variant.as_str().to_owned(),
+            variant_label: label_of(&deal.variant),
             buy_up_to: deal.buy_up_to.0,
             quantity: deal.quantity,
             cost: deal.cost.0,

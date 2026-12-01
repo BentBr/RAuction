@@ -4,11 +4,14 @@ import { computed } from 'vue'
 import type { Faction } from '@/api/types'
 import ItemIcon from '@/components/common/ItemIcon.vue'
 import { useRulesetTo } from '@/composables/useRulesetTo'
+import { useVariantText } from '@/composables/useVariantText'
 import { qualityVar } from '@/utils/quality'
+import type { VariantLabel } from '@/utils/variants'
 
 /**
  * An item's icon and name in its quality colour, linking to the item page. A `variant` other than
- * the plain item (empty) opens that variant and shows as a small caption. A `faction` opens the
+ * the plain item (empty) opens that variant and shows as a small caption, read from its `variantLabel`
+ * (the raw key when there is none). A `faction` opens the
  * item page on that house.
  */
 const props = defineProps<{
@@ -17,10 +20,12 @@ const props = defineProps<{
     quality: string | null
     iconUrl: string | null
     variant?: string
+    variantLabel?: VariantLabel | null
     faction?: Faction | undefined
 }>()
 
 const rulesetTo = useRulesetTo()
+const variantText = useVariantText()
 const query = computed(() => ({
     ...(props.variant ? { variant: props.variant } : {}),
     ...(props.faction ? { faction: props.faction } : {}),
@@ -36,7 +41,9 @@ const query = computed(() => ({
         <ItemIcon :url="iconUrl" :quality="quality" />
         <span class="item-name__label">
             <span class="item-name__text">{{ name }}</span>
-            <span v-if="variant" class="item-name__variant text-caption text-medium-emphasis">{{ variant }}</span>
+            <span v-if="variant" class="item-name__variant text-caption text-medium-emphasis">{{
+                variantText(variant, variantLabel ?? null)
+            }}</span>
         </span>
     </router-link>
 </template>

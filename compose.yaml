@@ -200,6 +200,50 @@ services:
                 aliases:
                     - node.rauction.docker
 
+    # Tooling for scripts/variant-names.sh (profile `tools`, not started by `up`): the game
+    # data tables are downloaded with curl and converted by Python into the bundled variant
+    # name table. No ports; the conversion has no network at all. The script sets the
+    # variables: the host directory for the downloads, the user that owns the output and
+    # the build. Both services refuse to run without their arguments, so starting them by
+    # hand (or with the whole profile) ends with a message instead of an empty run.
+    variant-names-download:
+        profiles: [ "tools" ]
+        image: curlimages/curl:8.11.1
+        user: ${VARIANT_NAMES_USER:-0:0}
+        entrypoint:
+            - /bin/sh
+            - -c
+            - >-
+                [ "$$#" -gt 0 ] || { echo "variant-names-download needs curl arguments; run scripts/variant-names.sh" >&2; exit 64; };
+                exec curl "$$@"
+            - variant-names-download
+        volumes:
+            - ${VARIANT_NAMES_DOWNLOADS:-./target/variant-names}:/in
+    variant-names:
+        profiles: [ "tools" ]
+        image: python:3.13.1-alpine3.21
+        user: ${VARIANT_NAMES_USER:-0:0}
+        network_mode: none
+        entrypoint:
+            - /bin/sh
+            - -c
+            - >-
+                [ -n "$$BUILD" ] || { echo "variant-names needs BUILD and the script on stdin; run scripts/variant-names.sh" >&2; exit 64; };
+                exec python -I -
+        environment:
+            BUILD: ${VARIANT_NAMES_BUILD:-}
+            GENERATED: ${VARIANT_NAMES_GENERATED:-}
+        volumes:
+            - ${VARIANT_NAMES_DOWNLOADS:-./target/variant-names}:/in:ro
+            # Only the output file, so the converter cannot touch anything else in the data
+            # directory. The file is rewritten in place (one inode), which a file mount allows;
+            # it must exist (the script creates it first) so Docker never makes a directory.
+            - type: bind
+              source: ./crates/domain/data/variant_names.tsv
+              target: /out/variant_names.tsv
+              bind:
+                  create_host_path: false
+
 volumes:
     pgdata:
     rust-target:

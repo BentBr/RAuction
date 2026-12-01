@@ -138,8 +138,8 @@ describe('ItemView variants', () => {
         const { wrapper } = await mountItem()
         const select = wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } })
         expect(select.props('items')).toEqual([
-            { title: 'b:5', value: 'b:5' },
             { title: 'Standard', value: '' },
+            { title: 'b:5', value: 'b:5' },
         ])
         expect(select.props('modelValue')).toBe('')
         expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: '', range: 'week' })

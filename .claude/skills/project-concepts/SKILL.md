@@ -23,7 +23,7 @@ worker crate, no alerts. Other WoW versions are out of scope.
   path (`BNET_RULESET_ID` is only that path value; every ruleset lists the same houses and returns
   identical auctions). `BNET_HOUSE_SETS` says which three houses (alliance, horde, neutral) belong to
   which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125`
-  (`110,113,116` PvP is confirmed, `111,114,117` Normal likely, the two roleplay sets are not confirmed
+  (`110,113,116` PvP and `111,114,117` Normal are confirmed in game, the two roleplay sets are not confirmed
   which is which, `112,115,118` is empty). A second region is a second compose project with its own
   `.env` and database.
 - The one-row `installation` table stores the region; scanner and API refuse to start on a different
@@ -79,6 +79,12 @@ The same item ID can differ hugely in value (suffixes, bonus lists, cages). Each
 with `;`, empty when none. Statistics, daily rows, history and deals key on item ID plus variant.
 Commodities have no variant.
 
+Readable names: a small table of game client data (bonus list id to suffix name and stats, content tuning id,
+modifier type 28, to level), as published by wago.tools for one game build, is committed as
+`crates/domain/data/variant_names.tsv` and compiled into `rauction-domain` (`describe(key)`). The API returns it as
+`variant_label` next to the raw key; unknown ids give `null` and the raw key is shown. English only, not Blizzard API
+data; regenerate after a game patch with `rdt variant-names`.
+
 ## Sold estimate (always labelled "estimated")
 
 Minimum remaining time per bucket: SHORT 0, MEDIUM 30 min, LONG 2 h, VERY_LONG 12 h. A listing missing
@@ -125,7 +131,7 @@ gold, silver, copper. The frontend is served by nginx, which also proxies `/api/
 
 `postgres` (18-alpine, volume `pgdata`, published on loopback), the `rust` tooling service (profile
 `tools`), `migrator` (runs once), `scanner` and `api` (port 8080, no host port, no Blizzard secret), `fe` (nginx with the built
-frontend, port 80, published on `127.0.0.1:${HTTP_PORT:-8080}`) and the tooling service `node` (profile `tools`, runs pnpm). Config: `.env` from `.env.example`; only
+frontend, port 80, published on `127.0.0.1:${HTTP_PORT:-8080}`), the tooling service `node` (profile `tools`, runs pnpm) and the tooling services `variant-names-download` and `variant-names` (profile `tools`, regenerate the variant name table). Config: `.env` from `.env.example`; only
 `rauction-config` reads it.
 
 Local routing: every service joins the `rauction` network as `<service>.rauction.docker`

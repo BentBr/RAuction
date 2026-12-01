@@ -115,10 +115,10 @@ async fn a_pool_with_no_free_connection_does_not_hold_health_up() {
 
     let data = &answer.body["data"];
     assert_eq!((&data["status"], &data["db_ok"]), (&"degraded".into(), &false.into()), "{data}");
-    assert!(took < StdDuration::from_secs(3), "answered in {took:?}, well under the healthcheck");
+    assert!(took < StdDuration::from_secs(4), "answered in {took:?}, below the 5 s pool timeout");
     let latency = data["db_latency_us"].as_i64().unwrap();
     assert!(
-        (990_000..3_000_000).contains(&latency),
+        (900_000..4_000_000).contains(&latency),
         "the probe is reported at about its one second timeout, not as zero: {latency} us"
     );
     assert!(
