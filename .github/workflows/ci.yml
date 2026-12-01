@@ -139,6 +139,64 @@ jobs:
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
             - run: ./scripts/openapi.sh check
 
+    # Frontend checks. Every command runs in the node container of compose.yaml through
+    # scripts/fe-in-container.sh (the same entry point as local runs); the API types are
+    # generated from fe/openapi.json first.
+    fe:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        strategy:
+            fail-fast: false
+            matrix:
+                check: [format:check, lint, knip, typecheck, test, build]
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Install dependencies
+              run: ./scripts/fe-in-container.sh install --frozen-lockfile
+            - name: Generate the API types
+              run: ./scripts/fe-in-container.sh openapi-codegen
+            - name: ${{ matrix.check }}
+              run: ./scripts/fe-in-container.sh ${{ matrix.check }}
+
+    # Frontend coverage: vitest enforces 90 percent for lines, statements, functions and
+    # branches (fe/vitest.config.ts). Read-only token: nothing here publishes.
+    fe-coverage:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - name: Install dependencies
+              run: ./scripts/fe-in-container.sh install --frozen-lockfile
+            - name: Generate the API types
+              run: ./scripts/fe-in-container.sh openapi-codegen
+            - name: Run coverage and enforce the threshold
+              run: ./scripts/fe-coverage.sh run
+            - name: Append coverage summary to the step summary
+              run: |
+                  {
+                      echo "## Frontend coverage"
+                      echo ""
+                      echo '```'
+                      jq -r '.total | to_entries[] | "\(.key): \(.value.pct)%"' fe/coverage/coverage-summary.json
+                      echo '```'
+                  } >> "$GITHUB_STEP_SUMMARY"
+            - name: Write the coverage badge JSON
+              run: ./scripts/fe-coverage.sh badge > fe/coverage/coverage-fe.json
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: fe-coverage
+                  path: |
+                      fe/coverage/lcov.info
+                      fe/coverage/coverage-summary.json
+                      fe/coverage/coverage-fe.json
+                  retention-days: 14
+
     deny-machete:
         runs-on: ubuntu-latest
         timeout-minutes: 20
@@ -280,12 +338,12 @@ jobs:
                       coverage/coverage.json
                   retention-days: 14
 
-    # Publishes the badge JSON to gh-pages. A separate job so that the write token never
+    # Publishes the badge JSONs (backend and frontend) to gh-pages. A separate job so that the write token never
     # meets the jobs that build and run project code or third-party actions: this job runs
     # first-party actions only. Only on push to main: no gh-pages churn during PR runs and
     # no cross-fork token issues.
     coverage-publish:
-        needs: coverage
+        needs: [coverage, fe-coverage]
         # Two quick pushes to main must not race on the gh-pages push.
         concurrency:
             group: coverage-publish
@@ -300,12 +358,17 @@ jobs:
               with:
                   name: rust-coverage
                   path: coverage
-            - name: Publish coverage badge to gh-pages
+            - uses: actions/download-artifact@v8
+              with:
+                  name: fe-coverage
+                  path: fe-coverage
+            - name: Publish coverage badges to gh-pages
               env:
                   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
                   REPO: ${{ github.repository }}
               run: |
                   PCT=$(jq -r '.message' coverage/coverage.json)
+                  FE_PCT=$(jq -r '.message' fe-coverage/coverage-fe.json)
                   # Clone gh-pages (or initialize it when it does not exist yet).
                   cd /tmp
                   rm -rf pages
@@ -319,11 +382,12 @@ jobs:
                   git config user.name 'github-actions[bot]'
                   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
                   cp "$GITHUB_WORKSPACE/coverage/coverage.json" coverage.json
-                  git add coverage.json
+                  cp "$GITHUB_WORKSPACE/fe-coverage/coverage-fe.json" coverage-fe.json
+                  git add coverage.json coverage-fe.json
                   if git diff --staged --quiet; then
                       echo "coverage unchanged, skipping push"
                   else
-                      git commit -m "chore(coverage): update badge to ${PCT}"
+                      git commit -m "chore(coverage): update badges to BE ${PCT}, FE ${FE_PCT}"
                       git push origin gh-pages
                   fi
 

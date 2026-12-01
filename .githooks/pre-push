@@ -14,4 +14,7 @@ run "arch tests"  cargo test -p rauction-arch-tests
 run "rust tests"  ./scripts/cargo-in-network.sh test --workspace
 run "machete"     cargo machete
 run "file-size"   ./scripts/check-file-size.sh
-# The frontend checks (fe/) are added together with the frontend.
+run "fe codegen"  ./scripts/fe-in-container.sh openapi-codegen
+for check in format:check lint knip typecheck test; do
+    run "fe $check" ./scripts/fe-in-container.sh "$check"
+done
