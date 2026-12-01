@@ -118,7 +118,9 @@ impl DealCache {
         entries.get(key).filter(|e| e.is_fresh(scan, now)).map(|e| Arc::clone(&e.deals))
     }
 
-    /// Keep `deals` for `key`, evicting if the cache is full.
+    /// Keep `deals` for `key`, evicting if the cache is full. A result for an older scan than the
+    /// one stored never replaces it: a slow computation that ends after a newer scan's must not
+    /// put its stale figures back.
     pub fn store(
         &self,
         key: DealKey,
@@ -127,6 +129,9 @@ impl DealCache {
         deals: Arc<Vec<Deal>>,
     ) {
         let mut entries = self.entries();
+        if entries.get(&key).is_some_and(|stored| stored.scan > scan) {
+            return;
+        }
         if entries.len() >= MAX_ENTRIES && !entries.contains_key(&key) {
             entries.retain(|_, e| e.is_fresh(e.scan, now));
         }
@@ -235,7 +240,7 @@ impl DealCache {
 
 #[cfg(test)]
 mod tests {
-    use rauction_domain::Bps;
+    use rauction_domain::{Bps, Copper, ItemId, Variant};
     use time::macros::{date, datetime};
 
     use super::*;
@@ -270,6 +275,79 @@ mod tests {
         assert!(some(&cache, &key(14), 1, T0 + Duration::minutes(1)), "same scan");
         assert!(!some(&cache, &key(14), 2, T0 + Duration::minutes(1)), "a new scan");
         assert!(cache.lookup(&key(14), None, T0).is_none(), "no scan is another state");
+    }
+
+    fn deal_list(profit: i64) -> Arc<Vec<Deal>> {
+        Arc::new(vec![Deal {
+            item_id: ItemId(1),
+            variant: Variant::default(),
+            buy_up_to: Copper(1),
+            quantity: 1,
+            cost: Copper(1),
+            expected_profit: Copper(profit),
+            reference_price: Copper(1),
+            sold_per_day: 1,
+            days: 1,
+        }])
+    }
+
+    fn profit_of(cache: &DealCache, scan: i64, at: OffsetDateTime) -> Option<i64> {
+        cache
+            .lookup(&key(14), Some(ScanId(scan)), at)
+            .and_then(|deals| deals.first().map(|deal| deal.expected_profit.0))
+    }
+
+    #[test]
+    fn a_result_for_an_older_scan_never_replaces_a_newer_one() {
+        let cache = DealCache::default();
+        cache.store(key(14), Some(ScanId(2)), T0, deal_list(200));
+
+        // The computation for scan 1 was slower and ends after scan 2's.
+        cache.store(key(14), Some(ScanId(1)), T0 + Duration::seconds(30), deal_list(100));
+
+        assert_eq!(profit_of(&cache, 2, T0 + Duration::minutes(1)), Some(200), "scan 2 is kept");
+        assert_eq!(profit_of(&cache, 1, T0 + Duration::minutes(1)), None, "scan 1 is not served");
+        assert_eq!(cache.len(), 1, "one entry");
+    }
+
+    #[test]
+    fn a_newer_scan_replaces_an_older_one_and_the_same_scan_refreshes_it() {
+        let cache = DealCache::default();
+        cache.store(key(14), Some(ScanId(1)), T0, deal_list(100));
+
+        cache.store(key(14), Some(ScanId(2)), T0 + Duration::minutes(1), deal_list(200));
+        assert_eq!(profit_of(&cache, 2, T0 + Duration::minutes(2)), Some(200), "newer wins");
+        cache.store(key(14), Some(ScanId(2)), T0 + Duration::minutes(4), deal_list(300));
+
+        assert_eq!(profit_of(&cache, 2, T0 + Duration::minutes(8)), Some(300), "same scan: fresh");
+        cache.store(key(14), None, T0 + Duration::minutes(5), deal_list(1));
+        assert_eq!(profit_of(&cache, 2, T0 + Duration::minutes(6)), Some(300), "no scan is older");
+    }
+
+    #[tokio::test]
+    async fn a_slow_computation_for_an_old_scan_does_not_overwrite_the_newer_scans_entry() {
+        let cache = DealCache::default();
+        let (release, gate) = tokio::sync::oneshot::channel::<()>();
+        let slow_old = cache.get_or_compute(key(14), Some(ScanId(1)), T0, || async {
+            assert!(gate.await.is_ok(), "the newer scan releases the older computation");
+            Ok::<_, ApiError>(deal_list(100).as_ref().clone())
+        });
+        let fast_new = async {
+            let fresh = cache
+                .get_or_compute(key(14), Some(ScanId(2)), T0, || async {
+                    Ok::<_, ApiError>(deal_list(200).as_ref().clone())
+                })
+                .await;
+            assert!(release.send(()).is_ok(), "the older computation is waiting");
+            fresh
+        };
+
+        let (old, new) = tokio::join!(slow_old, fast_new);
+
+        assert_eq!(old.unwrap().first().map(|d| d.expected_profit.0), Some(100), "its own result");
+        assert_eq!(new.unwrap().first().map(|d| d.expected_profit.0), Some(200), "the new result");
+        assert_eq!(profit_of(&cache, 2, T0), Some(200), "cache: scan 2");
+        assert_eq!(profit_of(&cache, 1, T0), None, "scan 1 not stored");
     }
 
     #[test]
