@@ -36,24 +36,16 @@ defineProps<{ itemId: number; name: string; quality: string | null; iconUrl: str
     flex-direction: column;
     min-width: 0;
 }
-.item-name__variant {
-    overflow-wrap: anywhere;
-}
 .item-name__text {
     color: rgb(var(--quality));
     font-weight: 500;
     overflow-wrap: anywhere;
 }
-.item-name:hover .item-name__text,
-.item-name:focus-visible .item-name__label {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-}
 .item-name__variant {
     overflow-wrap: anywhere;
 }
-.item-name__text {
+.item-name:hover .item-name__text,
+.item-name:focus-visible .item-name__text {
     text-decoration: underline;
 }
 </style>
