@@ -51,3 +51,9 @@ export function moneyText(copper: number, suffix: Record<MoneyUnit, string>): st
         .map((part) => part.text)
         .join(' ')
 }
+
+/**
+ * Characters the price column of the item list reserves: room for the longest realistic price
+ * (`999999g 99s 99c`, 15 characters) with a little to spare for the wider letters.
+ */
+export const PRICE_COLUMN_CH = 17

@@ -10,6 +10,7 @@ import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
 import { NO_VALUE } from '@/utils/duration'
 import { discountTenths, formatTenths } from '@/utils/dealSettings'
 import { formatCount } from '@/utils/number'
+import { ITEM_COLUMN_MIN_WIDTH } from '@/utils/tableLayout'
 
 /** One page of suggested buys in the order the server ranks them (best first), with the page totals below. */
 const props = defineProps<{ deals: RulesetDeal[]; total: number }>()
@@ -17,7 +18,7 @@ const { t } = useI18n()
 const { page, size, setPage, setSize } = usePagination()
 
 const headers = computed(() => [
-    { key: 'name', title: t('deals.columns.item'), sortable: false },
+    { key: 'name', title: t('deals.columns.item'), sortable: false, minWidth: ITEM_COLUMN_MIN_WIDTH },
     { key: 'faction', title: t('deals.columns.faction'), sortable: false },
     { key: 'buy_up_to', title: t('deals.columns.buyUpTo'), sortable: false },
     { key: 'quantity', title: t('deals.columns.quantity'), sortable: false, align: 'end' as const },

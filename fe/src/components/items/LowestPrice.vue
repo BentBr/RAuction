@@ -2,18 +2,19 @@
 import type { Faction } from '@/api/types'
 import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
+import { PRICE_COLUMN_CH } from '@/utils/money'
 
 /**
  * The lowest price of an item and the house or houses that have it. In a table the price is
- * right-aligned in a part of a fixed minimum width and the badges start in their own part after it,
- * so prices line up on one edge and badges on another; in the card form of a narrow screen they
+ * right-aligned in a part of one fixed width (the same in every row, so no price changes it) and
+ * the badges start in their own part after it, so prices line up on one edge and badges on another; in the card form of a narrow screen they
  * share one line.
  */
 defineProps<{ copper: number | null; factions: readonly Faction[] }>()
 </script>
 
 <template>
-    <div class="lowest-price">
+    <div class="lowest-price" :style="{ gridTemplateColumns: `${PRICE_COLUMN_CH}ch auto` }">
         <span v-if="copper === null" class="lowest-price__price text-medium-emphasis">—</span>
         <template v-else>
             <MoneyText :copper="copper" class="lowest-price__price" />
@@ -27,7 +28,6 @@ defineProps<{ copper: number | null; factions: readonly Faction[] }>()
 <style scoped>
 .lowest-price {
     display: grid;
-    grid-template-columns: minmax(12ch, max-content) auto;
     align-items: center;
     column-gap: 8px;
 }

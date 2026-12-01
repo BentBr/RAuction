@@ -10,6 +10,7 @@ import { useItemFilters } from '@/composables/useItemFilters'
 import { cheapestFactions, isEmphasised, totalQuantity, totalSoldPerDay } from '@/utils/itemFigures'
 import { FACTION_SORT, SORT_COLUMNS } from '@/utils/itemFilters'
 import { formatCount } from '@/utils/number'
+import { ITEM_COLUMN_MIN_WIDTH } from '@/utils/tableLayout'
 
 import FactionPriceCell from './FactionPriceCell.vue'
 import ItemName from './ItemName.vue'
@@ -33,7 +34,7 @@ const factions = computed(() => filters.value.factions)
 const comparing = computed(() => factions.value.length > 1)
 
 const headers = computed(() => [
-    { key: 'name', title: t('items.columns.item'), sortable: true },
+    { key: 'name', title: t('items.columns.item'), sortable: true, minWidth: ITEM_COLUMN_MIN_WIDTH },
     ...factions.value.map((faction) => ({
         key: FACTION_SORT[faction],
         title: factionLabel.name(faction),

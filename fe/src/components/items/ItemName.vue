@@ -57,7 +57,8 @@ const query = computed(() => ({
 .item-name__text {
     color: rgb(var(--quality));
     font-weight: 500;
-    overflow-wrap: anywhere;
+    /* Break between words; a single word breaks only when it alone is wider than the cell. */
+    overflow-wrap: break-word;
 }
 .item-name__variant {
     overflow-wrap: anywhere;
