@@ -7,6 +7,7 @@ import type {
     ItemVariant,
     Listing,
     Ruleset,
+    RulesetDeal,
     RulesetItem,
     RulesetItemDetail,
     RulesetMarket,
@@ -171,6 +172,27 @@ export function listing(price: number, overrides: Partial<Listing> = {}): Listin
         bid: null,
         time_left: 'LONG',
         first_seen_at: '2026-12-01T01:00:00Z',
+        ...overrides,
+    }
+}
+
+/** A suggested buy of the item in the house of `faction`; override fields per test. */
+export function rulesetDeal(id: number, overrides: Partial<RulesetDeal> = {}): RulesetDeal {
+    return {
+        item_id: id,
+        name: `Item ${String(id)}`,
+        quality: 'RARE',
+        icon_url: null,
+        variant: '',
+        buy_up_to: 7500,
+        quantity: 4,
+        cost: 28000,
+        expected_profit: 9000,
+        reference_price: 10000,
+        estimated_sold_per_day: 40,
+        days: 9,
+        faction: 'alliance',
+        house_id: 110,
         ...overrides,
     }
 }
