@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.4](https://github.com/BentBr/RAuction/compare/rauction-v0.1.3...rauction-v0.1.4) (2026-12-01)
+
+
+### Features
+
+* item tooltips, new header and footer, lookups after the first scan ([84b4914](https://github.com/BentBr/RAuction/commit/84b491457e93a61812a563755b91c128f631a05756c309a36f4875fcc0b7e15a))
+
+
+### Bug Fixes
+
+* **ci:** cache the pinned tools with their install records, accept release-please branches ([998f5d1](https://github.com/BentBr/RAuction/commit/998f5d1c0294de13e84d17ad34b791fc284f4962db5b79fc1d2feff5d98f43f8))
+
 ## [0.1.3](https://github.com/BentBr/RAuction/compare/rauction-v0.1.2...rauction-v0.1.3) (2026-12-01)
 
 
