@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { historyFormats } from '@/utils/history'
 import { dateLocale } from '@/utils/locale'
-import { formatClock, formatDateTime, formatFullDateTime, formatRelative } from '@/utils/time'
+import { formatClock, formatDateTime, formatFullDateTime, formatRelative, hoursAndMinutes } from '@/utils/time'
 
 const NOW = Date.parse('2026-12-01T12:00:00Z')
 
@@ -25,29 +25,39 @@ describe('formatDateTime', () => {
     })
 })
 
+const BERLIN = { locale: 'en-GB', timeZone: 'Europe/Berlin' }
+
 describe('formatClock', () => {
-    // Noon UTC is on the same local day as any moment two hours later, in every time zone but a few edge cases
-    // avoided by comparing with the formatter's own day.
-    it('shows the time alone on the day of now', () => {
-        const text = formatClock('2026-12-01T12:20:00Z', NOW)
-        expect(text).toMatch(/\d{1,2}:\d{2}/)
-        expect(text).not.toMatch(/Dec|Nov|12\/|1\.\s/)
+    it('shows the time alone on the day of now, in the given zone', () => {
+        expect(formatClock('2026-12-01T12:20:00Z', NOW, BERLIN)).toBe('13:20')
+        expect(formatClock('2026-12-01T12:20:00Z', NOW, { locale: 'en-US', timeZone: 'UTC' })).toBe('12:20 PM')
     })
 
     it('adds a short date on another day', () => {
-        const text = formatClock('2026-11-28T12:20:00Z', NOW)
-        expect(text).toMatch(/\d{1,2}:\d{2}/)
-        expect(text).toMatch(/Nov|28/)
+        expect(formatClock('2026-11-28T12:20:00Z', NOW, BERLIN)).toBe('28 Nov, 13:20')
+    })
+
+    it('judges the day in the given zone, not in UTC', () => {
+        // 23:30 UTC is already the next day in Berlin, so it is not today for a viewer whose now is 12:00 UTC.
+        expect(formatClock('2026-12-01T23:30:00Z', NOW, BERLIN)).toBe('2 Dec, 0:30')
     })
 })
 
 describe('formatFullDateTime', () => {
     it('has the weekday, the full date and the time zone', () => {
-        const text = formatFullDateTime('2026-12-01T12:00:00Z')
-        expect(text).toMatch(/2026/)
-        expect(text).toMatch(/December|Dec/)
-        expect(text).toMatch(/\d{1,2}:\d{2}/)
-        expect(text).toMatch(/[A-Z]{2,5}|GMT|UTC/)
+        expect(formatFullDateTime('2026-12-01T12:00:00Z', BERLIN)).toBe('Tuesday, 1 December 2026 at 13:00:00 CET')
+    })
+})
+
+describe('hoursAndMinutes', () => {
+    it.each([
+        [12 * 60_000, { hours: 0, minutes: 12 }],
+        [65 * 60_000, { hours: 1, minutes: 5 }],
+        [60 * 60_000, { hours: 1, minutes: 0 }],
+        [29_000, { hours: 0, minutes: 0 }],
+        [-5 * 60_000, { hours: 0, minutes: 0 }],
+    ])('splits %i ms', (ms, expected) => {
+        expect(hoursAndMinutes(ms)).toEqual(expected)
     })
 })
 

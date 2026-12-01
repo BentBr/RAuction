@@ -21,20 +21,36 @@ export function formatRelative(iso: string, nowMs: number): string {
     return relative.format(seconds, 'second')
 }
 
+/** The language and time zone dates are written in; both default to the browser's. */
+export interface Zone {
+    locale?: string
+    timeZone?: string
+}
+
 /**
  * A moment as the clock reads it in the viewer's time zone: the time alone on the day of `nowMs`,
  * with a short date in front on another day.
  */
-export function formatClock(iso: string, nowMs: number): string {
+export function formatClock(iso: string, nowMs: number, zone: Zone = {}): string {
     const moment = new Date(iso)
-    const today = moment.toDateString() === new Date(nowMs).toDateString()
+    const { locale, timeZone } = zone
+    const day = dateFormat({ year: 'numeric', month: 'numeric', day: 'numeric', timeZone }, locale)
+    const today = day.format(moment) === day.format(new Date(nowMs))
     const options: Intl.DateTimeFormatOptions = today
-        ? { hour: 'numeric', minute: '2-digit' }
-        : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }
-    return dateFormat(options).format(moment)
+        ? { hour: 'numeric', minute: '2-digit', timeZone }
+        : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone }
+    return dateFormat(options, locale).format(moment)
 }
 
 /** A moment with the full date and the time zone, for a tooltip. */
-export function formatFullDateTime(iso: string): string {
-    return dateFormat({ dateStyle: 'full', timeStyle: 'long' }).format(new Date(iso))
+export function formatFullDateTime(iso: string, zone: Zone = {}): string {
+    return dateFormat({ dateStyle: 'full', timeStyle: 'long', timeZone: zone.timeZone }, zone.locale).format(
+        new Date(iso),
+    )
+}
+
+/** A length of time in whole minutes, split into hours and the minutes left over (rounded to the nearest minute). */
+export function hoursAndMinutes(ms: number): { hours: number; minutes: number } {
+    const total = Math.max(0, Math.round(ms / 60_000))
+    return { hours: Math.floor(total / 60), minutes: total % 60 }
 }

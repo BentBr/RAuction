@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import RulesetStatus from '@/components/layout/RulesetStatus.vue'
@@ -13,102 +13,105 @@ vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
 const NOW = Date.parse('2026-12-01T14:30:00Z')
 
-async function mountStatus(options: { lastScanAt?: string | null; nextExpectedAt?: string | null } = {}) {
+const ZONE = { locale: 'en-GB', timeZone: 'Europe/Berlin' }
+
+async function mountStatus(options: { lastScanAt?: string | null; nextExpectedAt?: string | null; now?: number } = {}) {
     respondByPath(get, { rulesets: [ruleset('pvp', options)] })
     localStorage.setItem('rauction.ruleset', 'pvp')
-    const result = await mountApp(RulesetStatus, { route: withRuleset('/deals', 'pvp') })
+    const result = await mountApp(RulesetStatus, {
+        route: withRuleset('/deals', 'pvp'),
+        props: { now: options.now ?? NOW, zone: ZONE },
+    })
     await flushPromises()
     return result
 }
 
+const line = async (options: Parameters<typeof mountStatus>[0]) =>
+    (await mountStatus(options)).wrapper.get('.ruleset-status').text()
+
+const SCAN = '2026-12-01T14:21:00Z'
+
 describe('RulesetStatus', () => {
     beforeEach(() => {
         get.mockReset()
-        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW })
-    })
-    afterEach(() => {
-        vi.useRealTimers()
     })
 
     it('says when the last scan was and when the next update is expected, with a relative hint', async () => {
-        const { wrapper } = await mountStatus({
-            lastScanAt: '2026-12-01T14:21:00Z',
-            nextExpectedAt: '2026-12-01T15:23:00Z',
-        })
-        const text = wrapper.get('.ruleset-status').text()
-        expect(text).toMatch(
-            /^Last scan \d{1,2}:\d{2}.* · next update expected about \d{1,2}:\d{2}.* \(in 53 minutes\)$/,
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T15:23:00Z' })).toBe(
+            'Last scan 15:21 · next update expected about 16:23 (in 53 min)',
         )
-        expect(wrapper.find('.ruleset-status__overdue').exists()).toBe(false)
+    })
+
+    it('writes a long wait in hours and minutes', async () => {
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T15:35:00Z' })).toBe(
+            'Last scan 15:21 · next update expected about 16:35 (in 1 h 5 min)',
+        )
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T16:30:00Z' })).toBe(
+            'Last scan 15:21 · next update expected about 17:30 (in 2 h)',
+        )
+    })
+
+    it('says "any minute" from the expected time until the overdue threshold, without a time in the past', async () => {
+        const expected = 'Last scan 15:21 · next update expected any minute'
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T14:30:00Z' })).toBe(expected)
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T14:27:00Z' })).toBe(expected)
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T14:25:00Z' })).toBe(expected)
+    })
+
+    it('reports an update overdue by more than five minutes in the warning colour', async () => {
+        const { wrapper } = await mountStatus({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T14:24:00Z' })
+        expect(wrapper.get('.ruleset-status').text()).toBe('Last scan 15:21 · next update overdue since 15:24')
+        expect(wrapper.find('.ruleset-status__overdue').exists()).toBe(true)
     })
 
     it('gives the full date and the time zone as the title of each time', async () => {
-        const { wrapper } = await mountStatus({
-            lastScanAt: '2026-12-01T14:21:00Z',
-            nextExpectedAt: '2026-12-01T15:23:00Z',
-        })
-        for (const part of ['.ruleset-status__last', '.ruleset-status__next']) {
-            expect(wrapper.get(part).attributes('title')).toMatch(/2026/)
-        }
+        const { wrapper } = await mountStatus({ lastScanAt: SCAN, nextExpectedAt: '2026-12-01T15:23:00Z' })
+        expect(wrapper.get('.ruleset-status__last').attributes('title')).toBe(
+            'Tuesday, 1 December 2026 at 15:21:00 CET',
+        )
+        expect(wrapper.get('.ruleset-status__next').attributes('title')).toBe(
+            'Tuesday, 1 December 2026 at 16:23:00 CET',
+        )
     })
 
     it('adds a short date to a time on another day', async () => {
-        const { wrapper } = await mountStatus({
-            lastScanAt: '2026-11-28T14:21:00Z',
-            nextExpectedAt: '2026-12-01T15:23:00Z',
-        })
-        expect(wrapper.get('.ruleset-status__last').text()).toMatch(/Nov|28/)
-    })
-
-    it('reports an update overdue by more than a few minutes in the warning colour', async () => {
-        const { wrapper } = await mountStatus({
-            lastScanAt: '2026-12-01T13:21:00Z',
-            nextExpectedAt: '2026-12-01T14:10:00Z',
-        })
-        const overdue = wrapper.get('.ruleset-status__overdue')
-        expect(overdue.text()).toMatch(/^next update overdue since \d{1,2}:\d{2}/)
-        expect(wrapper.text()).not.toContain('expected about')
-    })
-
-    it('still expects an update that is late by only a few minutes', async () => {
-        const { wrapper } = await mountStatus({
-            lastScanAt: '2026-12-01T13:21:00Z',
-            nextExpectedAt: '2026-12-01T14:27:00Z',
-        })
-        expect(wrapper.text()).toContain('next update expected about')
-        expect(wrapper.find('.ruleset-status__overdue').exists()).toBe(false)
+        expect(await line({ lastScanAt: '2026-11-28T14:21:00Z', nextExpectedAt: '2026-12-01T15:23:00Z' })).toBe(
+            'Last scan 28 Nov, 15:21 · next update expected about 16:23 (in 53 min)',
+        )
     })
 
     it('shows only the last scan when no update time is known', async () => {
-        const { wrapper } = await mountStatus({ lastScanAt: '2026-12-01T14:21:00Z', nextExpectedAt: null })
-        expect(wrapper.get('.ruleset-status').text()).toMatch(/^Last scan \d{1,2}:\d{2}.*$/)
-        expect(wrapper.text()).not.toContain('next update')
+        expect(await line({ lastScanAt: SCAN, nextExpectedAt: null })).toBe('Last scan 15:21')
     })
 
     it('says there is no scan yet before the first one', async () => {
-        const { wrapper } = await mountStatus({ lastScanAt: null })
-        expect(wrapper.get('.ruleset-status').text()).toBe('No scan yet')
+        expect(await line({ lastScanAt: null })).toBe('No scan yet')
     })
 
     it('keeps the relative hint current with the clock', async () => {
-        const { wrapper } = await mountStatus({
-            lastScanAt: '2026-12-01T14:21:00Z',
-            nextExpectedAt: '2026-12-01T15:23:00Z',
+        vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW })
+        respondByPath(get, { rulesets: [ruleset('pvp', { lastScanAt: SCAN, nextExpectedAt: '2026-12-01T15:23:00Z' })] })
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper } = await mountApp(RulesetStatus, {
+            route: withRuleset('/deals', 'pvp'),
+            props: { zone: ZONE },
         })
-        expect(wrapper.text()).toContain('in 53 minutes')
+        await flushPromises()
+        expect(wrapper.text()).toContain('(in 53 min)')
         await vi.advanceTimersByTimeAsync(60_000)
-        expect(wrapper.text()).toContain('in 52 minutes')
+        expect(wrapper.text()).toContain('(in 52 min)')
+        vi.useRealTimers()
     })
 
     it('shows nothing while the rulesets load or when they failed', async () => {
         get.mockReturnValue(new Promise(() => undefined))
-        const loading = await mountApp(RulesetStatus, { route: withRuleset('/deals', 'pvp') })
+        const loading = await mountApp(RulesetStatus, { route: withRuleset('/deals', 'pvp'), props: { now: NOW } })
         await flushPromises()
         expect(loading.wrapper.find('.ruleset-status').exists()).toBe(false)
 
         get.mockReset()
         get.mockRejectedValue(new ApiError(500, { code: 'internal', message: 'boom' }))
-        const failed = await mountApp(RulesetStatus, { route: withRuleset('/deals', 'pvp') })
+        const failed = await mountApp(RulesetStatus, { route: withRuleset('/deals', 'pvp'), props: { now: NOW } })
         await flushPromises()
         expect(failed.wrapper.find('.ruleset-status').exists()).toBe(false)
     })

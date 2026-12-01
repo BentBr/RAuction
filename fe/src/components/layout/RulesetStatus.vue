@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useNow } from '@/composables/useNow'
 import { useSelectedRuleset } from '@/composables/useSelectedRuleset'
-import { formatClock, formatFullDateTime, formatRelative } from '@/utils/time'
+import { formatClock, formatFullDateTime, hoursAndMinutes, type Zone } from '@/utils/time'
 
 /** An update that is late by no more than this is still expected, not overdue. */
 const OVERDUE_AFTER_MS = 5 * 60_000
@@ -14,9 +14,28 @@ const OVERDUE_AFTER_MS = 5 * 60_000
  * time zone, with a relative hint that follows the clock. Nothing while the rulesets load or failed
  * (the page gate says so).
  */
+const props = defineProps<{
+    /** The current time in ms; the minute clock when not given. */
+    now?: number
+    /** Language and time zone of the times; the browser's when not given. */
+    zone?: Zone
+}>()
 const { t } = useI18n()
 const { ruleset } = useSelectedRuleset()
-const now = useNow()
+const now = useNow(() => props.now)
+const zone = computed(() => props.zone ?? {})
+
+/** "in 12 min", "in 1 h 5 min", "in 2 h". */
+function relativeText(ms: number): string {
+    const { hours, minutes } = hoursAndMinutes(ms)
+    const span =
+        hours === 0
+            ? t('status.span.minutes', { minutes })
+            : minutes === 0
+              ? t('status.span.hours', { hours })
+              : t('status.span.hoursMinutes', { hours, minutes })
+    return t('status.in', { span })
+}
 
 interface Segment {
     key: string
@@ -32,19 +51,22 @@ const segments = computed<Segment[]>(() => {
     const list: Segment[] = [
         {
             key: 'last',
-            text: t('status.lastScan', { time: formatClock(scanned, now.value) }),
-            title: formatFullDateTime(scanned),
+            text: t('status.lastScan', { time: formatClock(scanned, now.value, zone.value) }),
+            title: formatFullDateTime(scanned, zone.value),
             overdue: false,
         },
     ]
     const due = ruleset.value?.next_expected_at ?? null
     if (due !== null) {
-        const time = formatClock(due, now.value)
-        const overdue = now.value - new Date(due).getTime() > OVERDUE_AFTER_MS
+        const time = formatClock(due, now.value, zone.value)
+        const remaining = new Date(due).getTime() - now.value
+        const overdue = -remaining > OVERDUE_AFTER_MS
         const text = overdue
             ? t('status.overdue', { time })
-            : t('status.expected', { time, relative: formatRelative(due, now.value) })
-        list.push({ key: 'next', text, title: formatFullDateTime(due), overdue })
+            : remaining >= 30_000
+              ? t('status.expected', { time, relative: relativeText(remaining) })
+              : t('status.soon')
+        list.push({ key: 'next', text, title: formatFullDateTime(due, zone.value), overdue })
     }
     return list
 })
