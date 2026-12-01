@@ -4,7 +4,8 @@ import type { ThemeDefinition } from 'vuetify'
  * Every colour of the app is defined here, once. Components reference theme colours (Vuetify
  * props or `rgb(var(--v-theme-<name>))`), never literals. `quality-*` are the WoW item quality
  * colours (lifted on the dark surface for legibility); `money-*` colour the coin units;
- * `faction-*` are the Alliance blue, Horde red and Blackwater amber, tuned per theme so the text
+ * `tooltip-bonus` and `tooltip-flavor` colour the green effect lines and the gold description of an
+ * item tooltip; `faction-*` are the Alliance blue, Horde red and Blackwater amber, tuned per theme so the text
  * stays readable on its surface.
  */
 const dark: ThemeDefinition = {
@@ -37,6 +38,8 @@ const dark: ThemeDefinition = {
         'faction-alliance': '#5b9cf5',
         'faction-horde': '#ef6b5f',
         'faction-neutral': '#e6b34a',
+        'tooltip-bonus': '#4cd964',
+        'tooltip-flavor': '#f2c75c',
     },
     variables: {
         'border-color': '#ffffff',
@@ -77,6 +80,8 @@ const light: ThemeDefinition = {
         'faction-alliance': '#1b5fc2',
         'faction-horde': '#b3261e',
         'faction-neutral': '#7d5200',
+        'tooltip-bonus': '#17683a',
+        'tooltip-flavor': '#7a5700',
     },
 }
 

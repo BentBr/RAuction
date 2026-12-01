@@ -46,10 +46,11 @@ function stringColors(colors: Record<string, unknown> | undefined): Colors {
 
 const themes = Object.entries(vuetifyTheme.themes).map(([name, theme]) => [name, stringColors(theme.colors)] as const)
 
-/** Every token that carries text (item quality, coins, factions, status colours). */
+/** Every token that carries text (item quality, coins, factions, tooltip lines, the accent, status colours). */
 const TEXT_TOKENS = (colors: Colors) =>
     Object.keys(colors).filter(
-        (key) => /^(quality|money|faction)-/.test(key) || ['error', 'warning', 'success'].includes(key),
+        (key) =>
+            /^(quality|money|faction|tooltip)-/.test(key) || ['primary', 'error', 'warning', 'success'].includes(key),
     )
 
 /** Vuetify paints a tonal chip with the colour at 12 % opacity behind its text. */
