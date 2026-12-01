@@ -295,17 +295,22 @@ jobs:
               with:
                   toolchain: ${{ env.RUST_TOOLCHAIN }}
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-            - name: Cache cargo bin
+            # The tools live in their own install root, cached as a whole: binaries together
+            # with cargo's install records. Restoring binaries without the records makes
+            # `cargo install` stop with "binary already exists in destination".
+            - name: Cache cargo tools
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ~/.cargo/bin
+                  path: ~/.cargo-tools
                   # No fallback prefix: only an entry of exactly these versions is restored.
-                  key: ${{ runner.os }}-cargo-bin-deny-${{ env.CARGO_DENY_VERSION }}-machete-${{ env.CARGO_MACHETE_VERSION }}-${{ env.RUST_TOOLCHAIN }}
+                  key: ${{ runner.os }}-cargo-tools-deny-${{ env.CARGO_DENY_VERSION }}-machete-${{ env.CARGO_MACHETE_VERSION }}-${{ env.RUST_TOOLCHAIN }}
+            - name: Put the tools on the path
+              run: echo "$HOME/.cargo-tools/bin" >> "$GITHUB_PATH"
             - name: Install cargo-deny
-              run: cargo install cargo-deny --version "$CARGO_DENY_VERSION" --locked
+              run: cargo install cargo-deny --version "$CARGO_DENY_VERSION" --locked --root "$HOME/.cargo-tools"
             - run: cargo deny check
             - name: Install cargo-machete
-              run: cargo install cargo-machete --version "$CARGO_MACHETE_VERSION" --locked
+              run: cargo install cargo-machete --version "$CARGO_MACHETE_VERSION" --locked --root "$HOME/.cargo-tools"
             - name: Unused dependencies
               run: cargo machete
 
