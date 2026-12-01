@@ -16,7 +16,7 @@ members = [
 # Single source of truth for every crate's version (each crate uses
 # `version.workspace = true`). release-please bumps the line below on release
 # through the x-release-please-version marker.
-version = "0.1.1" # x-release-please-version
+version = "0.1.2" # x-release-please-version
 edition = "2024"
 license = "BUSL-1.1"
 publish = false

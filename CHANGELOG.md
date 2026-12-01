@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.2](https://github.com/BentBr/RAuction/compare/rauction-v0.1.1...rauction-v0.1.2) (2026-12-01)
+
+
+### Features
+
+* **api:** faction selection for the item list, deal settings in the response, and hardening ([#6](https://github.com/BentBr/RAuction/issues/6)) ([f580b5e](https://github.com/BentBr/RAuction/commit/f580b5e60ee4f16b63cf4c9869c182c58785449ae5bb925d10fafcf2ede6590a))
+* **fe:** ruleset in the address, faction selection, visible deal defaults and clearer item filters ([a168788](https://github.com/BentBr/RAuction/commit/a16878899bb78a4950b54d87f4e31e6231625357e89e830ea8f3c763c4149b0f))
+
 ## [0.1.1](https://github.com/BentBr/RAuction/compare/rauction-v0.1.0...rauction-v0.1.1) (2026-12-01)
 
 
