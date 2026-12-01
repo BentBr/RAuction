@@ -1,7 +1,5 @@
 //! `GET /markets/{house_id}/deals`.
 
-use std::sync::Arc;
-
 use actix_web::{get, web};
 use rauction_domain::views::ItemLabel;
 use rauction_domain::{Deal, HouseId, ItemId, rank, score};
@@ -56,16 +54,17 @@ pub async fn list_deals(
     state.require_market(house).await?;
     let now = state.now();
     let scan = newest_ok_scan(&state.db, house).await?;
-    let key = DealKey::new(house, &params);
-    let ranked = if let Some(hit) = state.deal_cache.lookup(&key, scan, now) {
-        hit
-    } else {
-        let inputs = deal_candidates(&state.db, house, &params, state.today()).await?;
-        let scored = rank(inputs.iter().filter_map(|input| score(input, &params)).collect());
-        let ranked = Arc::new(scored);
-        state.deal_cache.store(key, scan, now, Arc::clone(&ranked));
-        ranked
-    };
+    let today = state.today();
+    let key = DealKey::new(house, today, &params);
+    let ranked = state
+        .deal_cache
+        .get_or_compute(key, scan, now, || async {
+            let inputs = deal_candidates(&state.db, house, &params, today).await?;
+            Ok::<_, ApiError>(rank(
+                inputs.iter().filter_map(|input| score(input, &params)).collect(),
+            ))
+        })
+        .await?;
     let total = i64::try_from(ranked.len()).unwrap_or(i64::MAX);
     let page = request.page;
     let shown = window(&ranked, page.offset(), page.limit());

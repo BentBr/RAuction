@@ -9,7 +9,7 @@ use actix_web::{HttpResponse, ResponseError};
 use rauction_persistence::PersistenceError;
 use serde::Serialize;
 use thiserror::Error;
-use tracing::error;
+use tracing::{error, warn};
 use utoipa::ToSchema;
 
 #[derive(Debug, Error)]
@@ -39,8 +39,15 @@ impl ApiError {
 }
 
 impl From<PersistenceError> for ApiError {
+    /// A database that cannot be reached or answered in time is 503; any other storage
+    /// failure is an internal error.
     fn from(error: PersistenceError) -> Self {
-        Self::Storage(error)
+        if error.is_unavailable() {
+            warn!(error = %error, "the database is unavailable");
+            Self::Unavailable
+        } else {
+            Self::Storage(error)
+        }
     }
 }
 

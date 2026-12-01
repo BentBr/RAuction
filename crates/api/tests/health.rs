@@ -5,12 +5,18 @@
 mod common;
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
+#[path = "support/http.rs"]
+mod http;
+#[path = "support/seed.rs"]
+mod seed;
 mod support;
 
 use actix_web::http::Method;
 use common::TestDb;
 use fixtures::{items_snapshot, t0};
-use support::{add_markets, app_state, fails, fixed_clock, get, ok, send};
+use http::{fails, get, ok, send};
+use seed::add_markets;
+use support::{app_state, fixed_clock};
 use time::Duration;
 
 #[actix_web::test]

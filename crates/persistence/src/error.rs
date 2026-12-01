@@ -26,3 +26,29 @@ pub enum PersistenceError {
     #[error("this database belongs to {stored}, but the configuration says {configured}")]
     InstallationMismatch { stored: InstallationKey, configured: InstallationKey },
 }
+
+impl PersistenceError {
+    /// Whether the database could not be reached or did not answer in time
+    /// (pool exhausted or closed, connection lost, statement timeout, server shutting
+    /// down or out of connections) as opposed to a fault in a query or its data.
+    #[must_use]
+    pub fn is_unavailable(&self) -> bool {
+        match self {
+            Self::Sqlx(error) => sqlx_unavailable(error),
+            Self::OutOfRange(_) | Self::InvalidUrl(_) | Self::InstallationMismatch { .. } => false,
+        }
+    }
+}
+
+/// Postgres error classes that mean "try again later": 57 (operator intervention, such as
+/// `57014` query cancelled by the statement timeout), 08 (connection exception) and `53300`
+/// (too many connections).
+fn sqlx_unavailable(error: &sqlx::Error) -> bool {
+    match error {
+        sqlx::Error::PoolTimedOut | sqlx::Error::PoolClosed | sqlx::Error::Io(_) => true,
+        sqlx::Error::Database(database) => database.code().is_some_and(|code| {
+            code.starts_with("57") || code.starts_with("08") || code == "53300"
+        }),
+        _ => false,
+    }
+}

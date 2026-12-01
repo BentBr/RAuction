@@ -13,16 +13,22 @@ mod common;
 mod daily_fixtures;
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
+#[path = "support/http.rs"]
+mod http;
+#[path = "support/seed.rs"]
+mod seed;
 mod support;
 
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
 use daily_fixtures::{daily, today};
 use fixtures::{HOUSE, items_snapshot};
+use http::{fails, ok};
 use rauction_api::AppState;
 use rauction_domain::FixedClock;
+use seed::add_markets;
 use serde_json::Value;
-use support::{add_markets, app_state, fails, fixed_clock, ok};
+use support::{app_state, fixed_clock};
 use time::Duration;
 
 const ITEMS: &str = "/api/v1/markets/1/items";

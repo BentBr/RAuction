@@ -157,7 +157,9 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `DEALS_MAX_SHARE_BPS` | `2000` | Maximum share of daily volume a buy may take, basis points (max 10000) |
 | `AH_CUT_BPS` | `500` | Auction house cut in basis points (max 10000) |
 | `API_BIND` | `0.0.0.0:8080` | API listen address |
-| `API_CORS_ORIGINS` | empty | Comma separated browser origins allowed to call the API (for local development, for example `http://rauction.docker`); empty allows none, which is right in production where the frontend is served from the same origin. Entries must look like `http://host[:port]` |
+| `API_CORS_ORIGINS` | empty | Comma separated browser origins allowed to call the API from another origin; empty allows none, which is right locally and in production because the frontend is served from the same origin and nginx proxies `/api`. Entries must look like `http://host[:port]` |
+| `API_DB_STATEMENT_TIMEOUT_MS` | `5000` | Milliseconds after which the database cancels a statement of the API (1 to 600000), so a slow query cannot hold a connection indefinitely; the request answers 503 |
+| `RUST_LOG` | `info,sqlx::query=error` | Log filter of the API (compose passes it on) |
 | `HTTP_PORT` | `8080` | Published HTTP port |
 
 ## Scanner
@@ -201,7 +203,8 @@ All routes are under `/api/v1`. Prices are integer copper, timestamps RFC 3339 i
 figure is an estimate. A success body is `{ "data": ..., "meta"?: { "page", "size", "total" } }`; every
 list is paged (`page` from 1, `size` 1 to 100, default 50). An error body is
 `{ "error": { "code", "message", "param"? } }` with `code` one of `invalid_parameter` (400, `param` names
-the value), `not_found` (404), `unavailable` (503) or `internal` (500, no internal text).
+the value), `not_found` (404), `unavailable` (503: the database cannot be reached or a statement ran past
+`API_DB_STATEMENT_TIMEOUT_MS`) or `internal` (500, no internal text).
 
 | Route | Returns |
 | --- | --- |
@@ -209,19 +212,23 @@ the value), `not_found` (404), `unavailable` (503) or `internal` (500, no intern
 | `/markets` | Per market: name, and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
 | `/markets/{house_id}/items` | One row per item. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
-| `/markets/{house_id}/items/{item_id}` | The item and its `variants`; 404 for an unknown item |
+| `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`) |
 | `/markets/{house_id}/deals` | Suggested buys, most profitable first. Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*` |
-| `/markets/{house_id}/scans` | The scan log, newest first |
+| `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `storage`, `unknown`) or `null`, never the stored text |
 
-An unknown `house_id` is 404; a malformed or out of range value is 400, never 500; `search`, `quality`
-and `variant` take at most 200 characters. An item row shows the lowest price of its cheapest variant,
+An unknown `house_id` is 404, and so is an item that has neither a catalogue entry nor any listing or
+daily row in that market (listings, history and detail); a known item without rows gives an empty
+result. A malformed or out of range value is 400 and names the parameter, never 500; `search`,
+`quality` and `variant` take at most 200 characters without control characters (the first 100 characters
+of a `search` are matched). An item row shows the lowest price of its cheapest variant,
 but its quantity and its estimated sold per day span all variants; per-variant figures are in the
 item's `variants`. Estimated sold per day counts the last 14 complete UTC days and is 0 when no
 complete day exists yet. An item without a catalogue name is called `Item #<id>`. Suggested buys take
 a few hundred milliseconds to find on a large market, so the scored result is cached in memory per
-market and parameters until the market's newest scan changes or 5 minutes pass.
+market and parameters until the market's newest scan changes, the UTC date changes or 5 minutes pass; identical concurrent
+requests share one computation.
 
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.

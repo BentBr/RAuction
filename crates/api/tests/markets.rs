@@ -10,14 +10,20 @@ mod catalogue_fixtures;
 mod common;
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
+#[path = "support/http.rs"]
+mod http;
+#[path = "support/seed.rs"]
+mod seed;
 mod support;
 
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
 use fixtures::{HOUSE, items_snapshot, snapshot, t0};
+use http::{fails, ok};
 use rauction_domain::{STORAGE_FAILURE_PREFIX, SnapshotKind};
 use rauction_persistence::record_failure;
-use support::{add_markets, app_state, fails, fixed_clock, ok};
+use seed::add_markets;
+use support::{app_state, fixed_clock};
 use time::Duration;
 
 #[actix_web::test]

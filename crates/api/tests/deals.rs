@@ -12,18 +12,24 @@ mod common;
 mod daily_fixtures;
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
+#[path = "support/http.rs"]
+mod http;
 #[path = "../../persistence/tests/common/read_reset_fixtures.rs"]
 mod reset_fixtures;
+#[path = "support/seed.rs"]
+mod seed;
 mod support;
 
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
 use daily_fixtures::{daily, today};
 use fixtures::{HOUSE, items_snapshot, t0};
+use http::{fails, ok};
 use rauction_api::AppState;
 use rauction_domain::FixedClock;
 use reset_fixtures::clear_daily;
-use support::{add_markets, app_state, fails, fixed_clock, ok};
+use seed::add_markets;
+use support::{app_state, fixed_clock};
 use time::Duration;
 
 const DEALS: &str = "/api/v1/markets/1/deals";

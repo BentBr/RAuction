@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The OpenAPI document of the API, generated from the annotations in `rauction-api`.
 #
-# Outside CI the generator runs inside the compose `rust` service, so nothing is
-# installed on the host. In CI (`CI=true`) it runs directly.
+# Outside CI the generator runs inside the compose `rust` service (without starting
+# Postgres), so nothing is installed on the host. In CI (`CI=true`) it runs directly.
 #
 # Usage:
 #   scripts/openapi.sh write   # regenerate fe/openapi.json (creates fe/ if needed)
@@ -28,7 +28,7 @@ generate() {
     if [ -n "${CI:-}" ] || [ -n "${RAUCTION_OPENAPI_INNER:-}" ]; then
         cargo run --quiet --locked -p rauction-openapi
     else
-        docker compose --profile tools run --rm -T -e RAUCTION_OPENAPI_INNER=1 \
+        docker compose --profile tools run --rm --no-deps -T -e RAUCTION_OPENAPI_INNER=1 \
             rust ./scripts/openapi.sh print
     fi
 }

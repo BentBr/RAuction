@@ -15,6 +15,18 @@ pub struct ApiSettings {
     /// production the frontend is served from the same origin.
     #[serde(rename = "api_cors_origins", default)]
     pub cors_origins: String,
+    /// Milliseconds after which the database cancels a statement of the API
+    /// (`API_DB_STATEMENT_TIMEOUT_MS`, 1 to 600000), so a slow query cannot hold a
+    /// pooled connection indefinitely; the request then answers 503.
+    #[serde(rename = "api_db_statement_timeout_ms", default = "default_statement_timeout_ms")]
+    pub db_statement_timeout_ms: u64,
+}
+
+/// The largest accepted statement timeout: ten minutes.
+const MAX_STATEMENT_TIMEOUT_MS: u64 = 600_000;
+
+const fn default_statement_timeout_ms() -> u64 {
+    5000
 }
 
 fn default_bind() -> String {
@@ -48,6 +60,11 @@ impl ApiSettings {
     }
 
     fn validated(self) -> Result<Self, ConfigError> {
+        if !(1..=MAX_STATEMENT_TIMEOUT_MS).contains(&self.db_statement_timeout_ms) {
+            return Err(ConfigError::Validation(format!(
+                "API_DB_STATEMENT_TIMEOUT_MS must be between 1 and {MAX_STATEMENT_TIMEOUT_MS}"
+            )));
+        }
         for origin in self.cors_origin_list() {
             let host = origin.strip_prefix("http://").or_else(|| origin.strip_prefix("https://"));
             let plain =
@@ -76,6 +93,23 @@ mod tests {
     fn bind_override() {
         let m = test_map(&[("API_BIND", "127.0.0.1:9000")]);
         assert_eq!(ApiSettings::from_map(&m).unwrap().bind, "127.0.0.1:9000");
+    }
+
+    #[test]
+    fn the_statement_timeout_defaults_to_five_seconds_and_can_be_set() {
+        assert_eq!(ApiSettings::from_map(&HashMap::new()).unwrap().db_statement_timeout_ms, 5000);
+        let m = test_map(&[("API_DB_STATEMENT_TIMEOUT_MS", "250")]);
+        assert_eq!(ApiSettings::from_map(&m).unwrap().db_statement_timeout_ms, 250);
+    }
+
+    #[test]
+    fn a_statement_timeout_of_zero_or_above_ten_minutes_is_rejected() {
+        for bad in ["0", "600001", "-5", "soon"] {
+            let m = test_map(&[("API_DB_STATEMENT_TIMEOUT_MS", bad)]);
+            assert!(ApiSettings::from_map(&m).is_err(), "{bad} accepted");
+        }
+        let edge = test_map(&[("API_DB_STATEMENT_TIMEOUT_MS", "600000")]);
+        assert!(ApiSettings::from_map(&edge).is_ok(), "ten minutes is the limit");
     }
 
     #[test]

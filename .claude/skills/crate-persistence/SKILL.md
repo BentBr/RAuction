@@ -25,6 +25,9 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
 ## API (`crates/persistence/src/lib.rs` re-exports the main items)
 
 - `connect(url)` returns the raw pool; `Db::connect(url)` wraps it in `Db`, which derefs to the pool.
+  `connect_with(url, &ConnectOptions)` / `Db::connect_with` add a Postgres `statement_timeout` (the API
+  sets one). `PersistenceError::is_unavailable()` is true for a pool timeout or closed pool, a lost
+  connection and Postgres classes 57 (statement timeout), 08 and 53300: callers answer 503, not 500.
   Binaries that may not depend on sqlx hold a `Db`. A bad URL is `InvalidUrl` and never echoes the URL.
 - `ensure_installation(pool, region, ruleset_id)`: inserts when empty, returns
   `PersistenceError::InstallationMismatch { stored, configured }` when a different pair is stored.
@@ -88,7 +91,7 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
   reference of 0 or without an active listing at or below `reference - min_discount` are left out.
   `cheapest` is `(unit price, units)` per price ascending. Sorted by item ID and variant.
 - `recent_scans(db, house, limit)` newest first, any status; `scan_log(db, house, Page)` the same paged with the total; `categories(db)` classes with subclasses.
-- `markets_overview(db)`: every market with the listing counts of its newest stored `ok` scan per kind (0 without one) and the recorded check and modified times. `newest_ok_scan(db, house)`: the newest `ok` scan ID of the house (changes only when data is stored; the API cache key). `last_ok_scan_at(db)`: when the newest `ok` scan of any house started (also the API's database probe). `item_labels(db, &[ItemId])`: catalogue name, quality and icon by item ID, unknown items left out, placeholders with an empty name.
+- `markets_overview(db)`: every market with the listing counts of its newest stored `ok` scan per kind (0 without one) and the recorded check and modified times. `newest_ok_scan(db, house)`: the newest `ok` scan ID of the house (changes only when data is stored; the API cache key). `last_ok_scan_at(db)`: when the newest `ok` scan of any house started (also the API's database probe). `item_row(db, house, item, today)`: the row the list shows for one item (also unsold catalogue items, `None` for an item neither listed nor in the catalogue), so a detail page has the item-level figures. `item_exists(db, house, item)`: a catalogue row (placeholders count), any listing in the house or a daily row. `item_labels(db, &[ItemId])`: catalogue name, quality and icon by item ID, unknown items left out, placeholders with an empty name.
 - Indexes the reads rely on: `item_stats` primary key (scan), `item_stats_key`, `item_daily` primary key
   and `item_daily_house_day`, `listings_active`, `scans_house_started`, `scans_ok_unique`.
 

@@ -7,13 +7,14 @@
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use actix_web::HttpServer;
 use anyhow::Context;
 use rauction_api::{AppState, build_app, probe, tracing_setup};
 use rauction_config::{ApiSettings, DatabaseSettings, DealSettings, InstallationSettings};
 use rauction_domain::{Clock, SystemClock};
-use rauction_persistence::{Db, ensure_installation};
+use rauction_persistence::{ConnectOptions, Db, ensure_installation};
 use tracing::{error, info};
 
 const HEALTH_PATH: &str = "/api/v1/health";
@@ -55,7 +56,11 @@ async fn serve() -> anyhow::Result<()> {
     let api = ApiSettings::from_env().context("reading the API settings")?;
     let deals = DealSettings::from_env().context("reading the deal settings")?;
 
-    let db = Db::connect(&database.url).await.context("connecting to the database")?;
+    let options = ConnectOptions {
+        statement_timeout: Some(Duration::from_millis(api.db_statement_timeout_ms)),
+    };
+    let db =
+        Db::connect_with(&database.url, &options).await.context("connecting to the database")?;
     ensure_installation(&db, &installation.region, installation.ruleset_id)
         .await
         .context("checking the installation")?;
@@ -64,7 +69,7 @@ async fn serve() -> anyhow::Result<()> {
     let state = AppState::new(db, clock, deals);
     let origins = api.cors_origin_list();
     info!(
-        bind = %api.bind, region = %installation.region, ruleset = installation.ruleset_id,
+        bind = %api.bind, statement_timeout_ms = api.db_statement_timeout_ms, region = %installation.region, ruleset = installation.ruleset_id,
         cors_origins = origins.len(), "api started"
     );
     HttpServer::new(move || build_app(state.clone(), &origins))

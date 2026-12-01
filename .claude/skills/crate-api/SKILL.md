@@ -19,10 +19,10 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 | `src/main.rs` | Binary: settings, `Db::connect`, `ensure_installation`, `HttpServer`. `--healthcheck` and `--get <path>` ask the API of the same container (no curl in the image). |
 | `src/lib.rs` | `build_app(state, cors_origins)` (shared by the binary and the tests), `openapi()`. One `/api/v1` scope, Swagger UI at `/api/docs/`, the document at `/api/openapi.json`, JSON 404 fallback, CORS only when origins are configured. |
 | `src/state.rs` | `AppState { db, clock, deals, deal_cache }`; `today()` is the UTC date of the injected clock; `require_market` (404). |
-| `src/error.rs`, `src/response.rs` | `ApiError` (`invalid_parameter` 400, `not_found` 404, `unavailable` 503, `internal` 500) and the envelope `{ data, meta? }`; every list has `meta { page, size, total }`. Internal causes are logged, never returned. |
-| `src/query/` | One struct per query string with a `validate()` into domain values; the `Checked<Q>` extractor turns every parse or range failure into a 400 naming the parameter. Text values are capped at 200 characters. |
+| `src/error.rs`, `src/response.rs` | `ApiError` (`invalid_parameter` 400, `not_found` 404, `unavailable` 503, `internal` 500) and the envelope `{ data, meta? }`; every list has `meta { page, size, total }`. A `PersistenceError` that `is_unavailable()` (pool timeout or closed, lost connection, statement timeout) becomes 503, any other 500. Internal causes are logged, never returned. |
+| `src/query/` | One struct per query string with a `validate()` into domain values; the `Checked<Q>` extractor turns every parse or range failure into a 400 naming the parameter (a value that does not parse is found pair by pair). Text values (`search`, `quality`, `variant`) are at most 200 characters without control characters. Bounds are enforced and also declared with `#[param(minimum, maximum)]` so they are in the OpenAPI document. |
 | `src/routes/` | One file per route group, each with a `configure` function; handlers stay thin. |
-| `src/dto/` | Wire types with `ToSchema`; prices are copper `i64`, times RFC 3339 UTC, sold figures are named `estimated_*`. |
+| `src/dto/` | Wire types with `ToSchema`; prices are copper `i64`, times RFC 3339 UTC, sold figures are named `estimated_*`. A field that is always sent but may be `null` carries `#[schema(required = true)]` so generated clients read `T \| null`. A scan's `error` is a category (`FailureKind` of the domain), never the stored text. |
 | `src/deal_cache.rs` | Scored suggested buys per market and parameters. |
 | `src/probe.rs` | Tiny std HTTP client used by the healthcheck. |
 | `src/openapi_doc.rs` | The `ApiDoc` listing every path and schema. |
@@ -38,6 +38,10 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
   market and grows with the window, so the ranked result is cached per (market, parameters) until the
   market's newest `ok` scan changes (`read::newest_ok_scan`) or 5 minutes pass (injected clock), at
   most 64 entries. Do not remove the cache.
+- The item detail carries the item-level sold per day (`read::item_row`); listings and history 404 for
+  an item `read::item_exists` does not know, and answer an empty list for a known one without rows.
+- `API_DB_STATEMENT_TIMEOUT_MS` (default 5000) is set where `main` builds the `Db`
+  (`Db::connect_with` with `ConnectOptions`); a cancelled statement is 503, not 500.
 - Every handler carries a `#[utoipa::path]` with a description that says what the figures mean; a
   change to a route, DTO or query struct needs `rdt openapi` and the `fe/openapi.json` diff in the
   same commit (CI runs `rdt openapi-check`).
@@ -50,7 +54,11 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 Handler tests (`crates/api/tests`) run on a per-test Postgres database with a `FixedClock`, seeded
 through the persistence test fixtures (`#[path]` includes of `crates/persistence/tests/common`; the
 test file declares them at its root because the fixtures reach `crate::common`). `tests/support`
-builds the app from an `AppState` and returns status and JSON. Run
+builds the `AppState` (`support/http.rs` sends requests and returns status and JSON, `support/seed.rs`
+registers markets; a test file includes only the parts it uses, because unused helpers fail the
+clippy gate). No SQL under `crates/api`: statements a test needs live in the persistence fixtures.
+`tests/unavailable.rs` holds a table lock and a short statement timeout to prove the 503; `tests/cors.rs`
+checks that CORS is absent without configured origins. Run
 `./scripts/cargo-in-network.sh test -p rauction-api`. Unit tests (queries, cache, probe, errors) run
 without a database.
 

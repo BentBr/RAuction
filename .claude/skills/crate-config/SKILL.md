@@ -20,7 +20,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 | `crates/config/src/scan.rs` | `ScanSettings`: interval, expected period, hot window, retry, item lookups per second (1 to 1000; counts items, a fallback lookup is a second request), `ITEM_FALLBACK_RECHECK_DAYS` (default 30, above 0: age after which a fallback-named item is looked up again), three retention windows (each above 0, scans at least as long as item statistics because statistics rows belong to a scan and are removed with it once the scan expires, so a shorter scans window would shorten the statistics window). |
 | `crates/config/src/deals.rs` | `DealSettings`: window days, minimum days, minimum sold per day, discount, share and auction house cut in basis points. |
 | `crates/config/src/installation.rs` | `InstallationSettings`: `BNET_REGION` and `BNET_RULESET_ID` without any credential, for binaries that check the installation but do not call Blizzard (the API). |
-| `crates/config/src/api.rs` | `ApiSettings`: `API_BIND` and `API_CORS_ORIGINS` (comma separated, empty allows none; each entry must be `http(s)://host[:port]`, no wildcard or path; `cors_origin_list()`). |
+| `crates/config/src/api.rs` | `ApiSettings`: `API_BIND`, `API_DB_STATEMENT_TIMEOUT_MS` (default 5000, 1 to 600000) and `API_CORS_ORIGINS` (comma separated, empty allows none; each entry must be `http(s)://host[:port]`, no wildcard or path; `cors_origin_list()`). |
 
 Each struct has `from_env()` (process environment) and `from_map(&HashMap)` (used by tests, so no test
 touches the real environment).
