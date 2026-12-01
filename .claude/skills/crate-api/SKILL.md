@@ -45,8 +45,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 - The item detail carries the item-level sold per day (`read::item_row`); listings, history and detail 404
   for an item `read::item_exists` does not know, and answer an empty list (the detail one priceless
   variant) for a known one without rows.
-- `API_DB_STATEMENT_TIMEOUT_MS` (default 5000) is set where `main` builds the `Db`
-  (`Db::connect_with` with `ConnectOptions`); a cancelled statement is 503, not 500.
+- `main` builds the `Db` with `Db::connect_read_only` (every connection starts with `default_transaction_read_only = on`; a write is refused by Postgres, SQLSTATE 25006) and checks the region with `verify_installation` (read only; a database without a region passes). `API_DB_STATEMENT_TIMEOUT_MS` (default 5000) is set there too (`ConnectOptions`); a cancelled statement is 503, not 500.
 - Every handler carries a `#[utoipa::path]` with a description that says what the figures mean; a
   change to a route, DTO or query struct needs `rdt openapi` and the `fe/openapi.json` diff in the
   same commit (CI runs `rdt openapi-check`).

@@ -267,6 +267,13 @@ a few hundred milliseconds to find on a large market, so the scored result is ca
 market and parameters until the market's newest scan changes, the UTC date changes or 5 minutes pass; identical concurrent
 requests share one computation.
 
+Security notes: the API has no authentication, so it binds to the compose network and is reached
+through the frontend's proxy or a reverse proxy, never published to the internet as it is. It connects
+with the role of the other services, which may write, but every one of its database connections is
+opened with `default_transaction_read_only = on`, so Postgres refuses any write made through it. It
+therefore only checks the installation region (a database without a stored region passes; the scanner
+stores it) and never writes it. The scanner and the migrator connect normally.
+
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
 

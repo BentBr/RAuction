@@ -26,9 +26,10 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
 
 - `connect(url)` returns the raw pool; `Db::connect(url)` wraps it in `Db`, which derefs to the pool.
   `connect_with(url, &ConnectOptions)` / `Db::connect_with` add a Postgres `statement_timeout` (the API
-  sets one). `PersistenceError::is_unavailable()` is true for a pool timeout or closed pool, a lost
+  sets one). `connect_read_only` / `Db::connect_read_only` do the same and start every connection with `default_transaction_read_only = on` (the API's handle; Postgres refuses writes, SQLSTATE 25006). `PersistenceError::is_unavailable()` is true for a pool timeout or closed pool, a lost
   connection and Postgres classes 57 (statement timeout), 08 and 53300: callers answer 503, not 500.
   Binaries that may not depend on sqlx hold a `Db`. A bad URL is `InvalidUrl` and never echoes the URL.
+- `verify_installation(pool, region)`: the read-only check (no insert; an empty table passes).
 - `ensure_installation(pool, region)`: inserts the region when empty, returns
   `PersistenceError::InstallationMismatch { stored, configured }` (both region texts) when a different region is stored; every ruleset of a region goes into the one database.
 - `markets::upsert(houses)`, `markets::assign_sets(&[HouseAssignment])` (sets ruleset and faction of the configured houses and clears every other market, one transaction), `markets::list` (`MarketRow`, with `ruleset` and `faction`), `markets::touch_checked`.
