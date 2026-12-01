@@ -42,8 +42,9 @@ describe('links to ruleset pages carry the ruleset', () => {
         await flushPromises()
         const { useRulesetStore } = await import('@/stores/ruleset')
         useRulesetStore(pinia).setRuleset('pvp')
-        await flushPromises()
-        expect(wrapper.findAll('nav a')[0]?.attributes('href')).toBe('/deals?ruleset=pvp')
+        await vi.waitFor(() => {
+            expect(wrapper.findAll('nav a')[0]?.attributes('href')).toBe('/deals?ruleset=pvp')
+        })
     })
 
     it('keeps the variant and faction of an item link next to the ruleset', async () => {
@@ -81,5 +82,26 @@ describe('links to ruleset pages carry the ruleset', () => {
             path: '/items/7',
             query: { variant: 'b:5', faction: 'horde', ruleset: 'normal' },
         })
+    })
+
+    it('takes the ruleset from the address while the list has not loaded, not from the stored one', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        get.mockImplementation(() => new Promise(() => undefined))
+        const { wrapper } = await mountApp(AppShell, { route: '/items?ruleset=normal' })
+        await flushPromises()
+        expect(wrapper.findAll('nav a').map((link) => link.attributes('href'))).toEqual([
+            '/deals?ruleset=normal',
+            '/items?ruleset=normal',
+            '/scans?ruleset=normal',
+            '/health',
+        ])
+    })
+
+    it('falls back to the stored ruleset on a page without one in its address', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        get.mockImplementation(() => new Promise(() => undefined))
+        const { wrapper } = await mountApp(AppShell, { route: '/health' })
+        await flushPromises()
+        expect(wrapper.findAll('nav a')[0]?.attributes('href')).toBe('/deals?ruleset=pvp')
     })
 })
