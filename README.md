@@ -290,7 +290,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
-| `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `badge` (print the badge JSON from the summary) |
+| `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |
 
 ## Gates

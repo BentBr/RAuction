@@ -5,7 +5,10 @@
 #
 # Usage:
 #   scripts/fe-coverage.sh run      # run vitest with coverage, fail below the threshold
-#   scripts/fe-coverage.sh badge    # print the badge JSON from fe/coverage/coverage-summary.json
+#   scripts/fe-coverage.sh export   # copy the reports and the badge JSON to coverage/fe/
+#
+# The container creates fe/coverage as root, so everything the host side writes goes to coverage/fe/,
+# a directory this script (and therefore the CI runner user) owns.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -16,7 +19,7 @@ case "$cmd" in
     run)
         ./scripts/fe-in-container.sh coverage
         ;;
-    badge)
+    export)
         summary="fe/coverage/coverage-summary.json"
         if [ ! -f "$summary" ]; then
             echo "$summary is missing: run scripts/fe-coverage.sh run first" >&2
@@ -31,10 +34,12 @@ case "$cmd" in
             else if (p+0 >= 50) print "orange";
             else print "red";
         }')"
-        printf '{"schemaVersion":1,"label":"FE coverage","message":"%s%%","color":"%s"}\n' "$pct" "$color"
+        mkdir -p coverage/fe
+        cp "$summary" fe/coverage/lcov.info coverage/fe/
+        printf '{"schemaVersion":1,"label":"FE coverage","message":"%s%%","color":"%s"}\n' "$pct" "$color" > coverage/fe/coverage-fe.json
         ;;
     *)
-        echo "usage: $0 {run|badge}" >&2
+        echo "usage: $0 {run|export}" >&2
         exit 1
         ;;
 esac

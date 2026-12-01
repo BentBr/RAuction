@@ -186,15 +186,12 @@ jobs:
                       jq -r '.total | to_entries[] | "\(.key): \(.value.pct)%"' fe/coverage/coverage-summary.json
                       echo '```'
                   } >> "$GITHUB_STEP_SUMMARY"
-            - name: Write the coverage badge JSON
-              run: ./scripts/fe-coverage.sh badge > fe/coverage/coverage-fe.json
+            - name: Export the reports and the coverage badge JSON
+              run: ./scripts/fe-coverage.sh export
             - uses: actions/upload-artifact@v7
               with:
                   name: fe-coverage
-                  path: |
-                      fe/coverage/lcov.info
-                      fe/coverage/coverage-summary.json
-                      fe/coverage/coverage-fe.json
+                  path: coverage/fe
                   retention-days: 14
 
     deny-machete:
