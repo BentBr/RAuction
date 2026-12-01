@@ -6,7 +6,15 @@ const KNOWN = ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary', 'artif
  * missing quality reads as common.
  */
 export function qualityVar(quality: string | null | undefined): string {
+    return `var(--v-theme-quality-${qualityName(quality)})`
+}
+
+/** The same for the item tooltip, whose colours are made for its dark surface. */
+export function tooltipQualityVar(quality: string | null | undefined): string {
+    return `var(--v-theme-tooltip-quality-${qualityName(quality)})`
+}
+
+function qualityName(quality: string | null | undefined): string {
     const lower = quality?.toLowerCase()
-    const name = KNOWN.find((known) => known === lower) ?? 'common'
-    return `var(--v-theme-quality-${name})`
+    return KNOWN.find((known) => known === lower) ?? 'common'
 }

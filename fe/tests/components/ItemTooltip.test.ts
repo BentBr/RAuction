@@ -34,7 +34,7 @@ describe('ItemTooltip', () => {
         const { wrapper, lines } = await card(SHIELD)
         const name = wrapper.get('.tooltip__name')
         expect(name.text()).toBe('Worn Wooden Shield')
-        expect(wrapper.get('.tooltip').attributes('style')).toContain('--v-theme-quality-common')
+        expect(wrapper.get('.tooltip').attributes('style')).toContain('--v-theme-tooltip-quality-common')
         expect(wrapper.get('.tooltip__level').text()).toBe('Item Level 1')
         expect(wrapper.get('.tooltip__pair').text()).toBe('Off HandShield')
         expect(lines).toEqual(['10 Armor', '25 Block', 'Durability 20 / 20'])
@@ -94,7 +94,7 @@ describe('ItemTooltip', () => {
             'Requires Level 25',
             'Requires Warrior',
             '“It is old.”',
-            'Sell price: 57s 9c',
+            'Sell Price:',
         ]
         const positions = order.map((part) => text.indexOf(part))
         expect(positions.every((position) => position >= 0)).toBe(true)
@@ -168,7 +168,8 @@ describe('ItemTooltip', () => {
             'Murloc Eye',
         ])
         expect(wrapper.get('.tooltip__description').text()).toBe('“Teaches you how to cook Westfall Stew.”')
-        expect(wrapper.get('.tooltip__sell').text()).toBe('Sell price: 50c')
+        expect(wrapper.get('.tooltip__sell').text()).toContain('Sell Price:')
+        expect(wrapper.get('.tooltip__sell .visually-hidden').text()).toBe('50 copper')
     })
 
     it('shows a bag with its slot count', async () => {
@@ -184,7 +185,7 @@ describe('ItemTooltip', () => {
         })
         const { wrapper, lines } = await card(item)
         expect(lines).toContain('18 Slot Bag')
-        expect(wrapper.get('.tooltip__sell').text()).toBe('Sell price: 2g 0s 0c')
+        expect(wrapper.get('.tooltip__sell .visually-hidden').text()).toBe('2 gold')
     })
 
     it('shows no sell price when there is none or it is zero', async () => {
@@ -275,6 +276,6 @@ describe('ItemTooltip', () => {
     it('takes every colour from the theme', () => {
         expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d/)
         expect(source).toContain('--v-theme-tooltip-bonus')
-        expect(source).toContain('--v-theme-tooltip-flavor')
+        expect(source).toContain('--v-theme-tooltip-gold')
     })
 })

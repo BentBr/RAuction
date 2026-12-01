@@ -46,11 +46,10 @@ function stringColors(colors: Record<string, unknown> | undefined): Colors {
 
 const themes = Object.entries(vuetifyTheme.themes).map(([name, theme]) => [name, stringColors(theme.colors)] as const)
 
-/** Every token that carries text (item quality, coins, factions, tooltip lines, the accent, status colours). */
+/** Every token that carries text (item quality, coins, factions, the accent, status colours). */
 const TEXT_TOKENS = (colors: Colors) =>
     Object.keys(colors).filter(
-        (key) =>
-            /^(quality|money|faction|tooltip)-/.test(key) || ['primary', 'error', 'warning', 'success'].includes(key),
+        (key) => /^(quality|money|faction)-/.test(key) || ['primary', 'error', 'warning', 'success'].includes(key),
     )
 
 /** Vuetify paints a tonal chip with the colour at 12 % opacity behind its text. */
@@ -128,5 +127,38 @@ describe('text contrast (4.5:1)', () => {
                 expect(failing).toEqual([])
             },
         )
+    })
+})
+
+describe('item tooltip colours', () => {
+    /** The tooltip paints its surface at this opacity over the page. */
+    const SURFACE_ALPHA = 0.94
+    const TEXT = (colors: Colors) =>
+        Object.keys(colors).filter((key) => /^tooltip-(text|muted|gold|bonus|quality-)/.test(key))
+
+    describe.each(themes)('%s theme', (_name, colors) => {
+        it('has the same text and surface values in both themes', () => {
+            const [, other] = themes.find(([name]) => name !== _name) ?? themes[0] ?? ['', colors]
+            for (const key of [...TEXT(colors), 'tooltip-surface']) expect(colors[key]).toBe(other[key])
+        })
+
+        it.each(['background', 'surface', 'surface-light'] as const)(
+            'every tooltip text colour is readable (4.5:1) on the surface laid over %s',
+            (page) => {
+                const surface = blend(colors['tooltip-surface'] ?? '', colors[page] ?? '', SURFACE_ALPHA)
+                const failing = TEXT(colors)
+                    .map((token) => [token, contrast(colors[token] ?? '', surface)] as const)
+                    .filter(([, ratio]) => ratio < 4.5)
+                    .map(([token, ratio]) => `${token} ${ratio.toFixed(2)}`)
+                expect(failing).toEqual([])
+            },
+        )
+    })
+
+    it('has a colour for every item quality', () => {
+        const colors = themes[0]?.[1] ?? {}
+        for (const quality of ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary', 'artifact', 'heirloom']) {
+            expect(colors[`tooltip-quality-${quality}`]).toBeDefined()
+        }
     })
 })

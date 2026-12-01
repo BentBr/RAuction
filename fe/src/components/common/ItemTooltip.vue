@@ -3,9 +3,9 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { ItemTooltip } from '@/api/types'
-import MoneyText from '@/components/common/MoneyText.vue'
+import CoinAmount from '@/components/common/CoinAmount.vue'
 import { useVariantStatsText } from '@/composables/useVariantText'
-import { qualityVar } from '@/utils/quality'
+import { tooltipQualityVar } from '@/utils/quality'
 import { tooltipTitle } from '@/utils/tooltip'
 import type { MaybeVariantLabel } from '@/utils/variants'
 
@@ -49,9 +49,9 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
 </script>
 
 <template>
-    <div class="tooltip" :style="{ '--quality': qualityVar(item.quality) }">
+    <div class="tooltip" :style="{ '--quality': tooltipQualityVar(item.quality) }">
         <p class="tooltip__name">{{ title }}</p>
-        <p v-if="tip?.name_note" class="tooltip__note text-medium-emphasis">{{ tip.name_note }}</p>
+        <p v-if="tip?.name_note" class="tooltip__note tooltip__muted">{{ tip.name_note }}</p>
         <p v-if="item.level > 0" class="tooltip__level">{{ t('tooltip.itemLevel', { level: item.level }) }}</p>
         <template v-if="tip">
             <p v-for="(line, index) in heading" :key="index" class="tooltip__line">{{ line }}</p>
@@ -75,7 +75,7 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
                 <p v-if="scalingLevel !== null" class="tooltip__scaling tooltip__bonus">
                     {{ t('tooltip.scalingLevel', { level: scalingLevel }) }}
                 </p>
-                <p v-if="enchantStats !== ''" class="tooltip__enchant-note text-medium-emphasis">
+                <p v-if="enchantStats !== ''" class="tooltip__enchant-note tooltip__muted">
                     {{ t('tooltip.amountsUnknown') }}
                 </p>
             </template>
@@ -84,7 +84,7 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
             </p>
             <div v-if="tip.set" class="tooltip__set">
                 <p class="tooltip__set-title">{{ tip.set.title ?? tip.set.name }}</p>
-                <p v-for="(name, index) in tip.set.items" :key="index" class="tooltip__set-item text-medium-emphasis">
+                <p v-for="(name, index) in tip.set.items" :key="index" class="tooltip__set-item tooltip__muted">
                     {{ name }}
                 </p>
                 <p v-for="(effect, index) in tip.set.effects" :key="index" class="tooltip__set-effect tooltip__bonus">
@@ -103,9 +103,9 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
                 {{ t('tooltip.description', { text: tip.description }) }}
             </p>
             <p v-if="price !== null" class="tooltip__sell">
-                {{ t('tooltip.sellPrice') }} <MoneyText :copper="price" />
+                {{ t('tooltip.sellPrice') }} <CoinAmount :copper="price" />
             </p>
-            <p v-if="tip.source === 'classic'" class="tooltip__footer text-caption text-medium-emphasis">
+            <p v-if="tip.source === 'classic'" class="tooltip__footer tooltip__muted">
                 {{ t('tooltip.classicFallback') }}
             </p>
         </template>
@@ -113,7 +113,7 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
             <p v-if="item.required_level > 0" class="tooltip__required">
                 {{ t('tooltip.requiredLevel', { level: item.required_level }) }}
             </p>
-            <p class="tooltip__empty text-medium-emphasis">
+            <p class="tooltip__empty tooltip__muted">
                 {{ t(item.fetched_at === null ? 'tooltip.noDetails' : 'tooltip.noDetailsExist') }}
             </p>
         </template>
@@ -123,8 +123,9 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
 <style scoped>
 .tooltip {
     width: 100%;
-    font-size: 0.875rem;
-    line-height: 1.4;
+    color: rgb(var(--v-theme-tooltip-text));
+    font-size: 0.84rem;
+    line-height: 1.3;
     overflow-wrap: anywhere;
 }
 .tooltip p {
@@ -135,21 +136,31 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
     font-size: 1rem;
     font-weight: 600;
 }
-.tooltip__level {
-    color: rgb(var(--v-theme-primary));
+.tooltip__level,
+.tooltip__set-title {
+    color: rgb(var(--v-theme-tooltip-gold));
 }
 .tooltip__pair {
     display: flex;
     justify-content: space-between;
     gap: 16px;
 }
+.tooltip__pair span:last-child {
+    text-align: right;
+}
 .tooltip__bonus,
 .tooltip__stat--bonus {
     color: rgb(var(--v-theme-tooltip-bonus));
 }
 .tooltip__description {
-    color: rgb(var(--v-theme-tooltip-flavor));
+    color: rgb(var(--v-theme-tooltip-gold));
     white-space: pre-line;
+}
+.tooltip__muted {
+    color: rgb(var(--v-theme-tooltip-muted));
+}
+.tooltip__footer {
+    font-size: 0.75rem;
 }
 .tooltip__set,
 .tooltip__sell,
