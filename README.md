@@ -171,8 +171,8 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
 | `RETENTION_ITEM_DAILY_DAYS` | `400` | Days to keep the daily per-item summaries behind the month, quarter and all-time charts and the deal windows (at least 31, because deal windows reach 30 days) |
-| `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (above 0) |
-| `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (above 0) |
+| `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (1 to 30) |
+| `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (1 to 30, at most `DEALS_WINDOW_DAYS`) |
 | `DEALS_MIN_SOLD_PER_DAY` | `20` | Minimum estimated sales per day |
 | `DEALS_MIN_DISCOUNT_BPS` | `2500` | Minimum discount in basis points (max 10000) |
 | `DEALS_MAX_SHARE_BPS` | `2000` | Maximum share of daily volume a buy may take, basis points (max 10000) |
