@@ -41,14 +41,11 @@ function present(values: readonly (string | null)[]): string[] {
 
 const heading = computed(() => present([tip.value?.binding ?? null, tip.value?.unique ?? null]))
 const figures = computed(() => present([tip.value?.dps ?? null, tip.value?.armor ?? null, tip.value?.block ?? null]))
-const extras = computed(() =>
-    present([tip.value?.container ?? null, tip.value?.crafting_reagent ?? null, tip.value?.starts_quest ?? null]),
-)
+const afterReagents = computed(() => present([tip.value?.crafting_reagent ?? null, tip.value?.starts_quest ?? null]))
 
 const enchantStats = computed(() => statsText(props.variantLabel?.stats ?? []))
 const scalingLevel = computed(() => props.variantLabel?.level ?? null)
 const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sell_price ?? 0) : null))
-const stack = computed(() => ((tip.value?.max_stack ?? 0) > 1 ? (tip.value?.max_stack ?? 0) : null))
 </script>
 
 <template>
@@ -78,7 +75,9 @@ const stack = computed(() => ((tip.value?.max_stack ?? 0) > 1 ? (tip.value?.max_
                 <p v-if="scalingLevel !== null" class="tooltip__scaling tooltip__bonus">
                     {{ t('tooltip.scalingLevel', { level: scalingLevel }) }}
                 </p>
-                <p class="tooltip__enchant-note text-medium-emphasis">{{ t('tooltip.amountsUnknown') }}</p>
+                <p v-if="enchantStats !== ''" class="tooltip__enchant-note text-medium-emphasis">
+                    {{ t('tooltip.amountsUnknown') }}
+                </p>
             </template>
             <p v-for="(effect, index) in tip.effects" :key="index" class="tooltip__effect tooltip__bonus">
                 {{ effect }}
@@ -92,11 +91,12 @@ const stack = computed(() => ((tip.value?.max_stack ?? 0) > 1 ? (tip.value?.max_
                     {{ effect }}
                 </p>
             </div>
+            <p v-if="tip.container" class="tooltip__line">{{ tip.container }}</p>
             <template v-if="tip.reagents.length > 0">
                 <p class="tooltip__reagents-title">{{ t('tooltip.reagents') }}</p>
                 <p v-for="(reagent, index) in tip.reagents" :key="index" class="tooltip__reagent">{{ reagent }}</p>
             </template>
-            <p v-for="(line, index) in extras" :key="index" class="tooltip__line">{{ line }}</p>
+            <p v-for="(line, index) in afterReagents" :key="index" class="tooltip__line">{{ line }}</p>
             <p v-if="tip.durability" class="tooltip__line">{{ tip.durability }}</p>
             <p v-for="(line, index) in tip.requirements" :key="index" class="tooltip__line">{{ line }}</p>
             <p v-if="tip.description" class="tooltip__description">
@@ -105,7 +105,6 @@ const stack = computed(() => ((tip.value?.max_stack ?? 0) > 1 ? (tip.value?.max_
             <p v-if="price !== null" class="tooltip__sell">
                 {{ t('tooltip.sellPrice') }} <MoneyText :copper="price" />
             </p>
-            <p v-if="stack !== null" class="tooltip__line">{{ t('tooltip.maxStack', { count: stack }) }}</p>
             <p v-if="tip.source === 'classic'" class="tooltip__footer text-caption text-medium-emphasis">
                 {{ t('tooltip.classicFallback') }}
             </p>
@@ -114,7 +113,9 @@ const stack = computed(() => ((tip.value?.max_stack ?? 0) > 1 ? (tip.value?.max_
             <p v-if="item.required_level > 0" class="tooltip__required">
                 {{ t('tooltip.requiredLevel', { level: item.required_level }) }}
             </p>
-            <p class="tooltip__empty text-medium-emphasis">{{ t('tooltip.noDetails') }}</p>
+            <p class="tooltip__empty text-medium-emphasis">
+                {{ t(item.fetched_at === null ? 'tooltip.noDetails' : 'tooltip.noDetailsExist') }}
+            </p>
         </template>
     </div>
 </template>
@@ -148,6 +149,7 @@ const stack = computed(() => ((tip.value?.max_stack ?? 0) > 1 ? (tip.value?.max_
 }
 .tooltip__description {
     color: rgb(var(--v-theme-tooltip-flavor));
+    white-space: pre-line;
 }
 .tooltip__set,
 .tooltip__sell,

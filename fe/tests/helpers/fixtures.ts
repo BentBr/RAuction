@@ -30,6 +30,7 @@ export function rulesetMarket(
         listing_count: empty ? 0 : count,
         last_checked_at: null,
         last_modified_at: null,
+        next_expected_at: null,
     })
     return {
         house_id: options.houseId ?? HOUSE_IDS[faction],
@@ -42,9 +43,19 @@ export function rulesetMarket(
 }
 
 /** A ruleset with its three houses unless `markets` says otherwise. */
-export function ruleset(key: string, options: { name?: string; markets?: RulesetMarket[] } = {}): Ruleset {
+export function ruleset(
+    key: string,
+    options: {
+        name?: string
+        markets?: RulesetMarket[]
+        lastScanAt?: string | null
+        nextExpectedAt?: string | null
+    } = {},
+): Ruleset {
     return {
         key,
+        last_scan_at: options.lastScanAt ?? null,
+        next_expected_at: options.nextExpectedAt ?? null,
         name: options.name ?? key.toUpperCase(),
         markets: options.markets ?? [rulesetMarket('alliance'), rulesetMarket('horde'), rulesetMarket('neutral')],
     }
@@ -244,7 +255,6 @@ export function tooltipParts(overrides: Partial<Tooltip> = {}): Tooltip {
         starts_quest: null,
         name_note: null,
         reagents: [],
-        max_stack: null,
         source: 'forever',
         ...overrides,
     }

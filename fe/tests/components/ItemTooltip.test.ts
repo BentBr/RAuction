@@ -56,14 +56,15 @@ describe('ItemTooltip', () => {
                 block: '3 Block',
                 stats: [{ text: '+8 Strength', equip_bonus: false }],
                 effects: ['Equip: Does a thing.'],
+                set: { name: 'Set', title: 'The Set (0/2)', items: ['Thing'], effects: ['(2) Set: +5 Armor.'] },
                 container: '6 Slot Bag',
+                reagents: ['Linen Cloth'],
                 crafting_reagent: 'Crafting Reagent',
                 starts_quest: 'This Item Begins a Quest',
                 durability: 'Durability 85 / 85',
                 requirements: ['Requires Level 25', 'Requires Warrior'],
                 description: 'It is old.',
                 sell_price: 5709,
-                max_stack: 5,
                 name_note: 'Artisan',
             }),
         })
@@ -82,7 +83,11 @@ describe('ItemTooltip', () => {
             '3 Block',
             '+8 Strength',
             'Equip: Does a thing.',
+            'The Set (0/2)',
+            '(2) Set: +5 Armor.',
             '6 Slot Bag',
+            'Reagents:',
+            'Linen Cloth',
             'Crafting Reagent',
             'This Item Begins a Quest',
             'Durability 85 / 85',
@@ -90,7 +95,6 @@ describe('ItemTooltip', () => {
             'Requires Warrior',
             '“It is old.”',
             'Sell price: 57s 9c',
-            'Max stack: 5',
         ]
         const positions = order.map((part) => text.indexOf(part))
         expect(positions.every((position) => position >= 0)).toBe(true)
@@ -167,7 +171,7 @@ describe('ItemTooltip', () => {
         expect(wrapper.get('.tooltip__sell').text()).toBe('Sell price: 50c')
     })
 
-    it('shows a bag with its slot count and no max stack of one', async () => {
+    it('shows a bag with its slot count', async () => {
         const item = itemTooltip(14155, {
             name: 'Mooncloth Bag',
             quality: 'UNCOMMON',
@@ -176,12 +180,10 @@ describe('ItemTooltip', () => {
                 item_type: 'Bag',
                 container: '18 Slot Bag',
                 sell_price: 20000,
-                max_stack: 1,
             }),
         })
         const { wrapper, lines } = await card(item)
         expect(lines).toContain('18 Slot Bag')
-        expect(wrapper.text()).not.toContain('Max stack')
         expect(wrapper.get('.tooltip__sell').text()).toBe('Sell price: 2g 0s 0c')
     })
 
@@ -199,6 +201,7 @@ describe('ItemTooltip', () => {
             level: 80,
             required_level: 60,
             tooltip: null,
+            fetched_at: null,
         })
         const { wrapper } = await card(item)
         expect(wrapper.get('.tooltip__name').text()).toBe('Thunderfury')
@@ -206,6 +209,20 @@ describe('ItemTooltip', () => {
         expect(wrapper.get('.tooltip__required').text()).toBe('Requires Level 60')
         expect(wrapper.get('.tooltip__empty').text()).toBe('Details are not available for this item yet.')
         expect(wrapper.find('.tooltip__footer').exists()).toBe(false)
+    })
+
+    it('says that no details exist for an item that was looked up and has none', async () => {
+        const looked = await card(itemTooltip(14, { tooltip: null, fetched_at: '2026-12-01T10:00:00Z' }))
+        expect(looked.wrapper.get('.tooltip__empty').text()).toBe('No details exist for this item.')
+        const never = await card(itemTooltip(15, { tooltip: null, fetched_at: null }))
+        expect(never.wrapper.get('.tooltip__empty').text()).toBe('Details are not available for this item yet.')
+    })
+
+    it('keeps the line breaks of a multi-line description', async () => {
+        const item = itemTooltip(16, { tooltip: tooltipParts({ description: 'First line.\nSecond line.' }) })
+        const { wrapper } = await card(item)
+        expect(wrapper.get('.tooltip__description').text()).toContain('First line.\nSecond line.')
+        expect(source).toMatch(/\.tooltip__description \{[^}]*white-space: pre-line/)
     })
 
     it('omits the levels the catalogue does not know', async () => {
@@ -240,6 +257,7 @@ describe('ItemTooltip', () => {
         expect(levelOnly.wrapper.get('.tooltip__name').text()).toBe('Item 10')
         expect(levelOnly.wrapper.find('.tooltip__enchant').exists()).toBe(false)
         expect(levelOnly.wrapper.get('.tooltip__scaling').text()).toBe('Scales as level 20')
+        expect(levelOnly.wrapper.find('.tooltip__enchant-note').exists()).toBe(false)
         const plain = await card(itemTooltip(11, { tooltip: tooltipParts() }), undefined)
         expect(plain.wrapper.find('.tooltip__enchant-note').exists()).toBe(false)
         expect(plain.wrapper.find('.tooltip__scaling').exists()).toBe(false)

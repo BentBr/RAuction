@@ -68,7 +68,10 @@ describe('ItemView item details', () => {
     })
 
     it('says that details are missing for an item without a stored tooltip', async () => {
-        respond({ item: THREE, tooltip: itemTooltip(42, { name: 'Thunderfury', level: 80, tooltip: null }) })
+        respond({
+            item: THREE,
+            tooltip: itemTooltip(42, { name: 'Thunderfury', level: 80, tooltip: null, fetched_at: null }),
+        })
         const { wrapper } = await mountItem()
         await vi.waitFor(() => {
             expect(panel(wrapper).text()).toContain('Details are not available for this item yet.')
