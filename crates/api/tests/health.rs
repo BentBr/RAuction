@@ -7,6 +7,7 @@
 
 #[path = "../../persistence/tests/common/mod.rs"]
 mod common;
+#[expect(dead_code, reason = "this file uses part of the shared fixtures")]
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
 #[path = "support/http.rs"]
@@ -82,7 +83,7 @@ async fn a_healthy_installation_reports_its_timings_and_a_fresh_scanner() {
 async fn without_a_database_health_is_still_200_but_degraded() {
     let db = TestDb::new().await;
     let state = timed(&db, &fixed_clock());
-    db.pool.close().await;
+    state.db.close().await;
 
     let answer = health_of(&state).await;
 
@@ -104,8 +105,8 @@ async fn a_pool_with_no_free_connection_does_not_hold_health_up() {
     let state = app_state(&db, &fixed_clock()).with_scan_interval_seconds(600);
     // Every pooled connection is in use, so the probe would wait for the 5 s pool timeout.
     let mut held = Vec::new();
-    for _ in 0..db.pool.options().get_max_connections() {
-        held.push(db.pool.acquire().await.unwrap());
+    for _ in 0..state.db.options().get_max_connections() {
+        held.push(state.db.acquire().await.unwrap());
     }
 
     let started = std::time::Instant::now();

@@ -11,6 +11,7 @@ mod catalogue_fixtures;
 mod common;
 #[path = "../../persistence/tests/common/read_daily_fixtures.rs"]
 mod daily_fixtures;
+#[expect(dead_code, reason = "this file uses part of the shared fixtures")]
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
 #[path = "support/http.rs"]
