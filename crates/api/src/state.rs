@@ -46,7 +46,8 @@ impl AppState {
         }
     }
 
-    /// The state with the configured rulesets (none by default).
+    /// The state with the configured rulesets, which only name and order the rulesets the
+    /// scanner stored (none by default: every ruleset is then shown by its key).
     #[must_use]
     pub fn with_house_sets(mut self, house_sets: Vec<HouseSet>) -> Self {
         self.house_sets = Arc::new(house_sets);
@@ -94,23 +95,37 @@ impl AppState {
 }
 
 impl AppState {
-    /// The configured ruleset `key` with its stored houses.
+    /// The houses of the ruleset `key`, as the scanner stored them. The database alone decides
+    /// which rulesets exist: the configuration only names and orders them.
     ///
     /// # Errors
-    /// [`ApiError::NotFound`] for a key no configured set has or whose houses are not stored,
-    /// [`ApiError::Storage`] (or unavailable) on a database failure.
-    pub async fn require_ruleset(&self, key: &str) -> Result<(HouseSet, RulesetHouses), ApiError> {
-        let set = self
-            .house_sets
-            .iter()
-            .find(|set| set.key == key)
-            .ok_or(ApiError::NotFound("ruleset"))?;
-        let houses = rauction_persistence::read::ruleset_houses(&self.db, key)
+    /// [`ApiError::NotFound`] for a key no stored market names, [`ApiError::Storage`] (or
+    /// unavailable) on a database failure.
+    pub async fn require_ruleset(&self, key: &str) -> Result<RulesetHouses, ApiError> {
+        rauction_persistence::read::ruleset_houses(&self.db, key)
             .await?
-            .ok_or(ApiError::NotFound("ruleset"))?;
-        Ok((set.clone(), houses))
+            .ok_or(ApiError::NotFound("ruleset"))
     }
 
+    /// The name to show for the ruleset `key`: the configured display name, the key as given
+    /// for a ruleset this API's configuration does not know.
+    #[must_use]
+    pub fn ruleset_name(&self, key: &str) -> String {
+        self.house_sets
+            .iter()
+            .find(|set| set.key == key)
+            .map_or_else(|| key.to_owned(), HouseSet::display_name)
+    }
+
+    /// Where the ruleset `key` sorts: its position in the configuration, unknown keys after
+    /// all configured ones.
+    #[must_use]
+    pub fn ruleset_position(&self, key: &str) -> usize {
+        self.house_sets.iter().position(|set| set.key == key).unwrap_or(self.house_sets.len())
+    }
+}
+
+impl AppState {
     /// Fail with 404 unless `item` has a catalogue row, a listing or a daily row in `house`.
     ///
     /// # Errors

@@ -30,8 +30,9 @@ envelope!(
 ///
 /// Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one
 /// Horde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal
-/// routes of a ruleset compare its three factions. Only configured rulesets whose houses
-/// the scanner has stored are listed, in configuration order. Per market: the listing counts
+/// routes of a ruleset compare its three factions. Every ruleset the scanner has stored is
+/// listed: the configuration only names and orders them (configured rulesets first in configuration
+/// order, then the others by key, shown by their key). Per market: the listing counts
 /// of the newest stored scan of each kind and when each kind was last checked and last
 /// modified at the source; `empty` is true for a market with no listings.
 #[utoipa::path(
@@ -51,15 +52,12 @@ pub async fn list_rulesets(
     state: web::Data<AppState>,
     Checked(page): Checked<PageQuery>,
 ) -> Result<ApiResponse<Vec<RulesetDto>>, ApiError> {
-    let stored = rulesets(&state.db).await?;
-    let rows = state
-        .house_sets
-        .iter()
-        .filter_map(|set| {
-            let row = stored.iter().find(|row| row.key == set.key)?;
-            Some(RulesetDto::new(set.display_name(), row.clone()))
-        })
-        .collect();
+    let mut stored = rulesets(&state.db).await?;
+    // The database says which rulesets exist; the configuration orders them (configured keys in
+    // configuration order, then the others by key) and gives them their display names.
+    stored.sort_by_key(|row| state.ruleset_position(&row.key));
+    let rows =
+        stored.into_iter().map(|row| RulesetDto::new(state.ruleset_name(&row.key), row)).collect();
     Ok(paged(rows, page))
 }
 

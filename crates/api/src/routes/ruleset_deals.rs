@@ -49,7 +49,7 @@ pub async fn list_ruleset_deals(
 ) -> Result<ApiResponse<Vec<RulesetDealDto>>, ApiError> {
     let key = path.into_inner();
     let params = request.deals.params(&state.deals)?;
-    let (_, houses) = state.require_ruleset(&key).await?;
+    let houses = state.require_ruleset(&key).await?;
     let (alliance, horde, neutral) = tokio::try_join!(
         of_faction(&state, &houses, request.faction, Faction::Alliance, &params),
         of_faction(&state, &houses, request.faction, Faction::Horde, &params),

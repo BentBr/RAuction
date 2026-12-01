@@ -27,7 +27,7 @@ use fixtures::{snapshot, t0};
 use http::{fails, ok};
 use rauction_api::AppState;
 use rauction_domain::{FixedClock, HouseId, HouseSet, SnapshotKind};
-use ruleset_fixtures::{NORMAL, PVP, seed_rulesets};
+use ruleset_fixtures::{NORMAL, PVP, seed_rulesets, seed_sets};
 use serde_json::{Value, json};
 use support::{app_state, fixed_clock};
 use time::Duration;
@@ -117,6 +117,37 @@ async fn rulesets_come_in_configuration_order_with_their_markets_by_faction() {
     assert!(markets[0]["commodities"]["last_checked_at"].is_null(), "never checked");
     assert_eq!(markets[0]["empty"], false, "has listings");
     assert_eq!(body["data"][0]["markets"][1]["empty"], true, "the Normal horde house is empty");
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn the_database_decides_which_rulesets_exist_and_the_configuration_only_names_and_orders_them()
+ {
+    let clock = fixed_clock();
+    let (db, state) = seeded(&clock).await;
+    // A set the scanner knows but this API's configuration does not.
+    let mut all: Vec<HouseSet> = sets().into_iter().take(2).collect();
+    all.extend([HouseSet::new("exotic", 130, 131, 132), HouseSet::new("alpha", 140, 141, 142)]);
+    seed_sets(&db, &all).await;
+    snapshot(&db, HouseId(130), SnapshotKind::Items, t0(), &[(50, 1, "", 2, 77)]).await;
+
+    let body = ok(&state, "/api/v1/rulesets").await;
+
+    let listed: Vec<(&str, &str)> = body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["key"].as_str().unwrap(), r["name"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        listed,
+        vec![("normal", "Normal"), ("pvp", "PvP"), ("alpha", "alpha"), ("exotic", "exotic")],
+        "configured keys first in configuration order, unknown keys after them by key, shown as given"
+    );
+    let items = ok(&state, "/api/v1/rulesets/exotic/items?listed_only=false").await;
+    assert_eq!(items["data"][0]["alliance"]["house_id"], 130, "served from the markets: {items}");
+    ok(&state, "/api/v1/rulesets/exotic/deals").await;
+    fails(&state, "/api/v1/rulesets/roleplay/items", 404, "not_found").await;
     db.teardown().await;
 }
 

@@ -984,7 +984,7 @@
           "rulesets"
         ],
         "summary": "The game rulesets with their three auction houses each.",
-        "description": "Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one\nHorde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal\nroutes of a ruleset compare its three factions. Only configured rulesets whose houses\nthe scanner has stored are listed, in configuration order. Per market: the listing counts\nof the newest stored scan of each kind and when each kind was last checked and last\nmodified at the source; `empty` is true for a market with no listings.",
+        "description": "Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one\nHorde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal\nroutes of a ruleset compare its three factions. Every ruleset the scanner has stored is\nlisted: the configuration only names and orders them (configured rulesets first in configuration\norder, then the others by key, shown by their key). Per market: the listing counts\nof the newest stored scan of each kind and when each kind was last checked and last\nmodified at the source; `empty` is true for a market with no listings.",
         "operationId": "list_rulesets",
         "parameters": [
           {
