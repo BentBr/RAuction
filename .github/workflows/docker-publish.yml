@@ -50,7 +50,8 @@ jobs:
         steps:
             # A manual run publishes images tagged `latest`, so it may only start from main or
             # a release tag. This is the first step: nothing is built or pushed from any other
-            # ref. A run called by the release workflow is not a manual run and always comes from main.
+            # ref. In a run called by the release workflow, github.event_name is the event of
+            # the caller (push), not workflow_dispatch, so the guard is skipped there.
             - name: Require main or a release tag for a manual run
               if: ${{ github.event_name == 'workflow_dispatch' }}
               env:

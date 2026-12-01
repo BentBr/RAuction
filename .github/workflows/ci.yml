@@ -10,6 +10,12 @@ env:
     # The one Rust toolchain pin of the workflow; the arch tests check that it equals the
     # channel of rust-toolchain.toml.
     RUST_TOOLCHAIN: nightly-2026-05-01
+    # Tools the jobs install. The versions are part of the tool cache keys and the installs run
+    # on every job, so a restored cache never keeps another version. The version of
+    # cargo-llvm-cov lives in scripts/coverage.sh.
+    CARGO_DENY_VERSION: "0.19.6"
+    # Pinned: 0.10.x needs Path::is_empty, unstable on our pinned nightly.
+    CARGO_MACHETE_VERSION: "0.9.2"
     CARGO_TERM_COLOR: always
     SQLX_OFFLINE: "true"
     RUSTFLAGS: "-D warnings"
@@ -209,8 +215,8 @@ jobs:
     # `.sqlx`. Nothing is pushed; the publish workflow builds the same Dockerfiles at release time.
     # One job builds all three with one buildx builder: the Dockerfiles share their cargo cache
     # mounts (registry and target directory), so the dependencies compile once for the three
-    # images instead of once each, and the toolchain layer comes from one GitHub Actions cache
-    # scope. Every image is built even when an earlier one failed, so one run shows all failures.
+    # images instead of once each. Each image keeps its own GitHub Actions layer cache scope, so the
+    # three exports do not overwrite each other. Every image is built even when an earlier one failed, so one run shows all failures.
     backend-images:
         runs-on: ubuntu-latest
         timeout-minutes: 45
@@ -225,8 +231,8 @@ jobs:
                   context: .
                   file: .docker/migrator.Dockerfile
                   push: false
-                  cache-from: type=gha,scope=backend
-                  cache-to: type=gha,mode=max,scope=backend
+                  cache-from: type=gha,scope=migrator
+                  cache-to: type=gha,mode=max,scope=migrator
             - name: Build the scanner image
               if: ${{ !cancelled() }}
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -234,8 +240,8 @@ jobs:
                   context: .
                   file: .docker/scanner.Dockerfile
                   push: false
-                  cache-from: type=gha,scope=backend
-                  cache-to: type=gha,mode=max,scope=backend
+                  cache-from: type=gha,scope=scanner
+                  cache-to: type=gha,mode=max,scope=scanner
             - name: Build the api image
               if: ${{ !cancelled() }}
               uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -243,8 +249,8 @@ jobs:
                   context: .
                   file: .docker/api.Dockerfile
                   push: false
-                  cache-from: type=gha,scope=backend
-                  cache-to: type=gha,mode=max,scope=backend
+                  cache-from: type=gha,scope=api
+                  cache-to: type=gha,mode=max,scope=api
 
     # Frontend coverage: vitest enforces 90 percent for lines, statements, functions and
     # branches (fe/vitest.config.ts). Read-only token: nothing here publishes.
@@ -293,21 +299,13 @@ jobs:
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
                   path: ~/.cargo/bin
-                  key: ${{ runner.os }}-cargo-bin-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-                  restore-keys: |
-                      ${{ runner.os }}-cargo-bin-
+                  # No fallback prefix: only an entry of exactly these versions is restored.
+                  key: ${{ runner.os }}-cargo-bin-deny-${{ env.CARGO_DENY_VERSION }}-machete-${{ env.CARGO_MACHETE_VERSION }}-${{ env.RUST_TOOLCHAIN }}
             - name: Install cargo-deny
-              run: |
-                  if ! command -v cargo-deny >/dev/null 2>&1; then
-                      cargo install cargo-deny --version 0.19.6 --locked
-                  fi
+              run: cargo install cargo-deny --version "$CARGO_DENY_VERSION" --locked
             - run: cargo deny check
             - name: Install cargo-machete
-              run: |
-                  if ! command -v cargo-machete >/dev/null 2>&1; then
-                      # Pinned: 0.10.x needs Path::is_empty, unstable on our pinned nightly.
-                      cargo install cargo-machete --version 0.9.2 --locked
-                  fi
+              run: cargo install cargo-machete --version "$CARGO_MACHETE_VERSION" --locked
             - name: Unused dependencies
               run: cargo machete
 
@@ -368,18 +366,12 @@ jobs:
                   toolchain: ${{ env.RUST_TOOLCHAIN }}
                   components: llvm-tools-preview
             - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-            - name: Cache cargo bin
+            - name: Cache the coverage tool
               uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               with:
-                  path: ~/.cargo/bin
-                  key: ${{ runner.os }}-cargo-bin-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
-                  restore-keys: |
-                      ${{ runner.os }}-cargo-bin-
-            - name: Install cargo-llvm-cov
-              run: |
-                  if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
-                      cargo install cargo-llvm-cov --version 0.8.7 --locked
-                  fi
+                  # scripts/coverage.sh installs cargo-llvm-cov here, at the version it pins.
+                  path: target/tools
+                  key: ${{ runner.os }}-llvm-cov-${{ hashFiles('scripts/coverage.sh') }}-${{ env.RUST_TOOLCHAIN }}
             - name: Apply migrations
               run: cargo run -p rauction-migrator
             - name: Run coverage (profdata, LCOV and JSON)

@@ -72,7 +72,53 @@ pub fn check_action_pins(path: &str, yaml: &str) -> Vec<Violation> {
         .collect()
 }
 
-/// Violations for a `cargo install` in a `run` script that does not name the version to install.
+/// The commands of a shell script: continuation lines joined, then split at `&&`, `||` and `;`.
+fn commands(script: &str) -> Vec<String> {
+    let mut joined = String::new();
+    for line in script.lines() {
+        match line.trim_end().strip_suffix('\\') {
+            Some(head) => {
+                joined.push_str(head);
+                joined.push(' ');
+            }
+            None => {
+                joined.push_str(line);
+                joined.push('\n');
+            }
+        }
+    }
+    let plain: String = joined
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    plain
+        .replace("&&", "\n")
+        .replace("||", "\n")
+        .replace(';', "\n")
+        .lines()
+        .map(|part| part.trim().to_owned())
+        .filter(|part| !part.is_empty())
+        .collect()
+}
+
+/// Whether an install command names its version: `--version X`, `--version=X`, or (for
+/// `cargo binstall`) `crate@X`.
+fn names_version(command: &str) -> bool {
+    let tokens: Vec<&str> = command.split_whitespace().collect();
+    tokens.iter().enumerate().any(|(index, token)| {
+        (*token == "--version" && tokens.get(index + 1).is_some())
+            || token.strip_prefix("--version=").is_some_and(|value| !value.is_empty())
+            || (command.contains("cargo binstall ")
+                && !token.starts_with('-')
+                && token
+                    .split_once('@')
+                    .is_some_and(|(name, version)| !name.is_empty() && !version.is_empty()))
+    })
+}
+
+/// Violations for a `cargo install` or `cargo binstall` in a `run` script that does not name the
+/// version to install.
 #[must_use]
 pub fn check_installed_tools(path: &str, yaml: &str) -> Vec<Violation> {
     let doc = match load(path, yaml) {
@@ -83,15 +129,16 @@ pub fn check_installed_tools(path: &str, yaml: &str) -> Vec<Violation> {
         .into_iter()
         .filter_map(|(job, step)| Some((job, key(step, "run")?.as_str()?)))
         .flat_map(|(job, script)| {
-            script
-                .lines()
-                .map(str::trim)
-                .filter(|line| !line.starts_with('#') && line.contains("cargo install "))
-                .filter(|line| !line.contains("--version "))
-                .map(|line| {
+            commands(script)
+                .into_iter()
+                .filter(|command| {
+                    command.contains("cargo install ") || command.contains("cargo binstall ")
+                })
+                .filter(|command| !names_version(command))
+                .map(|command| {
                     Violation::new(
                         path,
-                        format!("job `{job}`: `{line}` installs a tool without `--version`"),
+                        format!("job `{job}`: `{command}` installs a tool without a version"),
                     )
                 })
                 .collect::<Vec<_>>()
@@ -210,6 +257,35 @@ mod tests {
         assert_eq!(tools("cargo install cargo-deny --locked").len(), 1, "unpinned");
         assert!(tools("# cargo install cargo-deny").is_empty(), "a comment is not a command");
         assert!(tools("cargo build --locked").is_empty(), "not an install");
+    }
+
+    #[test]
+    fn every_spelling_of_a_pinned_version_passes() {
+        for script in [
+            "cargo install cargo-deny --version=0.22.2 --locked",
+            "cargo install cargo-deny --locked --version 0.22.2",
+            "cargo install cargo-deny --version \"$DENY_VERSION\" --locked",
+            "cargo install cargo-deny --locked \\\n            --version 0.22.2",
+            "cargo install cargo-deny \\\n            --version=0.22.2 \\\n            --locked",
+            "cargo binstall --no-confirm cargo-deny --version 0.22.2",
+            "cargo binstall --no-confirm cargo-deny@0.22.2",
+        ] {
+            assert!(tools(script).is_empty(), "{script}: {:?}", tools(script));
+        }
+    }
+
+    #[test]
+    fn a_version_flag_without_a_value_or_an_install_without_one_fails() {
+        for script in [
+            "cargo install cargo-deny --locked --version",
+            "cargo install cargo-deny --version= --locked",
+            "cargo install cargo-deny \\\n            --locked",
+            "cargo binstall --no-confirm cargo-deny",
+            "cargo binstall cargo-deny@",
+            "cargo install a --version 1 && cargo install b --locked",
+        ] {
+            assert_eq!(tools(script).len(), 1, "{script}: {:?}", tools(script));
+        }
     }
 
     fn toolchain(env: &str, with: &str) -> Vec<Violation> {
