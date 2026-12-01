@@ -23,7 +23,7 @@ worker crate, no alerts. Other WoW versions are out of scope.
   path (`BNET_RULESET_ID` is only that path value; every ruleset lists the same houses and returns
   identical auctions). `BNET_HOUSE_SETS` says which three houses (alliance, horde, neutral) belong to
   which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125`
-  (`110,113,116` PvP is confirmed, `111,114,117` Normal likely, the two roleplay sets are not confirmed
+  (`110,113,116` PvP and `111,114,117` Normal are confirmed in game, the two roleplay sets are not confirmed
   which is which, `112,115,118` is empty). A second region is a second compose project with its own
   `.env` and database.
 - The one-row `installation` table stores the region; scanner and API refuse to start on a different
