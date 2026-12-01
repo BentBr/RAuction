@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { rulesetItem } from '../helpers/fixtures'
 import { lastItemQuery, mountItemsPage, respondItems } from '../helpers/itemsList'
@@ -70,9 +70,13 @@ describe('ItemsView faction selection', () => {
         expect(has(columns, 'Blackwater')).toBe(true)
         expect(has(columns, 'Alliance')).toBe(false)
         expect(has(columns, 'Spread')).toBe(true)
-        const row = wrapper.get('tbody tr')
-        expect(row.text()).not.toContain('15g 0s 0c')
-        expect(row.text()).toContain('24')
+        const cells = wrapper.findAll('tbody tr')[0]?.findAll('td') ?? []
+        expect(cells).toHaveLength(7)
+        expect(cells[1]?.text()).toContain('9g 0s 0c')
+        expect(cells[2]?.text()).toContain('12g 0s 0c')
+        expect(cells[5]?.text()).toBe('24')
+        expect(cells[6]?.text()).toMatch(/^6/)
+        expect(wrapper.get('tbody tr').text()).not.toContain('15g 0s 0c')
     })
 
     it('hides spread and the cheapest-at badges with one house and shows that house price as the lowest', async () => {
@@ -94,7 +98,10 @@ describe('ItemsView faction selection', () => {
         expect(wrapper.find('.lowest-price__badges').exists()).toBe(false)
         expect(wrapper.get('.lowest-price__price').text()).toBe('9g 0s 0c')
         expect(wrapper.find('[data-best="true"]').exists()).toBe(false)
-        expect(wrapper.get('tbody tr').text()).toContain('12')
+        const cells = wrapper.findAll('tbody tr')[0]?.findAll('td') ?? []
+        expect(cells).toHaveLength(5)
+        expect(cells[3]?.text()).toBe('12')
+        expect(cells[4]?.text()).toMatch(/^3/)
     })
 
     it('falls back to the default sort for a hidden house price', async () => {
@@ -158,5 +165,56 @@ describe('ItemsView faction selection', () => {
         expect(two.wrapper.get('tbody a').attributes('href')).toBe('/items/1?ruleset=pvp')
         const three = await mountItemsPage('/items')
         expect(three.wrapper.get('tbody a').attributes('href')).toBe('/items/1?ruleset=pvp')
+    })
+
+    describe('in the card form of a narrow screen', () => {
+        // Vuetify decides between the table and the card form with a media query on the minimum width.
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        function narrow(): void {
+            vi.spyOn(window, 'matchMedia').mockImplementation(
+                (media) =>
+                    ({
+                        matches: false,
+                        media,
+                        addEventListener: () => undefined,
+                        removeEventListener: () => undefined,
+                        addListener: () => undefined,
+                        removeListener: () => undefined,
+                    }) as unknown as MediaQueryList,
+            )
+        }
+
+        function card(wrapper: Awaited<ReturnType<typeof mountItemsPage>>['wrapper']): string[] {
+            return (
+                wrapper
+                    .findAll('tbody tr.v-data-table__tr--mobile')[0]
+                    ?.findAll('.v-data-table__td-title')
+                    .map((title) => title.text().replace(/\s+/g, ' ').trim()) ?? []
+            )
+        }
+
+        it('shows a row per house and the spread with all three houses', async () => {
+            narrow()
+            const { wrapper } = await mountItemsPage()
+            const titles = card(wrapper)
+            expect(titles.length).toBeGreaterThan(0)
+            for (const name of ['Alliance', 'Horde', 'Blackwater', 'Lowest', 'Spread', 'Listed']) {
+                expect(has(titles, name), name).toBe(true)
+            }
+        })
+
+        it('shows the selected house only, without spread or badges, with one house', async () => {
+            narrow()
+            const { wrapper } = await mountItemsPage('/items?factions=horde')
+            const titles = card(wrapper)
+            expect(has(titles, 'Horde')).toBe(true)
+            expect(has(titles, 'Alliance')).toBe(false)
+            expect(has(titles, 'Blackwater')).toBe(false)
+            expect(has(titles, 'Spread')).toBe(false)
+            expect(wrapper.find('.lowest-price__badges').exists()).toBe(false)
+        })
     })
 })
