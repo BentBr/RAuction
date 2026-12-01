@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT items.id FROM items WHERE items.icon_url IS NULL AND (EXISTS (SELECT 1 FROM listings WHERE listings.item_id = items.id AND listings.ended_at IS NULL) OR EXISTS (SELECT 1 FROM item_daily WHERE item_daily.item_id = items.id AND item_daily.day >= $2)) AND NOT EXISTS (SELECT 1 FROM lookup_failures lf WHERE lf.item_id = items.id AND lf.kind = 'icon') ORDER BY items.id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "472f4d902f25147920e95400fe7837ba43efb06172d0abba228b13190d5f2107"
+}

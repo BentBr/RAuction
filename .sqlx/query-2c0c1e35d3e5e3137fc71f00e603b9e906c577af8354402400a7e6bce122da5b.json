@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT candidates.item_id AS \"item_id!\" FROM ( SELECT id AS item_id FROM items WHERE name = '' AND lookup_failed_at < $1 UNION SELECT ids.item_id FROM (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $3) ids WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.id = ids.item_id) ) candidates WHERE NOT EXISTS (SELECT 1 FROM lookup_failures lf WHERE lf.item_id = candidates.item_id AND lf.kind = 'name') ORDER BY candidates.item_id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2c0c1e35d3e5e3137fc71f00e603b9e906c577af8354402400a7e6bce122da5b"
+}

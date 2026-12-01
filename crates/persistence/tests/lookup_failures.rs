@@ -31,7 +31,8 @@ fn hours(n: i64) -> time::OffsetDateTime {
 }
 
 #[tokio::test]
-async fn the_name_pass_lists_failed_items_last_the_longest_failed_first() {
+async fn the_name_pass_lists_never_tried_items_first_then_the_oldest_failure_and_the_latest_failure_last()
+ {
     let db = TestDb::new().await;
     list_items_at(&db, &[1, 2, 3, 4], t0()).await;
     record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(2)).await.unwrap();
@@ -39,7 +40,11 @@ async fn the_name_pass_lists_failed_items_last_the_longest_failed_first() {
 
     let due = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
 
-    assert_eq!(ids(due), vec![3, 4, 2, 1], "never tried first, then by time of the failure");
+    assert_eq!(
+        ids(due),
+        vec![3, 4, 2, 1],
+        "never tried first, then the oldest failure, the most recently failed last"
+    );
     clear_failed(&db.pool, ItemId(1), LookupKind::Name).await.unwrap();
     let again = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
     assert_eq!(ids(again), vec![1, 3, 4, 2], "an answered lookup is back in id order");
@@ -83,5 +88,36 @@ async fn the_recheck_icon_and_tooltip_passes_order_by_their_own_failures() {
     assert_eq!(ids(recheck), vec![2, 3, 1], "re-check");
     assert_eq!(ids(icons), vec![2, 3, 1], "icons");
     assert_eq!(ids(tooltips), vec![2, 3, 1], "tooltips");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn failed_items_only_fill_up_what_the_never_tried_ones_leave_of_the_limit() {
+    let db = TestDb::new().await;
+    list_items_at(&db, &[1, 2, 3, 4, 5], t0()).await;
+    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(2)).await.unwrap();
+    record_failed(&db.pool, ItemId(2), LookupKind::Name, hours(1)).await.unwrap();
+    let retry = t0() - Duration::days(7);
+
+    let two = items_to_resolve(&db.pool, retry, 2).await.unwrap();
+    let four = items_to_resolve(&db.pool, retry, 4).await.unwrap();
+    let all = items_to_resolve(&db.pool, retry, 10).await.unwrap();
+
+    assert_eq!(ids(two), vec![3, 4], "enough never-tried items: no failed one");
+    assert_eq!(ids(four), vec![3, 4, 5, 2], "then the oldest failure");
+    assert_eq!(ids(all), vec![3, 4, 5, 2, 1], "the most recently failed last");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_failure_row_of_an_item_that_is_no_candidate_any_more_is_not_returned() {
+    let db = TestDb::new().await;
+    list_items_at(&db, &[1], t0()).await;
+    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(9), LookupKind::Name, hours(1)).await.unwrap();
+
+    let due = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
+
+    assert_eq!(ids(due), vec![1], "item 9 was never listed and has no row");
     db.teardown().await;
 }

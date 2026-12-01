@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM lookup_failures WHERE (item_id, kind) IN (SELECT item_id, kind FROM lookup_failures WHERE failed_at < $1 ORDER BY failed_at, item_id LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9bd4cb10086109832fb7f3fa09dada4d2c6f2e5647b4b02712ac78d768b9b169"
+}

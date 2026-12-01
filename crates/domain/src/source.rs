@@ -39,14 +39,14 @@ pub enum SourceError {
 
 impl SourceError {
     /// Whether the service itself is unavailable or throttling: a connection or timeout
-    /// failure, HTTP 429 or a 5xx status. Any other failure (a body that does not decode, another
+    /// failure, HTTP 408, 429 or a 5xx status. Any other failure (a body that does not decode, another
     /// 4xx, an authentication failure) belongs to the one request and says nothing about the
     /// service, so a caller that backs off from a struggling service must not count it.
     #[must_use]
     pub const fn is_throttling(&self) -> bool {
         match self {
             Self::Http(_) => true,
-            Self::Status(code) => *code == 429 || (*code >= 500 && *code <= 599),
+            Self::Status(code) => *code == 408 || *code == 429 || (*code >= 500 && *code <= 599),
             Self::Decode(_) | Self::Auth => false,
         }
     }
@@ -72,9 +72,14 @@ mod tests {
     #[test]
     fn only_errors_of_an_unavailable_or_throttling_service_count_as_throttling() {
         use super::SourceError::{Auth, Decode, Http, Status};
-        for throttling in
-            [Http("timeout".to_owned()), Status(429), Status(500), Status(503), Status(599)]
-        {
+        for throttling in [
+            Http("timeout".to_owned()),
+            Status(408),
+            Status(429),
+            Status(500),
+            Status(503),
+            Status(599),
+        ] {
             assert!(throttling.is_throttling(), "{throttling} throttles");
         }
         for specific in [

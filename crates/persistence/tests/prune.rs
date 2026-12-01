@@ -180,7 +180,15 @@ async fn a_batch_deletes_the_oldest_rows_first_up_to_the_limit_and_the_rest_foll
     let first = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
     assert_eq!(
         first,
-        Pruned { scans: 0, listings: 10, item_stats: 10, sales_est: 10, item_daily: 0, more: true },
+        Pruned {
+            scans: 0,
+            listings: 10,
+            item_stats: 10,
+            sales_est: 10,
+            item_daily: 0,
+            lookup_failures: 0,
+            more: true
+        },
         "a full batch of each, more to do"
     );
     let oldest_left =
@@ -202,7 +210,15 @@ async fn a_batch_deletes_the_oldest_rows_first_up_to_the_limit_and_the_rest_foll
     let third = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
     assert_eq!(
         third,
-        Pruned { scans: 0, listings: 5, item_stats: 5, sales_est: 5, item_daily: 0, more: false },
+        Pruned {
+            scans: 0,
+            listings: 5,
+            item_stats: 5,
+            sales_est: 5,
+            item_daily: 0,
+            lookup_failures: 0,
+            more: false
+        },
         "the last five, nothing more to do"
     );
 

@@ -4,6 +4,7 @@
 //! statement per table and batch keeps each transaction short, so the WAL and
 //! the locks stay small and the caller can pause or stop between batches.
 
+use rauction_domain::LOOKUP_RETRY_DAYS;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, UtcOffset};
 
@@ -33,6 +34,8 @@ pub struct Pruned {
     pub item_stats: u64,
     pub sales_est: u64,
     pub item_daily: u64,
+    /// `lookup_failures` rows older than the discovery window (the retry period plus a day).
+    pub lookup_failures: u64,
     /// True when some table delivered a full batch, so there may be more to delete.
     pub more: bool,
 }
@@ -46,6 +49,7 @@ impl Pruned {
             .saturating_add(self.item_stats)
             .saturating_add(self.sales_est)
             .saturating_add(self.item_daily)
+            .saturating_add(self.lookup_failures)
     }
 
     /// Add the counts of a later batch; `more` is that batch's.
@@ -57,6 +61,7 @@ impl Pruned {
             item_stats: self.item_stats.saturating_add(next.item_stats),
             sales_est: self.sales_est.saturating_add(next.sales_est),
             item_daily: self.item_daily.saturating_add(next.item_daily),
+            lookup_failures: self.lookup_failures.saturating_add(next.lookup_failures),
             more: next.more,
         }
     }
@@ -73,7 +78,8 @@ fn cutoff(now: OffsetDateTime, days: u16) -> Result<OffsetDateTime, PersistenceE
 /// measured from `now`. Statistics and sales of a scan past the scans window go
 /// too, within the same limit; a scan is deleted only when none are left. The newest
 /// `ok` scan of each house and kind keeps its statistics, so it is never deleted. Daily
-/// rows older than their window (by UTC day) go as well. Every
+/// rows older than their window (by UTC day) go as well, and so do failed lookups older than
+/// the discovery window. Every
 /// statement commits on its own. A row exactly on the boundary stays. Call again
 /// while [`Pruned::more`] is true.
 ///
@@ -122,9 +128,35 @@ pub async fn prune_batch(
 
     let item_daily = delete_daily(pool, now, retention.item_daily_days, limit).await?;
 
-    let more =
-        [scans, listings, item_stats, sales_est, item_daily].iter().any(|rows| *rows >= full);
-    Ok(Pruned { scans, listings, item_stats, sales_est, item_daily, more })
+    let lookup_failures = delete_lookup_failures(pool, now, limit).await?;
+
+    let more = [scans, listings, item_stats, sales_est, item_daily, lookup_failures]
+        .iter()
+        .any(|rows| *rows >= full);
+    Ok(Pruned { scans, listings, item_stats, sales_est, item_daily, lookup_failures, more })
+}
+
+/// Delete one bounded batch of failed lookups older than the discovery window (the retry period
+/// plus a day), oldest first: an item that failed that long ago and is still a candidate is simply
+/// asked again like one never tried. A row exactly on the boundary stays.
+async fn delete_lookup_failures(
+    pool: &PgPool,
+    now: OffsetDateTime,
+    limit: i64,
+) -> Result<u64, PersistenceError> {
+    let window_days = u16::try_from(LOOKUP_RETRY_DAYS.saturating_add(1))
+        .map_err(|_| PersistenceError::OutOfRange("discovery window"))?;
+    let before = cutoff(now, window_days)?;
+    Ok(sqlx::query!(
+        "DELETE FROM lookup_failures WHERE (item_id, kind) IN \
+         (SELECT item_id, kind FROM lookup_failures WHERE failed_at < $1 \
+          ORDER BY failed_at, item_id LIMIT $2)",
+        before,
+        limit
+    )
+    .execute(pool)
+    .await?
+    .rows_affected())
 }
 
 /// Delete one bounded batch of `item_daily` rows older than the window, oldest

@@ -11,7 +11,7 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use tracing::warn;
 
-use crate::catalogue::discovery_start;
+use crate::candidates::{discovery_start, left_of};
 use crate::error::PersistenceError;
 
 /// When each kind of stored row comes due again: a row fetched before the matching
@@ -127,8 +127,10 @@ pub async fn upsert_tooltip(
     Ok(())
 }
 
-/// Up to `limit` catalogue items whose tooltip should be fetched, ascending by ID, those whose
-/// last lookup failed after the others (see [`crate::lookup_failures`]).
+/// Up to `limit` catalogue items whose tooltip should be fetched, ascending by ID.
+///
+/// Items whose last tooltip lookup failed come after the others: never tried first, then the
+/// oldest failure, the most recently failed last (see [`crate::lookup_failures`]).
 ///
 /// An item qualifies when it has a name and is actively listed or has an `item_daily`
 /// row in the discovery window (the day before `bounds.retry_before`), and it has no
@@ -148,23 +150,19 @@ pub async fn items_needing_tooltip(
     limit: i64,
 ) -> Result<Vec<ItemId>, PersistenceError> {
     let since = discovery_start(bounds.retry_before)?;
-    let rows = sqlx::query!(
+    // `item_tooltip_needs_fetch` (migration 0018) is the due rule, shared by both steps.
+    let mut ids: Vec<ItemId> = sqlx::query!(
         "SELECT items.id FROM items \
          LEFT JOIN item_tooltips t ON t.item_id = items.id \
-         LEFT JOIN lookup_failures lf ON lf.item_id = items.id AND lf.kind = 'tooltip' \
          WHERE items.name <> '' \
-           AND items.id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
-                            UNION SELECT item_id FROM item_daily WHERE day >= $5) \
-           AND (t.item_id IS NULL \
-                OR (t.body IS NOT NULL AND (t.shape < $6 \
-                    OR jsonb_typeof(t.body) <> 'object' \
-                    OR t.body ->> 'source' IS DISTINCT FROM t.source)) \
-                OR (t.body IS NULL AND t.fetched_at < $1) \
-                OR t.downgrade_seen_at < $1 \
-                OR (t.downgrade_seen_at IS NULL \
-                    AND ((t.source = 'classic' AND t.fetched_at < $2) \
-                      OR (t.source = 'forever' AND t.fetched_at < $3)))) \
-         ORDER BY lf.failed_at NULLS FIRST, items.id LIMIT $4",
+           AND (EXISTS (SELECT 1 FROM listings WHERE listings.item_id = items.id \
+                                                    AND listings.ended_at IS NULL) \
+                OR EXISTS (SELECT 1 FROM item_daily WHERE item_daily.item_id = items.id \
+                                                          AND item_daily.day >= $5)) \
+           AND NOT EXISTS (SELECT 1 FROM lookup_failures lf \
+                           WHERE lf.item_id = items.id AND lf.kind = 'tooltip') \
+           AND item_tooltip_needs_fetch(t, $1, $2, $3, $6) \
+         ORDER BY items.id LIMIT $4",
         bounds.retry_before,
         bounds.classic_before,
         bounds.forever_before,
@@ -173,8 +171,34 @@ pub async fn items_needing_tooltip(
         TOOLTIP_SHAPE,
     )
     .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
+    .await?
+    .into_iter()
+    .map(|r| ItemId(r.id))
+    .collect();
+    let rest = left_of(limit, ids.len());
+    if rest > 0 {
+        let failed = sqlx::query!(
+            "SELECT items.id FROM lookup_failures lf JOIN items ON items.id = lf.item_id \
+             LEFT JOIN item_tooltips t ON t.item_id = items.id \
+             WHERE lf.kind = 'tooltip' AND items.name <> '' \
+               AND (EXISTS (SELECT 1 FROM listings WHERE listings.item_id = items.id \
+                                                        AND listings.ended_at IS NULL) \
+                    OR EXISTS (SELECT 1 FROM item_daily WHERE item_daily.item_id = items.id \
+                                                              AND item_daily.day >= $5)) \
+               AND item_tooltip_needs_fetch(t, $1, $2, $3, $6) \
+             ORDER BY lf.failed_at, items.id LIMIT $4",
+            bounds.retry_before,
+            bounds.classic_before,
+            bounds.forever_before,
+            rest,
+            since,
+            TOOLTIP_SHAPE,
+        )
+        .fetch_all(pool)
+        .await?;
+        ids.extend(failed.into_iter().map(|r| ItemId(r.id)));
+    }
+    Ok(ids)
 }
 
 /// The stored result for `item`; `None` when it was never looked up.
