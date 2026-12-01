@@ -28,6 +28,8 @@ envelope!(
     responses(
         (status = 200, description = "One page of markets", body = MarketListBody),
         (status = 400, description = "A paging value is out of range", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
     )
 )]
 #[get("/markets")]

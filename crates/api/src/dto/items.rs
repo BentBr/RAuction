@@ -17,13 +17,18 @@ pub struct ItemDto {
     /// The catalogue name, or `Item #<id>` when the catalogue does not know the item.
     pub name: String,
     /// `COMMON`, `UNCOMMON`, `RARE`, `EPIC`, ... as the catalogue spells it.
+    #[schema(required = true)]
     pub quality: Option<String>,
+    #[schema(required = true)]
     pub class_id: Option<i32>,
+    #[schema(required = true)]
     pub subclass_id: Option<i32>,
+    #[schema(required = true)]
     pub icon_url: Option<String>,
     /// The variant holding the lowest price; empty for the plain item.
     pub cheapest_variant: String,
     /// The lowest unit price over all variants, in copper; `null` when nobody sells it.
+    #[schema(required = true)]
     pub min_price: Option<i64>,
     /// Units listed over ALL variants of the item, not only the cheapest one.
     pub quantity: i64,
@@ -60,6 +65,7 @@ pub struct VariantDto {
     /// with `;`; empty for the plain item.
     pub variant: String,
     /// The lowest unit price of this variant in copper; `null` when nobody sells it.
+    #[schema(required = true)]
     pub min_price: Option<i64>,
     /// Units listed of this variant.
     pub quantity: i64,
@@ -85,22 +91,34 @@ impl From<&ItemRow> for VariantDto {
 pub struct ItemDetailDto {
     pub item_id: i32,
     pub name: String,
+    #[schema(required = true)]
     pub quality: Option<String>,
+    #[schema(required = true)]
     pub class_id: Option<i32>,
+    #[schema(required = true)]
     pub subclass_id: Option<i32>,
+    #[schema(required = true)]
     pub icon_url: Option<String>,
     /// The lowest unit price over all variants, in copper; `null` when nobody sells it.
+    #[schema(required = true)]
     pub min_price: Option<i64>,
     /// Units listed over all variants.
     pub quantity: i64,
+    /// Estimated units sold per day over ALL variants, the same figure as the item list's
+    /// row: the units sold over the last 14 complete UTC days divided by the number of
+    /// distinct complete days on which any variant has data, floored once (so it can be
+    /// higher than the sum of the floored variant figures and lower when the variants have
+    /// data on different days). 0 when no complete day exists yet. Sales are estimated.
+    pub estimated_sold_per_day: i64,
     /// The variants, cheapest first; items nobody sells have one priceless entry.
     pub variants: Vec<VariantDto>,
 }
 
 impl ItemDetailDto {
-    /// `None` when `rows` (the item's variant rows) is empty.
+    /// `None` when `rows` (the item's variant rows) is empty. `item` is the item's own row
+    /// of the list, which carries the item-level sold per day.
     #[must_use]
-    pub fn from_variants(rows: &[ItemRow]) -> Option<Self> {
+    pub fn from_variants(rows: &[ItemRow], item: Option<&ItemRow>) -> Option<Self> {
         let first = rows.first()?;
         Some(Self {
             item_id: first.item_id.0,
@@ -111,6 +129,7 @@ impl ItemDetailDto {
             icon_url: first.icon_url.clone(),
             min_price: rows.iter().filter_map(|r| r.min_price).min(),
             quantity: rows.iter().fold(0_i64, |sum, r| sum.saturating_add(r.quantity)),
+            estimated_sold_per_day: item.map_or(0, |row| row.sold_per_day),
             variants: rows.iter().map(VariantDto::from).collect(),
         })
     }
@@ -123,6 +142,7 @@ pub struct ListingDto {
     pub unit_price: i64,
     pub quantity: i32,
     /// The current bid in copper, when the auction has one.
+    #[schema(required = true)]
     pub bid: Option<i64>,
     /// `SHORT` (under 30 minutes), `MEDIUM` (to 2 hours), `LONG` (to 12 hours) or `VERY_LONG`.
     pub time_left: String,
@@ -155,6 +175,7 @@ pub struct HistoryPointDto {
     pub quantity: i64,
     /// Estimated units sold that day; `null` for per-scan ranges (`day`, `week`). Sales are
     /// estimated, not observed.
+    #[schema(required = true)]
     pub estimated_sold: Option<i64>,
 }
 
@@ -200,15 +221,16 @@ mod tests {
 
     #[test]
     fn the_detail_totals_come_from_the_variants() {
-        let detail = ItemDetailDto::from_variants(&[
-            row("", Some(500), 3),
-            row("b:1", Some(200), 4),
-            row("b:2", None, 0),
-        ])
-        .unwrap();
+        let rows = [row("", Some(500), 3), row("b:1", Some(200), 4), row("b:2", None, 0)];
+        let item = ItemRow { sold_per_day: 9, ..row("", Some(200), 7) };
+        let detail = ItemDetailDto::from_variants(&rows, Some(&item)).unwrap();
+        assert_eq!(
+            detail.estimated_sold_per_day, 9,
+            "the item-level figure, not a sum of variants"
+        );
         assert_eq!((detail.min_price, detail.quantity), (Some(200), 7), "lowest and summed");
         assert_eq!(detail.variants.len(), 3, "every variant");
         assert_eq!(detail.name, "Item #7", "placeholder name");
-        assert!(ItemDetailDto::from_variants(&[]).is_none(), "no rows is no item");
+        assert!(ItemDetailDto::from_variants(&[], None).is_none(), "no rows is no item");
     }
 }

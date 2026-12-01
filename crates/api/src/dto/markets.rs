@@ -10,9 +10,11 @@ pub struct KindStatusDto {
     pub listing_count: i32,
     /// When the scanner last asked the source for this kind, also when nothing changed.
     #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
     pub last_checked_at: Option<OffsetDateTime>,
     /// When the source last published new data of this kind.
     #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
     pub last_modified_at: Option<OffsetDateTime>,
 }
 

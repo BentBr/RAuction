@@ -10,5 +10,6 @@ pub struct HealthDto {
     pub database: &'static str,
     /// Seconds since the newest successful scan of any market started; `null` when there
     /// is none yet.
+    #[schema(required = true)]
     pub last_scan_age_seconds: Option<i64>,
 }

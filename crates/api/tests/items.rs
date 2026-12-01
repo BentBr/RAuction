@@ -162,9 +162,9 @@ async fn invalid_query_values_are_400_with_the_error_shape() {
         ("size=101", "size"),
         ("size=0", "size"),
         ("page=0", "page"),
-        ("sort=bogus", "query"),
-        ("listed_only=maybe", "query"),
-        ("class=two", "query"),
+        ("sort=bogus", "sort"),
+        ("listed_only=maybe", "listed_only"),
+        ("class=two", "class"),
         ("level_min=-1", "level_min"),
         ("price_min=9&price_max=1", "price_min"),
     ] {
@@ -254,6 +254,10 @@ async fn sold_per_day_is_an_estimate_over_complete_days_for_the_item_and_per_var
     let list = ok(&state, &format!("{ITEMS}?class=2")).await;
     assert_eq!(list["data"][0]["estimated_sold_per_day"], 14, "(10 + 4) per day over the item");
     let detail = ok(&state, &format!("{ITEMS}/1")).await;
+    assert_eq!(
+        detail["data"]["estimated_sold_per_day"], 14,
+        "the item-level figure of the list row"
+    );
     let per_variant: Vec<i64> = detail["data"]["variants"]
         .as_array()
         .unwrap()
@@ -283,7 +287,7 @@ async fn listings_are_paged_by_variant_cheapest_first() {
         (&Value::from(9000), &Value::from(2))
     );
 
-    let none = ok(&state, &format!("{ITEMS}/999/listings")).await;
+    let none = ok(&state, &format!("{ITEMS}/4/listings")).await;
     assert_eq!(none["meta"]["total"], 0, "an item nobody lists: {none}");
     fails(&state, &format!("{url}?size=101"), 400, "invalid_parameter").await;
     fails(&state, &format!("{url}?variant={}", "b".repeat(201)), 400, "invalid_parameter").await;
@@ -316,7 +320,7 @@ async fn history_gives_points_per_scan_or_per_day_and_rejects_a_bad_range() {
     let variant = ok(&state, &format!("{url}?variant=b%3A5")).await;
     assert_eq!(variant["data"][0]["min_price"], 9000, "variant history: {variant}");
     let body = fails(&state, &format!("{url}?range=bogus"), 400, "invalid_parameter").await;
-    assert_eq!(body["error"]["param"], "query", "{body}");
+    assert_eq!(body["error"]["param"], "range", "{body}");
     db.teardown().await;
 }
 
@@ -335,5 +339,26 @@ async fn control_characters_in_a_text_parameter_are_400_naming_it() {
         let body = fails(&state, &route, 400, "invalid_parameter").await;
         assert_eq!(body["error"]["param"], param, "{route}: {body}");
     }
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn listings_and_history_of_an_unknown_item_are_404_but_an_empty_variant_or_range_is_200() {
+    let (db, state) = seeded(&fixed_clock()).await;
+
+    for route in ["listings", "history"] {
+        let body = fails(&state, &format!("{ITEMS}/999/{route}"), 404, "not_found").await;
+        assert_eq!(body["error"]["message"], "item not found", "{route}");
+    }
+    // Item 4 is in the catalogue only, item 1 has no `b:9` variant: both exist.
+    let unsold = ok(&state, &format!("{ITEMS}/4/listings")).await;
+    assert_eq!(
+        (unsold["data"].as_array().unwrap().len(), &unsold["meta"]["total"]),
+        (0, &0.into())
+    );
+    let no_variant = ok(&state, &format!("{ITEMS}/1/listings?variant=b%3A9")).await;
+    assert_eq!(no_variant["meta"]["total"], 0, "no listing of that variant: {no_variant}");
+    let history = ok(&state, &format!("{ITEMS}/1/history?variant=b%3A9&range=quarter")).await;
+    assert_eq!(history["data"], serde_json::json!([]), "no points for that variant");
     db.teardown().await;
 }

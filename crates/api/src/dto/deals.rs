@@ -10,7 +10,9 @@ pub struct DealDto {
     pub item_id: i32,
     /// The catalogue name, or `Item #<id>` when the catalogue does not know the item.
     pub name: String,
+    #[schema(required = true)]
     pub quality: Option<String>,
+    #[schema(required = true)]
     pub icon_url: Option<String>,
     /// Variant key; empty for the plain item.
     pub variant: String,

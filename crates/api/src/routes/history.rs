@@ -21,7 +21,8 @@ envelope!(
 /// `day` (24 hours) and `week` give one point per scan; `month` (30 days), `quarter`
 /// (90 days) and `all` give one point per UTC day at midnight. Only daily points carry
 /// `estimated_sold` (the estimated units sold that day); it is an estimate. The series is
-/// bounded by its range and is not paged.
+/// bounded by its range and is not paged; a known item with no points gives an empty list,
+/// an unknown item is 404.
 #[utoipa::path(
     get,
     path = "/api/v1/markets/{house_id}/items/{item_id}/history",
@@ -34,7 +35,9 @@ envelope!(
     responses(
         (status = 200, description = "The points of the range", body = HistoryBody),
         (status = 400, description = "A parameter is malformed", body = ErrorEnvelope),
-        (status = 404, description = "Unknown market", body = ErrorEnvelope),
+        (status = 404, description = "Unknown market or item", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
     )
 )]
 #[get("/markets/{house_id}/items/{item_id}/history")]
@@ -46,6 +49,7 @@ pub async fn item_history(
     let (house, item) = path.into_inner();
     let house = HouseId(house);
     state.require_market(house).await?;
+    state.require_item(house, ItemId(item)).await?;
     let points =
         read_history(&state.db, house, ItemId(item), &request.variant, request.range, state.now())
             .await?;

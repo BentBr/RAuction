@@ -26,6 +26,8 @@ envelope!(
     responses(
         (status = 200, description = "One page of item classes", body = CategoryListBody),
         (status = 400, description = "A paging value is out of range", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
     )
 )]
 #[get("/categories")]

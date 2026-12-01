@@ -16,6 +16,8 @@ struct Request<'a> {
     today: Date,
     /// One item's variants instead of the item list.
     variants_of: Option<ItemId>,
+    /// Only this item, as the one row the list would show for it.
+    only_item: Option<ItemId>,
     filter: &'a ItemFilter,
     sort: ItemSort,
     desc: bool,
@@ -49,6 +51,7 @@ pub async fn list_items(
         house,
         today,
         variants_of: None,
+        only_item: None,
         filter,
         sort,
         desc,
@@ -84,6 +87,7 @@ pub async fn item_variants(
         house,
         today,
         variants_of: Some(item),
+        only_item: None,
         filter: &filter,
         sort: ItemSort::Price,
         desc: false,
@@ -91,6 +95,33 @@ pub async fn item_variants(
         limit: i64::MAX,
     };
     Ok(run(db, &request).await?.0)
+}
+
+/// The row the item list would show for `item` (price, quantity and sold per
+/// day over all its variants), also when nobody sells it; `None` for an item
+/// that is neither listed nor in the catalogue.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn item_row(
+    db: &Db,
+    house: HouseId,
+    item: ItemId,
+    today: Date,
+) -> Result<Option<ItemRow>, PersistenceError> {
+    let filter = ItemFilter { listed_only: false, ..ItemFilter::default() };
+    let request = Request {
+        house,
+        today,
+        variants_of: None,
+        only_item: Some(item),
+        filter: &filter,
+        sort: ItemSort::Name,
+        desc: false,
+        offset: 0,
+        limit: 1,
+    };
+    Ok(run(db, &request).await?.0.into_iter().next())
 }
 
 const fn sort_code(sort: ItemSort) -> i32 {
@@ -186,7 +217,8 @@ async fn rank(
          ), cur AS ( \
              SELECT item_id, variant, min_price, quantity FROM item_stats \
              WHERE scan_id IN (SELECT id FROM latest) \
-               AND ($2::int4 IS NULL OR item_id = $2) \
+               AND (COALESCE($2::int4, $19::int4) IS NULL \
+                    OR item_id = COALESCE($2::int4, $19::int4)) \
          ), totals AS ( \
              SELECT item_id, min(min_price) AS min_price, sum(quantity)::int8 AS quantity \
              FROM cur GROUP BY item_id \
@@ -201,6 +233,7 @@ async fn rank(
              UNION ALL \
              SELECT i.id, ''::text, NULL::int8, 0::int8 FROM items i \
              WHERE $2::int4 IS NULL AND NOT $3::bool AND i.name <> '' \
+               AND ($19::int4 IS NULL OR i.id = $19::int4) \
                AND NOT EXISTS (SELECT 1 FROM agg WHERE agg.item_id = i.id) \
              UNION ALL \
              SELECT i.id, ''::text, NULL::int8, 0::int8 FROM items i \
@@ -266,6 +299,7 @@ async fn rank(
         ranking_items,
         ranking_sold,
         request.limit,
+        request.only_item.map(|id| id.0),
     )
     .fetch_all(&**db)
     .await?;

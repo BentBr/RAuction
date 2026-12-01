@@ -11,6 +11,8 @@ use crate::error::ApiError;
 
 /// The longest window (in days) a request may ask for: the query cost grows with it.
 const MAX_WINDOW_DAYS: u32 = 30;
+/// The largest `min_sold_per_day` a request may ask for (it is part of the cache key).
+const MAX_SOLD_PER_DAY: u32 = 1_000_000;
 
 /// Query string of `GET /markets/{house_id}/deals`. Every threshold defaults to
 /// the server's `DEALS_*` settings.
@@ -19,19 +21,26 @@ const MAX_WINDOW_DAYS: u32 = 30;
 pub struct DealsQuery {
     /// Cheap listings are at or below the reference price minus this share, in basis
     /// points (0 to 10000).
+    #[param(minimum = 0, maximum = 10000)]
     pub min_discount_bps: Option<u32>,
-    /// Minimum estimated units sold per day.
+    /// Minimum estimated units sold per day (0 to 1000000).
+    #[param(minimum = 0, maximum = 1_000_000)]
     pub min_sold_per_day: Option<u32>,
     /// The quantity to buy is capped at this share of the estimated sold per day, in basis
     /// points (0 to 10000).
+    #[param(minimum = 0, maximum = 10000)]
     pub max_share_bps: Option<u32>,
     /// Complete UTC days the reference price and the sold estimate look back (1 to 30).
+    #[param(minimum = 1, maximum = 30)]
     pub window_days: Option<u32>,
     /// Days of history an item needs (1 to 30).
+    #[param(minimum = 1, maximum = 30)]
     pub min_days: Option<u32>,
     /// Page, counting from 1 (default 1).
+    #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
     /// Rows per page, 1 to 100 (default 50).
+    #[param(minimum = 1, maximum = 100, default = 50)]
     pub size: Option<u32>,
 }
 
@@ -52,6 +61,16 @@ fn bps(name: &str, value: Option<u32>) -> Result<Option<Bps>, ApiError> {
         .transpose()
 }
 
+fn sold_per_day(value: Option<u32>) -> Result<Option<u32>, ApiError> {
+    match value {
+        Some(v) if v > MAX_SOLD_PER_DAY => Err(ApiError::invalid(
+            "min_sold_per_day",
+            format!("must be between 0 and {MAX_SOLD_PER_DAY}"),
+        )),
+        other => Ok(other),
+    }
+}
+
 fn days(name: &str, value: Option<u32>) -> Result<Option<u16>, ApiError> {
     value
         .map(|v| {
@@ -70,7 +89,7 @@ impl QueryParams for DealsQuery {
     fn validate(self) -> Result<DealsRequest, ApiError> {
         Ok(DealsRequest {
             min_discount: bps("min_discount_bps", self.min_discount_bps)?,
-            min_sold_per_day: self.min_sold_per_day,
+            min_sold_per_day: sold_per_day(self.min_sold_per_day)?,
             max_share: bps("max_share_bps", self.max_share_bps)?,
             window_days: days("window_days", self.window_days)?,
             min_days: days("min_days", self.min_days)?,
@@ -151,6 +170,7 @@ mod tests {
             "min_days=0",
             "min_days=31",
             "min_sold_per_day=-1",
+            "min_sold_per_day=1000001",
             "page=0",
             "size=101",
         ] {

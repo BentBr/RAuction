@@ -27,7 +27,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -38,7 +39,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
@@ -55,6 +58,26 @@
           },
           "400": {
             "description": "A paging value is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
             "content": {
               "application/json": {
                 "schema": {
@@ -81,6 +104,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HealthBody"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
                 }
               }
             }
@@ -115,7 +148,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -126,7 +160,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
@@ -143,6 +179,26 @@
           },
           "400": {
             "description": "A paging value is out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
             "content": {
               "application/json": {
                 "schema": {
@@ -181,17 +237,19 @@
             "schema": {
               "type": "integer",
               "format": "int32",
+              "maximum": 10000,
               "minimum": 0
             }
           },
           {
             "name": "min_sold_per_day",
             "in": "query",
-            "description": "Minimum estimated units sold per day.",
+            "description": "Minimum estimated units sold per day (0 to 1000000).",
             "required": false,
             "schema": {
               "type": "integer",
               "format": "int32",
+              "maximum": 1000000,
               "minimum": 0
             }
           },
@@ -203,6 +261,7 @@
             "schema": {
               "type": "integer",
               "format": "int32",
+              "maximum": 10000,
               "minimum": 0
             }
           },
@@ -214,7 +273,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "maximum": 30,
+              "minimum": 1
             }
           },
           {
@@ -225,7 +285,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "maximum": 30,
+              "minimum": 1
             }
           },
           {
@@ -236,7 +297,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -247,7 +309,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
@@ -281,6 +345,26 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -307,7 +391,7 @@
           {
             "name": "search",
             "in": "query",
-            "description": "Case-insensitive part of the item name (at most 200 characters). A bare number or\n`Item #<number>` also matches that item ID.",
+            "description": "Case-insensitive part of the item name. At most 200 characters are accepted (more is\na 400) and the first 100 characters of the trimmed term are matched; control\ncharacters are rejected. A bare number or `Item #<number>` also matches that item ID.",
             "required": false,
             "schema": {
               "type": "string"
@@ -349,7 +433,8 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32"
+              "format": "int32",
+              "minimum": 0
             }
           },
           {
@@ -359,7 +444,8 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int32"
+              "format": "int32",
+              "minimum": 0
             }
           },
           {
@@ -369,7 +455,8 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int64"
+              "format": "int64",
+              "minimum": 0
             }
           },
           {
@@ -379,7 +466,8 @@
             "required": false,
             "schema": {
               "type": "integer",
-              "format": "int64"
+              "format": "int64",
+              "minimum": 0
             }
           },
           {
@@ -388,7 +476,8 @@
             "description": "Only items with an active listing (default `true`); `false` also lists catalogue\nitems nobody sells, without a price.",
             "required": false,
             "schema": {
-              "type": "boolean"
+              "type": "boolean",
+              "default": true
             }
           },
           {
@@ -417,7 +506,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -428,7 +518,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
@@ -462,6 +554,26 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -472,7 +584,7 @@
           "items"
         ],
         "summary": "One item with its variants.",
-        "description": "The variants are the listed ones, cheapest first, each with its own lowest price,\nquantity and estimated sold per day (the last 14 complete UTC days; 0 when it has no\ncomplete day yet). The top-level `min_price` and `quantity` span all variants. An item\nthat is in the catalogue but not listed has one priceless variant. Sold figures are\nestimates.",
+        "description": "The variants are the listed ones, cheapest first, each with its own lowest price,\nquantity and estimated sold per day (the last 14 complete UTC days; 0 when it has no\ncomplete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`\nspan all variants, the last one defined as in the item list. An item\nthat is in the catalogue but not listed has one priceless variant. Sold figures are\nestimates.",
         "operationId": "detail",
         "parameters": [
           {
@@ -526,6 +638,26 @@
                 }
               }
             }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
           }
         }
       }
@@ -536,7 +668,7 @@
           "items"
         ],
         "summary": "The price history of one item and variant, oldest point first.",
-        "description": "`day` (24 hours) and `week` give one point per scan; `month` (30 days), `quarter`\n(90 days) and `all` give one point per UTC day at midnight. Only daily points carry\n`estimated_sold` (the estimated units sold that day); it is an estimate. The series is\nbounded by its range and is not paged.",
+        "description": "`day` (24 hours) and `week` give one point per scan; `month` (30 days), `quarter`\n(90 days) and `all` give one point per UTC day at midnight. Only daily points carry\n`estimated_sold` (the estimated units sold that day); it is an estimate. The series is\nbounded by its range and is not paged; a known item with no points gives an empty list,\nan unknown item is 404.",
         "operationId": "item_history",
         "parameters": [
           {
@@ -600,7 +732,27 @@
             }
           },
           "404": {
-            "description": "Unknown market",
+            "description": "Unknown market or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
             "content": {
               "application/json": {
                 "schema": {
@@ -618,7 +770,7 @@
           "items"
         ],
         "summary": "The active listings of one item and variant, cheapest unit price first.",
-        "description": "Without `variant` the plain item is meant; use the keys of the item's `variants` for the\nothers. An item with no active listing gives an empty page with total 0.",
+        "description": "Without `variant` the plain item is meant; use the keys of the item's `variants` for the\nothers. An item that is known in the market (catalogue entry, listing or daily statistics) but has\nno active listing of the variant gives an empty page with total 0; an unknown item is 404.",
         "operationId": "list_listings",
         "parameters": [
           {
@@ -658,7 +810,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -669,7 +822,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
@@ -695,7 +850,27 @@
             }
           },
           "404": {
-            "description": "Unknown market",
+            "description": "Unknown market or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
             "content": {
               "application/json": {
                 "schema": {
@@ -733,7 +908,8 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 1,
+              "minimum": 1
             }
           },
           {
@@ -744,7 +920,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1
             }
           }
         ],
@@ -771,6 +949,26 @@
           },
           "404": {
             "description": "Unknown market",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
             "content": {
               "application/json": {
                 "schema": {
@@ -834,6 +1032,8 @@
         "required": [
           "item_id",
           "name",
+          "quality",
+          "icon_url",
           "variant",
           "buy_up_to",
           "quantity",
@@ -989,7 +1189,8 @@
         "description": "Liveness of the API and its database.",
         "required": [
           "version",
-          "database"
+          "database",
+          "last_scan_age_seconds"
         ],
         "properties": {
           "database": {
@@ -1032,7 +1233,8 @@
           "at",
           "min_price",
           "median_price",
-          "quantity"
+          "quantity",
+          "estimated_sold"
         ],
         "properties": {
           "at": {
@@ -1082,7 +1284,13 @@
         "required": [
           "item_id",
           "name",
+          "quality",
+          "class_id",
+          "subclass_id",
+          "icon_url",
+          "min_price",
           "quantity",
+          "estimated_sold_per_day",
           "variants"
         ],
         "properties": {
@@ -1092,6 +1300,11 @@
               "null"
             ],
             "format": "int32"
+          },
+          "estimated_sold_per_day": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold per day over ALL variants, the same figure as the item list's\nrow: the units sold over the last 14 complete UTC days divided by the number of\ndistinct complete days on which any variant has data, floored once (so it can be\nhigher than the sum of the floored variant figures and lower when the variants have\ndata on different days). 0 when no complete day exists yet. Sales are estimated."
           },
           "icon_url": {
             "type": [
@@ -1147,7 +1360,12 @@
         "required": [
           "item_id",
           "name",
+          "quality",
+          "class_id",
+          "subclass_id",
+          "icon_url",
           "cheapest_variant",
+          "min_price",
           "quantity",
           "estimated_sold_per_day"
         ],
@@ -1234,7 +1452,9 @@
         "type": "object",
         "description": "Scan state of one kind of auctions (items or commodities) of a market.",
         "required": [
-          "listing_count"
+          "listing_count",
+          "last_checked_at",
+          "last_modified_at"
         ],
         "properties": {
           "last_checked_at": {
@@ -1266,6 +1486,7 @@
         "required": [
           "unit_price",
           "quantity",
+          "bid",
           "time_left",
           "first_seen_at"
         ],
@@ -1528,6 +1749,7 @@
         "description": "One variant of an item (the same item ID with different suffix or bonus data).",
         "required": [
           "variant",
+          "min_price",
           "quantity",
           "estimated_sold_per_day"
         ],

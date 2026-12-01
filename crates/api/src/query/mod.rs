@@ -51,9 +51,20 @@ fn parse<Q: QueryParams>(query: &str) -> Result<Q, ApiError> {
     if query.len() > MAX_QUERY_BYTES {
         return Err(ApiError::invalid("query", "the query string is too long"));
     }
-    web::Query::<Q>::from_query(query)
-        .map(web::Query::into_inner)
-        .map_err(|e| ApiError::invalid("query", e.to_string()))
+    web::Query::<Q>::from_query(query).map(web::Query::into_inner).map_err(|e| {
+        offender::<Q>(query).unwrap_or_else(|| ApiError::invalid("query", e.to_string()))
+    })
+}
+
+/// The error of the first `name=value` pair that does not parse on its own, so the
+/// 400 names the parameter (the parser's own message does not).
+fn offender<Q: QueryParams>(query: &str) -> Option<ApiError> {
+    query.split('&').filter(|pair| !pair.is_empty()).find_map(|pair| {
+        let error = web::Query::<Q>::from_query(pair).err()?;
+        let name = pair.split_once('=').map_or(pair, |(name, _)| name);
+        let plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_lowercase() || c == '_');
+        Some(ApiError::invalid(if plain { name } else { "query" }, error.to_string()))
+    })
 }
 
 /// `page` counts from 1; `size` is 1 to 100.
@@ -74,8 +85,10 @@ fn page(page: Option<u32>, size: Option<u32>) -> Result<Page, ApiError> {
 #[into_params(parameter_in = Query)]
 pub struct PageQuery {
     /// Page, counting from 1 (default 1).
+    #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
     /// Rows per page, 1 to 100 (default 50).
+    #[param(minimum = 1, maximum = 100, default = 50)]
     pub size: Option<u32>,
 }
 
@@ -118,6 +131,50 @@ mod tests {
                 "{error}"
             );
         }
+    }
+
+    #[derive(Debug, serde::Deserialize)]
+    struct Probe {
+        n: Option<u8>,
+        flag: Option<bool>,
+        mode: Option<Mode>,
+    }
+
+    #[derive(Debug, serde::Deserialize)]
+    #[serde(rename_all = "snake_case")]
+    enum Mode {
+        Fast,
+    }
+
+    impl QueryParams for Probe {
+        type Request = Self;
+
+        fn validate(self) -> Result<Self, ApiError> {
+            Ok(self)
+        }
+    }
+
+    #[test]
+    fn a_value_that_does_not_parse_names_its_parameter() {
+        for (query, param) in [
+            ("n=300", "n"),
+            ("flag=maybe", "flag"),
+            ("mode=bogus", "mode"),
+            ("n=1&mode=zz", "mode"),
+        ] {
+            let error = parse::<Probe>(query).unwrap_err();
+            assert!(
+                matches!(&error, ApiError::Invalid { param: got, .. } if got == param),
+                "{query}: {error}"
+            );
+        }
+        let odd = parse::<Probe>("N%00=1&n=x").unwrap_err();
+        assert!(matches!(&odd, ApiError::Invalid { param, .. } if param == "n"), "{odd}");
+        let parsed = parse::<Probe>("n=7&flag=true&mode=fast").unwrap();
+        assert_eq!(
+            (parsed.n, parsed.flag, matches!(parsed.mode, Some(Mode::Fast))),
+            (Some(7), Some(true), true)
+        );
     }
 
     #[test]

@@ -19,7 +19,8 @@ envelope!(
 /// The active listings of one item and variant, cheapest unit price first.
 ///
 /// Without `variant` the plain item is meant; use the keys of the item's `variants` for the
-/// others. An item with no active listing gives an empty page with total 0.
+/// others. An item that is known in the market (catalogue entry, listing or daily statistics) but has
+/// no active listing of the variant gives an empty page with total 0; an unknown item is 404.
 #[utoipa::path(
     get,
     path = "/api/v1/markets/{house_id}/items/{item_id}/listings",
@@ -32,7 +33,9 @@ envelope!(
     responses(
         (status = 200, description = "One page of listings", body = ListingListBody),
         (status = 400, description = "A parameter is malformed or out of range", body = ErrorEnvelope),
-        (status = 404, description = "Unknown market", body = ErrorEnvelope),
+        (status = 404, description = "Unknown market or item", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
     )
 )]
 #[get("/markets/{house_id}/items/{item_id}/listings")]
@@ -44,6 +47,7 @@ pub async fn list_listings(
     let (house, item) = path.into_inner();
     let house = HouseId(house);
     state.require_market(house).await?;
+    state.require_item(house, ItemId(item)).await?;
     let (rows, total) =
         current_listings(&state.db, house, ItemId(item), &request.variant, request.page).await?;
     Ok(ApiResponse::page(

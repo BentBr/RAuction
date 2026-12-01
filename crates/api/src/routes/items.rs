@@ -2,7 +2,7 @@
 
 use actix_web::{get, web};
 use rauction_domain::{HouseId, ItemId};
-use rauction_persistence::read::{item_variants, list_items};
+use rauction_persistence::read::{item_row, item_variants, list_items};
 
 use super::HOUSE_ID;
 use crate::dto::{ItemDetailDto, ItemDto};
@@ -38,6 +38,8 @@ envelope!(
         (status = 200, description = "One page of items", body = ItemListBody),
         (status = 400, description = "A parameter is malformed or out of range", body = ErrorEnvelope),
         (status = 404, description = "Unknown market", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
     )
 )]
 #[get("/markets/{house_id}/items")]
@@ -65,7 +67,8 @@ pub async fn list(
 ///
 /// The variants are the listed ones, cheapest first, each with its own lowest price,
 /// quantity and estimated sold per day (the last 14 complete UTC days; 0 when it has no
-/// complete day yet). The top-level `min_price` and `quantity` span all variants. An item
+/// complete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`
+/// span all variants, the last one defined as in the item list. An item
 /// that is in the catalogue but not listed has one priceless variant. Sold figures are
 /// estimates.
 #[utoipa::path(
@@ -80,6 +83,8 @@ pub async fn list(
         (status = 200, description = "The item and its variants", body = ItemDetailBody),
         (status = 400, description = "A path value is malformed", body = ErrorEnvelope),
         (status = 404, description = "Unknown market or item", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
+        (status = 503, description = "The database cannot be reached or answered too slowly", body = ErrorEnvelope),
     )
 )]
 #[get("/markets/{house_id}/items/{item_id}")]
@@ -90,8 +95,12 @@ pub async fn detail(
     let (house, item) = path.into_inner();
     let house = HouseId(house);
     state.require_market(house).await?;
-    let rows = item_variants(&state.db, house, ItemId(item), state.today()).await?;
-    ItemDetailDto::from_variants(&rows).map(ApiResponse::ok).ok_or(ApiError::NotFound("item"))
+    let (item, today) = (ItemId(item), state.today());
+    let rows = item_variants(&state.db, house, item, today).await?;
+    let summary = item_row(&state.db, house, item, today).await?;
+    ItemDetailDto::from_variants(&rows, summary.as_ref())
+        .map(ApiResponse::ok)
+        .ok_or(ApiError::NotFound("item"))
 }
 
 pub fn configure(cfg: &mut web::ServiceConfig) {

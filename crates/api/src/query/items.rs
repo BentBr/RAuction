@@ -25,8 +25,9 @@ pub enum SortColumn {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ItemsQuery {
-    /// Case-insensitive part of the item name (at most 200 characters). A bare number or
-    /// `Item #<number>` also matches that item ID.
+    /// Case-insensitive part of the item name. At most 200 characters are accepted (more is
+    /// a 400) and the first 100 characters of the trimmed term are matched; control
+    /// characters are rejected. A bare number or `Item #<number>` also matches that item ID.
     pub search: Option<String>,
     /// Item class ID (see `/categories`).
     pub class: Option<i32>,
@@ -35,23 +36,30 @@ pub struct ItemsQuery {
     /// Quality such as `COMMON` or `EPIC`, case-insensitive.
     pub quality: Option<String>,
     /// Lowest required level (inclusive).
+    #[param(minimum = 0)]
     pub level_min: Option<i32>,
     /// Highest required level (inclusive).
+    #[param(minimum = 0)]
     pub level_max: Option<i32>,
     /// Lowest price in copper (inclusive) of the item's cheapest variant.
+    #[param(minimum = 0)]
     pub price_min: Option<i64>,
     /// Highest price in copper (inclusive).
+    #[param(minimum = 0)]
     pub price_max: Option<i64>,
     /// Only items with an active listing (default `true`); `false` also lists catalogue
     /// items nobody sells, without a price.
+    #[param(default = true)]
     pub listed_only: Option<bool>,
     /// Sort column (default `name`).
     pub sort: Option<SortColumn>,
     /// Descending order (default `false`).
     pub desc: Option<bool>,
     /// Page, counting from 1 (default 1).
+    #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
     /// Rows per page, 1 to 100 (default 50).
+    #[param(minimum = 1, maximum = 100, default = 50)]
     pub size: Option<u32>,
 }
 

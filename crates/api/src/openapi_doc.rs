@@ -78,6 +78,107 @@ mod tests {
         }
     }
 
+    fn document() -> serde_json::Value {
+        serde_json::to_value(ApiDoc::openapi()).unwrap()
+    }
+
+    #[test]
+    fn nullable_fields_that_are_always_sent_are_required() {
+        let doc = document();
+        let schemas = &doc["components"]["schemas"];
+        for (schema, fields) in [
+            ("ItemDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
+            ("ItemDetailDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
+            ("VariantDto", vec!["min_price"]),
+            ("ListingDto", vec!["bid"]),
+            ("HistoryPointDto", vec!["estimated_sold"]),
+            ("HealthDto", vec!["last_scan_age_seconds"]),
+            ("KindStatusDto", vec!["last_checked_at", "last_modified_at"]),
+            ("DealDto", vec!["quality", "icon_url"]),
+            ("ScanDto", vec!["source_modified_at", "error"]),
+        ] {
+            let required: Vec<&str> = schemas[schema]["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap())
+                .collect();
+            for field in fields {
+                assert!(
+                    required.contains(&field),
+                    "{schema}.{field} must be required: {required:?}"
+                );
+            }
+        }
+        let param = &schemas["ErrorBody"]["required"];
+        assert!(
+            !param.as_array().unwrap().iter().any(|v| v == "param"),
+            "param is omitted when absent"
+        );
+    }
+
+    fn parameter<'a>(doc: &'a serde_json::Value, path: &str, name: &str) -> &'a serde_json::Value {
+        doc["paths"][path]["get"]["parameters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .unwrap_or_else(|| panic!("{path} has no parameter {name}"))
+    }
+
+    #[test]
+    fn numeric_bounds_are_in_the_schema() {
+        let doc = document();
+        let items = "/api/v1/markets/{house_id}/items";
+        let deals = "/api/v1/markets/{house_id}/deals";
+        let bound =
+            |path: &str, name: &str, key: &str| parameter(&doc, path, name)["schema"][key].as_i64();
+        for path in [items, deals, "/api/v1/markets", "/api/v1/markets/{house_id}/scans"] {
+            assert_eq!(bound(path, "page", "minimum"), Some(1), "{path} page");
+            assert_eq!(bound(path, "size", "minimum"), Some(1), "{path} size");
+            assert_eq!(bound(path, "size", "maximum"), Some(100), "{path} size");
+        }
+        for name in ["min_discount_bps", "max_share_bps"] {
+            assert_eq!(
+                (bound(deals, name, "minimum"), bound(deals, name, "maximum")),
+                (Some(0), Some(10_000)),
+                "{name}"
+            );
+        }
+        assert_eq!(
+            (bound(deals, "window_days", "minimum"), bound(deals, "window_days", "maximum")),
+            (Some(1), Some(30))
+        );
+        assert_eq!(bound(deals, "min_days", "minimum"), Some(1), "min_days");
+        assert_eq!(
+            bound(deals, "min_sold_per_day", "maximum"),
+            Some(1_000_000),
+            "min_sold_per_day"
+        );
+        assert_eq!(bound(items, "level_min", "minimum"), Some(0), "level_min");
+        assert_eq!(bound(items, "price_min", "minimum"), Some(0), "price_min");
+    }
+
+    #[test]
+    fn every_operation_documents_its_error_responses_with_the_envelope() {
+        let doc = document();
+        for (path, item) in doc["paths"].as_object().unwrap() {
+            let operation = &item["get"];
+            let mut wanted = vec!["500", "503"];
+            if path != "/api/v1/health" {
+                wanted.push("400");
+            }
+            if path.contains("{house_id}") {
+                wanted.push("404");
+            }
+            for status in wanted {
+                let schema =
+                    &operation["responses"][status]["content"]["application/json"]["schema"];
+                assert_eq!(schema["$ref"], "#/components/schemas/ErrorEnvelope", "{path} {status}");
+            }
+        }
+    }
+
     #[test]
     fn only_get_operations_are_documented() {
         let doc = serde_json::to_value(ApiDoc::openapi()).unwrap();

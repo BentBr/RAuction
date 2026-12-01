@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use rauction_config::DealSettings;
-use rauction_domain::Clock;
+use rauction_domain::{Clock, HouseId, ItemId};
 use rauction_persistence::Db;
 use time::{Date, OffsetDateTime, UtcOffset};
 
@@ -43,12 +43,26 @@ impl AppState {
     ///
     /// # Errors
     /// [`ApiError::NotFound`] for an unknown market, [`ApiError::Storage`] on a database failure.
-    pub async fn require_market(&self, house: rauction_domain::HouseId) -> Result<(), ApiError> {
+    pub async fn require_market(&self, house: HouseId) -> Result<(), ApiError> {
         let markets = rauction_persistence::markets::list(&self.db).await?;
         if markets.iter().any(|m| m.house_id == house) {
             Ok(())
         } else {
             Err(ApiError::NotFound("market"))
+        }
+    }
+}
+
+impl AppState {
+    /// Fail with 404 unless `item` has a catalogue row, a listing or a daily row in `house`.
+    ///
+    /// # Errors
+    /// [`ApiError::NotFound`] for an unknown item, [`ApiError::Storage`] on a database failure.
+    pub async fn require_item(&self, house: HouseId, item: ItemId) -> Result<(), ApiError> {
+        if rauction_persistence::read::item_exists(&self.db, house, item).await? {
+            Ok(())
+        } else {
+            Err(ApiError::NotFound("item"))
         }
     }
 }

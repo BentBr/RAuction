@@ -24,6 +24,7 @@ envelope!(
     responses(
         (status = 200, description = "The API and its database are up", body = HealthBody),
         (status = 503, description = "The database cannot be reached", body = ErrorEnvelope),
+        (status = 500, description = "Internal error", body = ErrorEnvelope),
     )
 )]
 #[get("/health")]

@@ -107,6 +107,7 @@ async fn the_thresholds_can_be_overridden_per_request() {
     assert_eq!(stricter["meta"]["total"], 0, "nothing is 50 % under the reference: {stricter}");
     let busier = ok(&state, &format!("{DEALS}?min_sold_per_day=60")).await;
     assert_eq!(busier["meta"]["total"], 0, "50 a day is below 60");
+    ok(&state, &format!("{DEALS}?min_sold_per_day=1000000")).await;
     let wider = ok(&state, &format!("{DEALS}?max_share_bps=10000&min_days=1&window_days=30")).await;
     let top = &wider["data"][0];
     assert_eq!((&top["quantity"], &top["expected_profit"]), (&20.into(), &6000.into()), "{wider}");
@@ -125,7 +126,9 @@ async fn invalid_parameters_are_400_and_an_unknown_market_is_404() {
         ("window_days=31", "window_days"),
         ("window_days=0", "window_days"),
         ("min_days=0", "min_days"),
-        ("min_sold_per_day=-1", "query"),
+        ("min_sold_per_day=-1", "min_sold_per_day"),
+        ("min_sold_per_day=1000001", "min_sold_per_day"),
+        ("window_days=abc", "window_days"),
         ("page=0", "page"),
         ("size=101", "size"),
     ] {

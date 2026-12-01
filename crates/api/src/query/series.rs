@@ -47,8 +47,10 @@ pub struct ListingsQuery {
     /// plain item. Keys are the `variant` values of the item's `variants`.
     pub variant: Option<String>,
     /// Page, counting from 1 (default 1).
+    #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
     /// Rows per page, 1 to 100 (default 50).
+    #[param(minimum = 1, maximum = 100, default = 50)]
     pub size: Option<u32>,
 }
 

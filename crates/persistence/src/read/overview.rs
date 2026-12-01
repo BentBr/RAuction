@@ -138,3 +138,22 @@ pub async fn item_labels(db: &Db, items: &[ItemId]) -> Result<Vec<ItemLabel>, Pe
         })
         .collect())
 }
+
+/// Whether `item` is known in `house`: it has a catalogue row (a placeholder
+/// counts), a listing of any age in the house, or a daily statistics row there.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn item_exists(db: &Db, house: HouseId, item: ItemId) -> Result<bool, PersistenceError> {
+    let known = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM items WHERE id = $2) \
+             OR EXISTS (SELECT 1 FROM listings WHERE house_id = $1 AND item_id = $2) \
+             OR EXISTS (SELECT 1 FROM item_daily WHERE house_id = $1 AND item_id = $2) \
+             AS \"known!\"",
+        house.0,
+        item.0,
+    )
+    .fetch_one(&**db)
+    .await?;
+    Ok(known)
+}
