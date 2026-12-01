@@ -31,6 +31,10 @@ IGNORE='(/bin/|/main\.rs$|/crates/arch-tests/)'
 # Minimum line-coverage threshold (percent). CI fails the build below this.
 MIN_LINES=90
 
+# The cargo-llvm-cov release the measurement uses. CI keys its tool cache on this file, so a
+# new version here is a new cache entry.
+LLVM_COV_VERSION=0.8.7
+
 cmd="${1:-help}"
 
 case "$cmd" in
@@ -60,9 +64,9 @@ fi
 # they live in the `rust-target` and `rustup` volumes, so this happens once.
 tools_root="${CARGO_TARGET_DIR:-target}/tools"
 export PATH="$tools_root/bin:$PATH"
-if ! command -v cargo-llvm-cov >/dev/null 2>&1; then
-    cargo install cargo-llvm-cov --locked --root "$tools_root"
-fi
+# Always asked for the pinned version: cargo leaves an installed binary of that very version
+# alone and replaces any other one, so a restored cache can never keep an older tool.
+cargo install cargo-llvm-cov --version "$LLVM_COV_VERSION" --locked --root "$tools_root"
 if [ -n "${RAUCTION_COVERAGE_INNER:-}" ]; then
     rustup component add llvm-tools-preview
 fi

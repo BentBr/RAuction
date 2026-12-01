@@ -25,7 +25,7 @@ pub fn deal_settings() -> DealSettings {
     DealSettings::from_map(&std::collections::HashMap::new()).unwrap()
 }
 
-/// The state handlers see over `db`, reading `clock`.
+/// The state handlers see over `db`, reading `clock`: on the read-only handle, like the API.
 pub fn app_state(db: &TestDb, clock: &FixedClock) -> AppState {
-    AppState::new(crate::fixtures::handle(db), Arc::new(clock.clone()), deal_settings())
+    AppState::new(db.read_only.clone(), Arc::new(clock.clone()), deal_settings())
 }

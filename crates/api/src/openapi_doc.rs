@@ -4,10 +4,10 @@
 use utoipa::OpenApi;
 
 use crate::dto::{
-    CategoryDto, DealDto, FactionDetailDto, FactionDto, FactionFiguresDto, HealthDto, HealthStatus,
-    HistoryPointDto, ItemDetailDto, ItemDto, KindStatusDto, ListingDto, MarketDto, RulesetDealDto,
-    RulesetDto, RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind,
-    SubclassDto, VariantDto,
+    CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionDto,
+    FactionFiguresDto, HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto,
+    KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
+    RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, SubclassDto, VariantDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
 use crate::query::{RangeParam, RulesetSortColumn, SortColumn};
@@ -53,7 +53,7 @@ use crate::routes::{
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
         HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
-        VariantDto, ListingDto, HistoryPointDto, DealDto, ScanDto,
+        VariantDto, ListingDto, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
         ScanErrorKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,

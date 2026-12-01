@@ -32,7 +32,8 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
   request). The prune waits for the first scan round,
   runs once per UTC day in bounded batches (`PruneLimits`), pauses between batches and ends at the next
   batch boundary on a stop request; a later run continues.
-- SIGTERM and SIGINT finish the house in progress and exit 0.
+- `Scanner::with_stats_retention_days` (the app passes `RETENTION_ITEM_STATS_DAYS`) goes to every snapshot write as the statistics bound of `store_snapshot_with`; `check_endpoint` takes it as `Option<u16>`, `scan_once` passes `None`.
+- SIGTERM and SIGINT finish the house in progress and exit 0. `run` installs the signal handlers before it connects to anything and hands the observer to `serve`; a request during start-up (database, installation check, client) ends the scanner with success before any scan (`tests/startup_shutdown.rs` drives `serve` against a database that never answers).
 - Logs never contain the client secret, the token or the database URL.
 - Which endpoint is due when is decided by the pure schedule in `rauction-domain`; the settings come
   from `rauction-config`.

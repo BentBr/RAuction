@@ -14,7 +14,7 @@ use anyhow::Context;
 use rauction_api::{AppState, build_app, probe, tracing_setup};
 use rauction_config::{ApiSettings, DatabaseSettings, DealSettings, InstallationSettings};
 use rauction_domain::{Clock, HouseSet, SystemClock};
-use rauction_persistence::{ConnectOptions, Db, ensure_installation};
+use rauction_persistence::{ConnectOptions, Db, verify_installation};
 use tracing::{error, info};
 
 const HEALTH_PATH: &str = "/api/v1/health";
@@ -59,9 +59,11 @@ async fn serve() -> anyhow::Result<()> {
     let options = ConnectOptions {
         statement_timeout: Some(Duration::from_millis(api.db_statement_timeout_ms)),
     };
-    let db =
-        Db::connect_with(&database.url, &options).await.context("connecting to the database")?;
-    ensure_installation(&db, &installation.region).await.context("checking the installation")?;
+    // The API only reads: every connection refuses writes, whatever the role may do.
+    let db = Db::connect_read_only(&database.url, &options)
+        .await
+        .context("connecting to the database")?;
+    verify_installation(&db, &installation.region).await.context("checking the installation")?;
 
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let house_sets = installation

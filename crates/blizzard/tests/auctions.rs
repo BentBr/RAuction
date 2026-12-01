@@ -299,3 +299,36 @@ async fn commodities_without_unit_price_or_quantity_are_skipped() {
             .unwrap();
     assert_eq!((listings.len(), skipped), (1, 2), "one kept, two skipped");
 }
+
+#[tokio::test]
+async fn auctions_priced_at_zero_per_unit_are_skipped_and_counted() {
+    let server = server_with_token().await;
+    let items = r#"{"auctions":[
+        {"id":1,"item":{"id":2},"buyout":0,"quantity":1,"time_left":"LONG"},
+        {"id":2,"item":{"id":2},"buyout":9,"quantity":10,"time_left":"LONG"},
+        {"id":3,"item":{"id":2},"buyout":10,"quantity":10,"time_left":"LONG"},
+        {"id":4,"item":{"id":2},"buyout":1,"quantity":1,"time_left":"LONG"}]}"#;
+    let commodities = r#"{"auctions":[
+        {"id":5,"item":{"id":3},"quantity":5,"unit_price":0,"time_left":"LONG"},
+        {"id":6,"item":{"id":3},"quantity":5,"unit_price":1,"time_left":"LONG"}]}"#;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/110", ok(items)).await;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/110/commodities", ok(commodities)).await;
+    let (client, _clock) = client(&server);
+
+    let snapshot = client.snapshot(HouseId(110), SnapshotKind::Items, None).await.unwrap();
+    let (_, listings, skipped) = fresh(snapshot).unwrap();
+    let kept: Vec<(i64, Copper)> =
+        listings.iter().map(|l| (l.auction_id.0, l.unit_price)).collect();
+    assert_eq!(
+        kept,
+        vec![(3, Copper(1)), (4, Copper(1))],
+        "a stack of 10 for 10 copper is 1 each and stays"
+    );
+    assert_eq!(skipped, 2, "a buyout of 0 and a stack that floors to 0 per unit are skipped");
+
+    let bulk_snapshot =
+        client.snapshot(HouseId(110), SnapshotKind::Commodities, None).await.unwrap();
+    let (_, bulk, bulk_skipped) = fresh(bulk_snapshot).unwrap();
+    assert_eq!((bulk.len(), bulk_skipped), (1, 1), "a unit price of 0 is skipped");
+    assert_eq!(bulk[0].auction_id, AuctionId(6), "the priced one stays");
+}

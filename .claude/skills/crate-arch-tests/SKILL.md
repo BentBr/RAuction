@@ -19,6 +19,7 @@ CI) therefore enforces them. The crate depends on no internal crate and is exclu
 | Crate dependency matrix: internal crates and forbidden external groups per crate | `src/deps.rs` with the data in `src/rules.rs` | `crates/arch-tests/tests/dependency_rules.rs` |
 | SQL and `sqlx` only in `persistence` (the migrator and this crate are excluded) | `src/sql.rs` | `crates/arch-tests/tests/sql_in_persistence.rs` |
 | Every workflow job has a `timeout-minutes` of at most 60 | `src/workflows.rs` | `crates/arch-tests/tests/workflow_timeouts.rs` |
+| Every action in `.github/workflows` and `.github/actions` is pinned by commit SHA, every `cargo install` in them names `--version`, and the Rust toolchain comes from the one `RUST_TOOLCHAIN` variable that equals the channel of `rust-toolchain.toml` | `src/pins.rs` | `crates/arch-tests/tests/workflow_pins.rs` |
 | Every file in `scripts/` and every rdt command is documented in the README | `src/docs.rs` | `crates/arch-tests/tests/docs_coverage.rs` |
 | Every `crates/<dir>` has a `crate-<dir>` skill; paths quoted in skills, agents and `CLAUDE.md` exist | `src/skills.rs` | `crates/arch-tests/tests/skill_refs.rs` |
 | Every workspace package has a `Cargo.lock` version entry in `release-please-config.json` (the images build with `--locked`) | `src/release.rs` | `crates/arch-tests/tests/release_lock.rs` |

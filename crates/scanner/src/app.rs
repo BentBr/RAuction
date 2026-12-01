@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rauction_blizzard::BlizzardClient;
-use rauction_domain::{AuctionSource, Clock, SystemClock};
+use rauction_domain::{AuctionSource, Clock, Schedule, SystemClock};
 use rauction_persistence::{Db, ensure_installation};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
@@ -27,18 +27,50 @@ const CATALOGUE_RETRY: Duration = Duration::from_hours(1);
 /// Run until SIGTERM or SIGINT: the scan loop here, the catalogue sync in its
 /// own task so it never delays a scan.
 ///
+/// The signal handlers are installed before anything else, so a signal that arrives while the
+/// scanner is still connecting stops it cleanly instead of killing it half-way.
+///
 /// # Errors
 /// Startup failures: database, installation mismatch, HTTP client, settings, signals.
 pub async fn run(settings: Settings) -> Result<(), ScannerError> {
+    let (trigger, stop) = Shutdown::channel();
+    listen_for_shutdown(trigger)?;
+    serve(settings, stop).await
+}
+
+/// What the scan loop needs, once start-up is done.
+struct Started {
+    db: Db,
+    client: Arc<BlizzardClient>,
+    clock: Arc<dyn Clock>,
+    cadence: Schedule,
+}
+
+/// Connect, check the installation and build the Blizzard client.
+async fn start(settings: &Settings) -> Result<Started, ScannerError> {
     let db = Db::connect(&settings.database.url).await?;
     ensure_installation(&db, &settings.blizzard.region).await?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let client =
         Arc::new(BlizzardClient::new(blizzard_config(&settings.blizzard), Arc::clone(&clock))?);
     let cadence = schedule(&settings.scan)?;
+    Ok(Started { db, client, clock, cadence })
+}
 
-    let (trigger, stop) = Shutdown::channel();
-    listen_for_shutdown(trigger)?;
+/// [`run`] with the shutdown observer given: scan until `stop` fires. A request that comes
+/// while start-up is still running ends the scanner without scanning anything.
+///
+/// # Errors
+/// Startup failures: database, installation mismatch, HTTP client, settings.
+pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), ScannerError> {
+    let started = tokio::select! {
+        started = start(&settings) => started?,
+        () = stop.wait() => {
+            info!("shutdown requested during start-up, scanner stopped");
+            return Ok(());
+        }
+    };
+    let Started { db, client, clock, cadence } = started;
     info!(
         region = %settings.blizzard.region, "scanner started"
     );
@@ -65,7 +97,8 @@ pub async fn run(settings: Settings) -> Result<(), ScannerError> {
 
     let source: Arc<dyn AuctionSource> = client;
     let mut scanner =
-        Scanner::new(source, Arc::clone(&clock), cadence, house_sets(&settings.installation));
+        Scanner::new(source, Arc::clone(&clock), cadence, house_sets(&settings.installation))
+            .with_stats_retention_days(settings.scan.retention_item_stats_days);
     scan_loop(&db, &mut scanner, &*clock, &round_done, stop).await;
 
     if let Err(e) = catalogue.await {

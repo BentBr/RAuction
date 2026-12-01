@@ -13,7 +13,9 @@ mod scan_sql;
 pub mod scan_writer;
 
 pub use error::PersistenceError;
-pub use installation::ensure_installation;
+pub use installation::{ensure_installation, verify_installation};
 pub use markets::MarketRow;
-pub use pool::{ConnectOptions, Db, connect, connect_with};
-pub use scan_writer::{ScanResult, record_failure, store_snapshot};
+pub use pool::{ConnectOptions, Db, connect, connect_read_only, connect_with};
+pub use scan_writer::{
+    ScanResult, StoreOptions, record_failure, store_snapshot, store_snapshot_with,
+};

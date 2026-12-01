@@ -5,8 +5,10 @@
     reason = "test helpers outside #[test] fns: unwrap is the assertion; pub items sit in a private test module"
 )]
 
-use rauction_persistence::Db;
-use sqlx::{Postgres, Transaction};
+use std::time::Duration;
+
+use rauction_persistence::{ConnectOptions, Db};
+use sqlx::{ConnectOptions as _, Postgres, Transaction};
 
 use crate::common::TestDb;
 
@@ -17,9 +19,9 @@ pub async fn lock_markets(db: &TestDb) -> Transaction<'static, Postgres> {
     tx
 }
 
-/// A second handle to the test database whose statements time out after `millis`.
+/// A second, read-only handle to the test database whose statements time out after `millis`.
 pub async fn with_statement_timeout(db: &TestDb, millis: u64) -> Db {
-    let options =
-        (*db.pool.connect_options()).clone().options([("statement_timeout", millis.to_string())]);
-    Db::from(sqlx::postgres::PgPoolOptions::new().connect_with(options).await.unwrap())
+    let options = ConnectOptions { statement_timeout: Some(Duration::from_millis(millis)) };
+    let url = db.pool.connect_options().to_url_lossy();
+    Db::connect_read_only(url.as_str(), &options).await.unwrap()
 }

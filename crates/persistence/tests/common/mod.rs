@@ -10,7 +10,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rauction_persistence::connect;
+use rauction_persistence::{ConnectOptions, Db, connect, connect_read_only};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{Executor, PgPool};
 
@@ -19,7 +19,10 @@ static COUNTER: AtomicU32 = AtomicU32::new(0);
 /// A freshly migrated, throwaway database.
 #[derive(Debug)]
 pub struct TestDb {
+    /// The writable pool the fixtures seed through.
     pub pool: PgPool,
+    /// A read-only handle to the same database, like the API's: what handler tests run on.
+    pub read_only: Db,
     admin: PgPool,
     name: String,
 }
@@ -50,13 +53,19 @@ impl TestDb {
         let test_url = options_to_url(&url, &name);
         let pool = connect(&test_url).await.expect("connect to the test database");
         sqlx::migrate!("../../migrations").run(&pool).await.expect("apply migrations");
+        let read_only = Db::from(
+            connect_read_only(&test_url, &ConnectOptions::default())
+                .await
+                .expect("connect read-only to the test database"),
+        );
 
-        Self { pool, admin, name }
+        Self { pool, read_only, admin, name }
     }
 
     /// Close the pool and drop the database.
     pub async fn teardown(self) {
         self.pool.close().await;
+        self.read_only.close().await;
         self.admin
             .execute(sqlx::AssertSqlSafe(format!(
                 "DROP DATABASE IF EXISTS {} WITH (FORCE)",

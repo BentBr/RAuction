@@ -3,6 +3,7 @@
 
 #[path = "../../persistence/tests/common/mod.rs"]
 mod common;
+#[expect(dead_code, reason = "this file uses part of the shared fixtures")]
 #[path = "../../persistence/tests/common/read_fixtures.rs"]
 mod fixtures;
 #[path = "support/http.rs"]
@@ -28,7 +29,7 @@ async fn a_closed_pool_is_503_on_every_database_route() {
     let db = TestDb::new().await;
     let clock = fixed_clock();
     let state = app_state(&db, &clock);
-    db.pool.close().await;
+    state.db.close().await;
 
     for route in [
         "/api/v1/markets",

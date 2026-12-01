@@ -9,15 +9,15 @@ use rauction_persistence::read::{deal_candidates, item_labels, newest_ok_scan};
 
 use super::HOUSE_ID;
 use crate::deal_cache::DealKey;
-use crate::dto::DealDto;
+use crate::dto::{DealDto, DealSettingsDto};
 use crate::error::{ApiError, ErrorEnvelope};
 use crate::query::{Checked, DealsQuery};
-use crate::response::{ApiResponse, envelope, meta};
+use crate::response::{SettingsResponse, envelope, meta};
 use crate::state::AppState;
 
 envelope!(
-    /// Envelope of the suggested buys.
-    pub DealListBody, list DealDto
+    /// Envelope of the suggested buys: the rows, the paging block and the thresholds used.
+    pub DealListBody, list DealDto, settings DealSettingsDto
 );
 
 /// Suggested buys of a market, most profitable first.
@@ -31,7 +31,9 @@ envelope!(
 /// cut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)
 /// house and `AH_CUT_BPS` (5 %) for every other market.
 /// Sold figures are estimates, so the profit is too. Thresholds not given default to the
-/// server's `DEALS_*` settings. The result is cached per market and parameters until the
+/// server's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five
+/// thresholds actually used (`applied`) and the server `defaults` (the auction house cut is
+/// not a request setting and not part of it). The result is cached per market and parameters until the
 /// market's newest scan changes or 5 minutes pass. Early on the list is empty: it needs
 /// days of history.
 #[utoipa::path(
@@ -52,7 +54,7 @@ pub async fn list_deals(
     state: web::Data<AppState>,
     path: web::Path<i32>,
     Checked(request): Checked<DealsQuery>,
-) -> Result<ApiResponse<Vec<DealDto>>, ApiError> {
+) -> Result<SettingsResponse<DealDto, DealSettingsDto>, ApiError> {
     let house = HouseId(path.into_inner());
     let faction = state.require_market(house).await?;
     let params = request.params(&state.deals, faction)?;
@@ -61,7 +63,11 @@ pub async fn list_deals(
     let shown = window(&ranked, page.offset(), page.limit());
     let labels = labels_of(&state, shown.iter().map(|d| d.item_id)).await?;
     let rows = shown.iter().map(|deal| DealDto::new(deal, label_of(&labels, deal))).collect();
-    Ok(ApiResponse::page(rows, meta(page, total_of(&ranked))))
+    Ok(SettingsResponse {
+        data: rows,
+        meta: meta(page, total_of(&ranked)),
+        settings: DealSettingsDto::new(&params, &state.deals),
+    })
 }
 
 /// The scored and ranked suggested buys of `house` for `params`, from the per-market cache

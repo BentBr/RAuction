@@ -1,0 +1,142 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH latest AS ( SELECT DISTINCT ON (house_id, kind) id FROM scans WHERE house_id IN ($1, $2, $3) AND status = 'ok' ORDER BY house_id, kind, source_modified_at DESC NULLS LAST ), cur AS ( SELECT s.house_id, s.item_id, min(s.min_price) AS min_price, sum(s.quantity)::int8 AS quantity FROM item_stats s WHERE s.scan_id IN (SELECT id FROM latest) GROUP BY s.house_id, s.item_id ), agg AS ( SELECT item_id, min(min_price) FILTER (WHERE house_id = $1) AS pa, COALESCE(sum(quantity) FILTER (WHERE house_id = $1), 0)::int8 AS qa, min(min_price) FILTER (WHERE house_id = $2) AS ph, COALESCE(sum(quantity) FILTER (WHERE house_id = $2), 0)::int8 AS qh, min(min_price) FILTER (WHERE house_id = $3) AS pn, COALESCE(sum(quantity) FILTER (WHERE house_id = $3), 0)::int8 AS qn FROM cur GROUP BY item_id ), base AS ( SELECT item_id, pa, qa, ph, qh, pn, qn FROM agg UNION ALL SELECT i.id, NULL::int8, 0::int8, NULL::int8, 0::int8, NULL::int8, 0::int8 FROM items i WHERE NOT $4::bool AND i.name <> '' AND NOT EXISTS (SELECT 1 FROM agg WHERE agg.item_id = i.id) ), detail AS ( SELECT b.item_id, b.pa, b.qa, b.ph, b.qh, b.pn, b.qn, LEAST(sel.pa, sel.ph, sel.pn) AS lowest, CASE WHEN (sel.pa IS NOT NULL)::int + (sel.ph IS NOT NULL)::int + (sel.pn IS NOT NULL)::int >= 2 THEN GREATEST(sel.pa, sel.ph, sel.pn) - LEAST(sel.pa, sel.ph, sel.pn) END AS spread, COALESCE(i.name <> '', false) AS named, COALESCE(NULLIF(i.name, ''), 'Item #' || b.item_id::text) AS name, NULLIF(i.quality, '') AS quality, CASE WHEN i.name <> '' THEN c.id END AS class_id, CASE WHEN i.name <> '' THEN sc.id END AS subclass_id, NULLIF(i.icon_url, '') AS icon_url, sel.qa + sel.qh + sel.qn AS quantity, COALESCE(ss.per_day, 0) AS sold_per_day, i.required_level FROM base b CROSS JOIN LATERAL ( SELECT CASE WHEN $20::bool THEN b.pa END AS pa, CASE WHEN $21::bool THEN b.ph END AS ph, CASE WHEN $22::bool THEN b.pn END AS pn, CASE WHEN $20::bool THEN b.qa ELSE 0::int8 END AS qa, CASE WHEN $21::bool THEN b.qh ELSE 0::int8 END AS qh, CASE WHEN $22::bool THEN b.qn ELSE 0::int8 END AS qn ) sel LEFT JOIN items i ON i.id = b.item_id LEFT JOIN item_classes c ON c.id = i.class_id LEFT JOIN item_subclasses sc ON sc.class_id = i.class_id AND sc.id = i.subclass_id LEFT JOIN UNNEST($18::int4[], $19::int8[]) AS ss(item_id, per_day) ON ss.item_id = b.item_id ), ranked AS ( SELECT d.*, row_number() OVER (ORDER BY CASE WHEN $14::int4 = 0 AND NOT $15::bool THEN lower(d.name) END ASC NULLS LAST, CASE WHEN $14::int4 = 0 AND $15::bool THEN lower(d.name) END DESC NULLS LAST, CASE WHEN $14::int4 = 1 AND NOT $15::bool THEN d.lowest END ASC NULLS LAST, CASE WHEN $14::int4 = 1 AND $15::bool THEN d.lowest END DESC NULLS LAST, CASE WHEN $14::int4 = 2 AND NOT $15::bool THEN d.pa END ASC NULLS LAST, CASE WHEN $14::int4 = 2 AND $15::bool THEN d.pa END DESC NULLS LAST, CASE WHEN $14::int4 = 3 AND NOT $15::bool THEN d.ph END ASC NULLS LAST, CASE WHEN $14::int4 = 3 AND $15::bool THEN d.ph END DESC NULLS LAST, CASE WHEN $14::int4 = 4 AND NOT $15::bool THEN d.pn END ASC NULLS LAST, CASE WHEN $14::int4 = 4 AND $15::bool THEN d.pn END DESC NULLS LAST, CASE WHEN $14::int4 = 5 AND NOT $15::bool THEN d.quantity END ASC NULLS LAST, CASE WHEN $14::int4 = 5 AND $15::bool THEN d.quantity END DESC NULLS LAST, CASE WHEN $14::int4 = 6 AND NOT $15::bool THEN d.sold_per_day END ASC NULLS LAST, CASE WHEN $14::int4 = 6 AND $15::bool THEN d.sold_per_day END DESC NULLS LAST, CASE WHEN $14::int4 = 7 AND NOT $15::bool THEN d.spread END ASC NULLS LAST, CASE WHEN $14::int4 = 7 AND $15::bool THEN d.spread END DESC NULLS LAST, d.item_id) AS rn FROM detail d WHERE (d.lowest IS NOT NULL OR (NOT $4::bool AND d.named)) AND ($5::text IS NULL OR d.name ILIKE $5 OR d.item_id = $6) AND ($7::int4 IS NULL OR d.class_id = $7) AND ($8::int4 IS NULL OR d.subclass_id = $8) AND ($9::text IS NULL OR upper(d.quality) = upper($9)) AND ($10::int4 IS NULL OR d.required_level >= $10) AND ($11::int4 IS NULL OR d.required_level <= $11) AND ($12::int8 IS NULL OR d.lowest >= $12) AND ($13::int8 IS NULL OR d.lowest <= $13) ), page AS ( SELECT * FROM ranked WHERE rn > $16 AND rn - $16 <= $17 ) SELECT p.item_id AS \"item_id?\", p.name AS \"name?\", p.quality, p.class_id, p.subclass_id, p.icon_url, p.pa, p.qa AS \"qa?\", p.ph, p.qh AS \"qh?\", p.pn, p.qn AS \"qn?\", p.lowest, p.spread, t.total AS \"total!\" FROM (SELECT count(*)::int8 AS total FROM ranked) t LEFT JOIN page p ON true ORDER BY p.rn",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id?",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "quality",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "class_id",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "subclass_id",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "icon_url",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "pa",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "qa?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "ph",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "qh?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "pn",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "qn?",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "lowest",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "spread",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "total!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Int4",
+        "Bool",
+        "Int8",
+        "Int8",
+        "Int4Array",
+        "Int8Array",
+        "Bool",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bd5cc6b39c866b7705bb8b31673029381c0b14d8e546de14e90a4efa1b7eb397"
+}

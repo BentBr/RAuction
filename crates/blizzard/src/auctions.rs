@@ -124,11 +124,12 @@ pub(crate) fn item_id(wire: i64) -> Option<i32> {
     i32::try_from(wire).ok().filter(|id| *id > 0)
 }
 
-/// `None` for bid-only auctions (no buyout), quantity 0, negative buyouts and bonus or
-/// modifier values outside `i32`.
+/// `None` for bid-only auctions (no buyout), quantity 0, a unit price of zero (a buyout of 0
+/// or a stack whose buyout floors to 0 per unit; it would become the item's minimum and
+/// median) and bonus or modifier values outside `i32`.
 fn item_listing(auction: &ItemAuction) -> Option<Listing> {
-    let buyout = auction.buyout.filter(|b| *b >= 0)?;
-    let unit_price = buyout.checked_div(i64::from(auction.quantity))?;
+    let buyout = auction.buyout?;
+    let unit_price = buyout.checked_div(i64::from(auction.quantity)).filter(|p| *p > 0)?;
     let modifiers: Vec<(i32, i32)> = auction
         .item
         .modifiers
@@ -148,9 +149,9 @@ fn item_listing(auction: &ItemAuction) -> Option<Listing> {
     })
 }
 
-/// `None` without a unit price or with quantity 0.
+/// `None` without a unit price, with a unit price of zero or below, or with quantity 0.
 fn commodity_listing(auction: &CommodityAuction) -> Option<Listing> {
-    let unit_price = auction.unit_price.filter(|p| *p >= 0)?;
+    let unit_price = auction.unit_price.filter(|p| *p > 0)?;
     if auction.quantity == 0 {
         return None;
     }

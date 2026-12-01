@@ -41,11 +41,16 @@ pub(crate) async fn write_item_stats(
 /// `retracted`. Each row is rebuilt from all `item_stats` and `sales_est` rows
 /// of its day in this house.
 ///
+/// A retracted day is only touched while its statistics can still exist: when the scope has a
+/// `stats_since`, days up to and including its UTC day keep their row as it is (their
+/// statistics may be pruned, so recomputing or removing would lose history).
+///
 /// A key with statistics or sales that day takes them. An item that sold out
 /// without being listed in any snapshot of the day has no statistics; its row
 /// then takes the sold prices as min and median and 0 as average quantity, so
-/// its sales still count. A key whose only sales were retracted keeps its
-/// stored prices and quantity and drops to no sales.
+/// its sales still count. A key that has neither statistics nor sales left on
+/// its day (its only sales were retracted) loses its row, so a phantom price
+/// never stays behind as the day's minimum and median.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -67,6 +72,8 @@ pub(crate) async fn recompute_daily(
              UNION \
              SELECT (r.at AT TIME ZONE 'UTC')::date, r.item_id, r.variant \
              FROM UNNEST($4::timestamptz[], $5::int4[], $6::text[]) AS r(at, item_id, variant) \
+             WHERE $7::timestamptz IS NULL \
+                OR (r.at AT TIME ZONE 'UTC')::date > ($7::timestamptz AT TIME ZONE 'UTC')::date \
          ), spans AS ( \
              SELECT d, item_id, variant, (d::timestamp AT TIME ZONE 'UTC') AS start, \
                     ((d + 1)::timestamp AT TIME ZONE 'UTC') AS stop \
@@ -87,6 +94,14 @@ pub(crate) async fn recompute_daily(
              JOIN sales_est e ON e.item_id = t.item_id AND e.variant = t.variant \
               AND e.house_id = $2 AND e.at >= t.start AND e.at < t.stop \
              GROUP BY t.d, t.item_id, t.variant \
+         ), emptied AS ( \
+             DELETE FROM item_daily x USING targets t \
+             WHERE x.house_id = $2 AND x.day = t.d AND x.item_id = t.item_id \
+               AND x.variant = t.variant \
+               AND NOT EXISTS (SELECT 1 FROM listed l \
+                               WHERE (l.d, l.item_id, l.variant) = (t.d, t.item_id, t.variant)) \
+               AND NOT EXISTS (SELECT 1 FROM sold so \
+                               WHERE (so.d, so.item_id, so.variant) = (t.d, t.item_id, t.variant)) \
          ) \
          INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
                                  avg_quantity, sold_qty, sold_count, median_sold_price) \
@@ -100,7 +115,7 @@ pub(crate) async fn recompute_daily(
          LEFT JOIN sold so ON (so.d, so.item_id, so.variant) = (t.d, t.item_id, t.variant) \
          LEFT JOIN item_daily ex ON ex.house_id = $2 AND ex.day = t.d \
               AND ex.item_id = t.item_id AND ex.variant = t.variant \
-         WHERE COALESCE(l.min_price, so.min_price, ex.min_price) IS NOT NULL \
+         WHERE (l.d IS NOT NULL OR so.d IS NOT NULL) \
          ON CONFLICT (house_id, item_id, variant, day) DO UPDATE SET \
              min_price = EXCLUDED.min_price, median_price = EXCLUDED.median_price, \
              avg_quantity = EXCLUDED.avg_quantity, sold_qty = EXCLUDED.sold_qty, \
@@ -111,6 +126,7 @@ pub(crate) async fn recompute_daily(
         &ats,
         &items,
         &variants,
+        scope.stats_since,
     )
     .execute(conn)
     .await?;

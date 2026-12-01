@@ -33,11 +33,40 @@ pub async fn connect(url: &str) -> Result<PgPool, PersistenceError> {
 /// # Errors
 /// As [`connect`].
 pub async fn connect_with(url: &str, options: &ConnectOptions) -> Result<PgPool, PersistenceError> {
+    open(url, options, false).await
+}
+
+/// [`connect_with`] where every connection of the pool starts with
+/// `default_transaction_read_only = on`, so Postgres refuses a write through it (SQLSTATE
+/// 25006) even when the role may write.
+///
+/// # Errors
+/// As [`connect`].
+pub async fn connect_read_only(
+    url: &str,
+    options: &ConnectOptions,
+) -> Result<PgPool, PersistenceError> {
+    open(url, options, true).await
+}
+
+async fn open(
+    url: &str,
+    options: &ConnectOptions,
+    read_only: bool,
+) -> Result<PgPool, PersistenceError> {
     let mut connection = PgConnectOptions::from_str(url)
         .map_err(|_| PersistenceError::InvalidUrl("not a valid postgres url".to_owned()))?
         .application_name("rauction");
+    // Session settings go with the startup packet, so every connection the pool opens has them.
+    let mut settings: Vec<(&str, String)> = Vec::new();
     if let Some(limit) = options.statement_timeout {
-        connection = connection.options([("statement_timeout", limit.as_millis().to_string())]);
+        settings.push(("statement_timeout", limit.as_millis().to_string()));
+    }
+    if read_only {
+        settings.push(("default_transaction_read_only", "on".to_owned()));
+    }
+    if !settings.is_empty() {
+        connection = connection.options(settings);
     }
     let pool = PgPoolOptions::new()
         .max_connections(MAX_CONNECTIONS)
@@ -75,6 +104,17 @@ impl Db {
         options: &ConnectOptions,
     ) -> Result<Self, PersistenceError> {
         connect_with(url, options).await.map(Self::from)
+    }
+
+    /// [`connect_read_only`], wrapped: the handle of a process that only reads (the API).
+    ///
+    /// # Errors
+    /// As [`connect`].
+    pub async fn connect_read_only(
+        url: &str,
+        options: &ConnectOptions,
+    ) -> Result<Self, PersistenceError> {
+        connect_read_only(url, options).await.map(Self::from)
     }
 }
 
