@@ -20,9 +20,9 @@ services:
         image: postgres:18-alpine
         restart: unless-stopped
         logging: *logging
-        # Docker's default 64 MB of shared memory is too small for parallel queries and big sorts;
-        # kept at least as large as shared_buffers.
-        shm_size: ${POSTGRES_SHM_SIZE:-512mb}
+        # /dev/shm only holds the dynamic shared memory of parallel queries (shared_buffers is not
+        # in it on Linux); Docker's default 64 MB is too small for a big parallel sort or hash.
+        shm_size: ${POSTGRES_SHM_SIZE:-256mb}
         # Sized for a small host with about 1.5 GB to spare; every value can be overridden in
         # .env (README, "Configuration").
         command:
@@ -33,6 +33,8 @@ services:
             - effective_cache_size=${POSTGRES_EFFECTIVE_CACHE_SIZE:-1GB}
             - -c
             - maintenance_work_mem=${POSTGRES_MAINTENANCE_WORK_MEM:-128MB}
+            - -c
+            - autovacuum_work_mem=${POSTGRES_AUTOVACUUM_WORK_MEM:-64MB}
             - -c
             - wal_compression=${POSTGRES_WAL_COMPRESSION:-on}
             - -c
