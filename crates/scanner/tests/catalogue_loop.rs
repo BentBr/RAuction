@@ -179,6 +179,7 @@ async fn the_passes_on_listed_items_wait_for_the_first_scan_round() {
 async fn listings_stored_while_the_search_runs_do_not_open_the_wait_for_the_first_round() {
     let slow = Setup { slow_search: Duration::from_millis(300), ..Setup::default() };
     let run = start_with(timing(), slow).await;
+    eventually("the search to start", || run.syncs() == 1).await;
     run.store_listings().await;
 
     tokio::time::sleep(Duration::from_millis(700)).await;
@@ -273,7 +274,8 @@ async fn a_failed_search_is_retried_after_the_retry_period_and_then_the_period_a
     let run =
         start_with(quick, Setup { listings_first: true, search_fails: true, ..Setup::default() })
             .await;
-    eventually("the failed search", || run.syncs() >= 1).await;
+    // The passes on listed items run after the failed search: it has failed by then.
+    eventually("the passes after the failed search", || run.name_lookups().contains(&60)).await;
     *run.source.page_error.lock().unwrap() = None;
 
     eventually("the retried search", || run.syncs() >= 2).await;
