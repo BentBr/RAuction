@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 
 import { errorMessageKey } from '@/api/errors'
 import { useRulesets } from '@/api/hooks/rulesets'
+import { useRulesetChoice } from '@/composables/useRulesetChoice'
 import { useRulesetStore } from '@/stores/ruleset'
 import { formatCount } from '@/utils/number'
 import { hasListings, totalListings } from '@/api/rulesetListings'
 
 const { t } = useI18n()
 const store = useRulesetStore()
+const chooseRuleset = useRulesetChoice()
 const { data: rulesets, error, isPending } = useRulesets()
 
 // Only a loaded list can say which selection is valid: while it loads, or when it failed, the
@@ -43,7 +45,7 @@ const items = computed(() =>
         :no-data-text="t('ruleset.none')"
         :error-messages="error ? [t(errorMessageKey(error))] : []"
         hide-details="auto"
-        @update:model-value="store.setRuleset"
+        @update:model-value="chooseRuleset"
     />
 </template>
 

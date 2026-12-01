@@ -163,6 +163,36 @@ describe('AppShell ruleset change', () => {
         })
     })
 
+    function choose(wrapper: Awaited<ReturnType<typeof mountApp>>['wrapper'], key: string): void {
+        wrapper.findComponent(RulesetPicker).findComponent({ name: 'VSelect' }).vm.$emit('update:modelValue', key)
+    }
+
+    it('resets page and faction of the suggested buys when another ruleset is picked', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper, router } = await mountApp(AppShell, { route: '/deals?page=3&faction=horde&size=25' })
+        await flushPromises()
+        choose(wrapper, 'normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+        })
+    })
+
+    it('never asks for the new ruleset with the old page number', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper, router } = await mountApp(AppShell, { route: '/items?page=2' })
+        await flushPromises()
+        get.mockClear()
+        choose(wrapper, 'normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({})
+        })
+        await flushPromises()
+        const itemCalls = get.mock.calls.filter(([path]) => path === '/api/v1/rulesets/{key}/items')
+        const forNormal = itemCalls.filter(([, options]) => options.params.path.key === 'normal')
+        expect(forNormal.length).toBeGreaterThan(0)
+        expect(forNormal.every(([, options]) => options.params.query.page === 1)).toBe(true)
+    })
+
     it('keeps the URL on the first selection and when the same ruleset is chosen again', async () => {
         const { router, pinia } = await mountApp(AppShell, { route: '/scans?page=2&faction=horde' })
         await flushPromises()

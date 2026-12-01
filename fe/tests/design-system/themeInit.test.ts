@@ -33,11 +33,11 @@ describe('theme-init.js', () => {
         const metas = addMetas()
         localStorage.setItem('rauction.theme', name)
         run()
-        const background = vuetifyTheme.themes[name].colors.background
-        expect(background).toBeDefined()
+        const background = vuetifyTheme.themes[name].colors?.['background']
+        if (typeof background !== 'string') throw new Error('the theme has no background token')
         const painted = document.documentElement.style.backgroundColor
         const probe = document.createElement('div')
-        probe.style.backgroundColor = background ?? ''
+        probe.style.backgroundColor = background
         expect(painted).toBe(probe.style.backgroundColor)
         expect(metas.map((meta) => meta.content)).toEqual([background, background])
     })
