@@ -211,6 +211,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_zero_padded_day_still_parses() {
+        let parsed = parse_http_date("Tue, 01 Dec 2026 01:21:46 GMT").unwrap();
+        assert_eq!(parsed, datetime!(2026-12-01 01:21:46 UTC), "the standard form");
+        let two_digits = parse_http_date("Mon, 30 Nov 2026 19:23:05 GMT").unwrap();
+        assert_eq!(two_digits, datetime!(2026-11-30 19:23:05 UTC), "a two digit day");
+    }
+
+    #[test]
     fn a_single_digit_day_without_zero_padding_parses() {
         let parsed = parse_http_date("Tue, 1 Dec 2026 01:21:46 GMT").unwrap();
         assert_eq!(parsed, datetime!(2026-12-01 01:21:46 UTC), "Blizzard sends the day unpadded");
