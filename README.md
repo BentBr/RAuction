@@ -264,4 +264,5 @@ run with `cargo test -p rauction-arch-tests`.
 - `.githooks/pre-push`: rustfmt, clippy (pedantic and nursery denied), arch tests, workspace
   tests in Docker, cargo-machete, file size. Never skip it with `--no-verify`.
 - CI (`.github/workflows/ci.yml`): the same gates plus cargo-deny, commit and branch name checks
-  and infrastructure validation (yamllint, actionlint, hadolint, `docker compose config`).
+  the OpenAPI drift check and infrastructure validation (yamllint, actionlint, hadolint,
+  `docker compose config`).
