@@ -66,12 +66,12 @@ const loading = computed(() => FACTIONS.some((faction) => histories[faction].isF
 const noData = computed(() => !loading.value && failed.value.length === 0 && series.value.times.length === 0)
 const hasSold = computed(() => FACTIONS.some((faction) => series.value.sold[faction].some((value) => value !== null)))
 // The axis follows the points on screen, which are still the previous range's while a new one loads.
-const withTime = computed(() =>
-    FACTIONS.some((faction) => {
-        const shown = histories[faction].data.value?.range
-        return shown === 'day' || shown === 'week'
-    }),
-)
+// Houses that disagree for a moment get dates only; the time of day shows only when every series
+// on screen is intraday.
+const withTime = computed(() => {
+    const shown = FACTIONS.flatMap((faction) => histories[faction].data.value?.range ?? [])
+    return shown.length > 0 && shown.every((shownRange) => shownRange === 'day' || shownRange === 'week')
+})
 
 function chooseRange(next: string | null): void {
     const found = HISTORY_RANGES.find((candidate) => candidate === next)

@@ -136,6 +136,26 @@ describe('ItemView price history', () => {
         expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
     })
 
+    it('uses the date-only axis while the houses show different ranges', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4), [HORDE]: days(2000, 4) } })
+        const { wrapper } = await mountItem('/items/42?range=week')
+        const answer = get.getMockImplementation()
+        get.mockImplementation(
+            (path: string, options: { params: { path: { house_id?: number }; query: { range?: string } } }) =>
+                path === HISTORY && options.params.query.range === 'month' && options.params.path.house_id === HORDE
+                    ? new Promise(() => undefined)
+                    : answer?.(path, options),
+        )
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Month')
+            ?.trigger('click')
+        await flushPromises()
+        const labels = (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] })
+            .labels
+        expect(labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
+    })
+
     it('switches to the date-only axis once the points of a daily range have arrived', async () => {
         respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
         const { wrapper } = await mountItem('/items/42?range=week')
