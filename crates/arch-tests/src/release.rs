@@ -11,7 +11,7 @@ use crate::violation::Violation;
 const CONFIG_FILE: &str = "release-please-config.json";
 
 /// Package names whose `Cargo.lock` version the release config bumps: the
-/// `toml` extra-files for `Cargo.lock` with a `@.name=='<package>'` filter.
+/// `toml` extra-files for `Cargo.lock` with a `@.name.value=='<package>'` filter.
 ///
 /// # Errors
 /// When `config` is not valid JSON.
@@ -34,9 +34,12 @@ pub fn lock_packages(config: &str) -> Result<Vec<String>, serde_json::Error> {
     Ok(names)
 }
 
-/// `X` from a jsonpath containing `@.name=='X'`.
+/// `X` from a jsonpath containing `@.name.value=='X'`.
+///
+/// release-please parses TOML into tagged values, so a string is reached through
+/// `.value`; a filter on `@.name=='X'` matches nothing and leaves the lock stale.
 fn filter_name(jsonpath: &str) -> Option<&str> {
-    let rest = jsonpath.split_once("@.name=='")?.1;
+    let rest = jsonpath.split_once("@.name.value=='")?.1;
     rest.split_once('\'').map(|(name, _)| name)
 }
 
@@ -59,10 +62,18 @@ mod tests {
 
     const CONFIG: &str = r#"{"packages": {".": {"extra-files": [
         "Cargo.toml",
-        {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='a')].version"},
-        {"type": "json", "path": "other.json", "jsonpath": "$.package[?(@.name=='z')].version"},
-        {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='b')].version"}
+        {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='a')].version"},
+        {"type": "json", "path": "other.json", "jsonpath": "$.package[?(@.name.value=='z')].version"},
+        {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name.value=='b')].version"}
     ]}}}"#;
+
+    #[test]
+    fn a_filter_without_the_value_step_is_not_a_lock_entry() {
+        let config = r#"{"packages": {".": {"extra-files": [
+            {"type": "toml", "path": "Cargo.lock", "jsonpath": "$.package[?(@.name=='a')].version"}
+        ]}}}"#;
+        assert!(lock_packages(config).unwrap().is_empty(), "the untagged form matches nothing");
+    }
 
     #[test]
     fn reads_the_lock_entries() {
