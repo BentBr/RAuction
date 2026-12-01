@@ -15,7 +15,13 @@ import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
  * contradicts itself). A pending amount is reported at once when focus leaves the three fields, on
  * Enter and when the input goes away; an amount equal to the current one is not reported.
  */
-const props = defineProps<{ modelValue: number | null; label: string; errorMessages?: readonly string[] }>()
+const props = defineProps<{
+    modelValue: number | null
+    label: string
+    /** The name the three fields carry for assistive technology, when the visible label is shorter. */
+    ariaLabel?: string
+    errorMessages?: readonly string[]
+}>()
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>()
 const { t } = useI18n()
 
@@ -78,38 +84,69 @@ watch(
     },
 )
 
+const focused = ref(false)
+const root = ref<HTMLElement | null>(null)
+const filled = computed(() => UNITS.some((unit) => fields.value[unit] !== ''))
+
 /** Focus moving between the gold, silver and copper fields is not leaving the input. */
 function leave(event: FocusEvent): void {
     const next = event.relatedTarget
     if (next instanceof Node && event.currentTarget instanceof Node && event.currentTarget.contains(next)) return
+    focused.value = false
     flush()
 }
 
-function update(unit: MoneyUnit, raw: string | null): void {
-    fields.value = { ...fields.value, [unit]: (raw ?? '').trim() }
+function update(unit: MoneyUnit, event: Event): void {
+    const raw = event.target instanceof HTMLInputElement ? event.target.value : ''
+    fields.value = { ...fields.value, [unit]: raw.trim() }
     schedule()
+}
+
+/** A click on the box (its label or padding) puts the cursor in the first field, as in a text field. */
+function focusFirst(event: MouseEvent): void {
+    if (event.target instanceof HTMLInputElement) return
+    root.value?.querySelector('input')?.focus()
 }
 </script>
 
 <template>
-    <fieldset class="copper-input" @focusout="leave" @keydown.enter="flush">
-        <legend class="copper-input__label text-caption text-medium-emphasis">{{ label }}</legend>
-        <div class="copper-input__fields">
-            <v-text-field
-                v-for="unit in UNITS"
-                :key="unit"
-                :model-value="fields[unit]"
-                :suffix="t(`money.${unit}`)"
-                :aria-label="`${label}: ${t(`copperInput.${unit}`)}`"
-                :maxlength="MAX_LENGTH[unit]"
-                :error="messages.length > 0"
-                inputmode="numeric"
-                density="compact"
+    <fieldset ref="root" class="copper-input" @focusin="focused = true" @focusout="leave" @keydown.enter="flush">
+        <v-input density="compact" hide-details>
+            <v-field
+                :label="label"
                 variant="outlined"
-                hide-details
-                @update:model-value="update(unit, $event)"
-            />
-        </div>
+                density="compact"
+                :dirty="filled"
+                :focused="focused"
+                :error="messages.length > 0"
+                @click="focusFirst"
+            >
+                <template #default="{ props: fieldProps }">
+                    <div :class="fieldProps.class" class="copper-input__fields">
+                        <label
+                            v-for="unit in UNITS"
+                            :key="unit"
+                            class="copper-input__unit"
+                            :class="`copper-input__unit--${unit}`"
+                        >
+                            <input
+                                :value="fields[unit]"
+                                :aria-label="`${ariaLabel ?? label}: ${t(`copperInput.${unit}`)}`"
+                                :maxlength="MAX_LENGTH[unit]"
+                                inputmode="numeric"
+                                placeholder="0"
+                                class="copper-input__input"
+                                :style="{ width: `${Math.max(fields[unit].length, 1) + 1}ch` }"
+                                @input="update(unit, $event)"
+                            />
+                            <span class="copper-input__suffix" :class="`copper-input__suffix--${unit}`">{{
+                                t(`money.${unit}`)
+                            }}</span>
+                        </label>
+                    </div>
+                </template>
+            </v-field>
+        </v-input>
         <p v-for="message in messages" :key="message" class="text-caption text-error mt-1" aria-live="polite">
             {{ message }}
         </p>
@@ -124,8 +161,44 @@ function update(unit: MoneyUnit, raw: string | null): void {
     min-width: 0;
 }
 .copper-input__fields {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* The label sits in the box until a field has a value or the focus. */
+    opacity: 0;
+    transition: opacity 0.15s;
+}
+.v-field--active .copper-input__fields {
+    opacity: 1;
+}
+.copper-input__unit {
+    display: flex;
+    align-items: baseline;
+    gap: 1px;
+    min-width: 0;
+}
+.copper-input__input {
+    min-width: 2ch;
+    max-width: 100%;
+    padding: 0;
+    text-align: right;
+    outline: none;
+    color: inherit;
+}
+.copper-input__input::placeholder {
+    color: rgb(var(--v-theme-on-surface));
+    opacity: 0.38;
+}
+.copper-input__suffix {
+    font-size: 0.85em;
+}
+.copper-input__suffix--gold {
+    color: rgb(var(--v-theme-money-gold));
+}
+.copper-input__suffix--silver {
+    color: rgb(var(--v-theme-money-silver));
+}
+.copper-input__suffix--copper {
+    color: rgb(var(--v-theme-money-copper));
 }
 </style>
