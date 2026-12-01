@@ -16,7 +16,7 @@ mod scan;
 use common::TestDb;
 use rauction_domain::{Copper, Listing, TimeLeft, Variant};
 use rauction_persistence::{ScanResult, Written};
-use scan::{listing, outcome_of, sales_detail, store, t0};
+use scan::{bulk, listing, outcome_of, sales_detail, store, t0};
 use time::{Duration, OffsetDateTime};
 
 fn hours(h: i64) -> OffsetDateTime {
@@ -169,5 +169,75 @@ async fn a_returning_listing_is_written_again_and_counted_as_updated() {
     assert_eq!(written(back), (counts(0, 1, 1), 0), "reactivated counts as updated");
     assert_eq!(outcome_of(&db, 1).await, (None, None), "active again");
     assert_eq!(seen(&db, 1).await, (t0(), hours(2)), "seen again now");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_drop_then_an_unchanged_scan_then_gone_counts_the_drop_once_and_measures_from_the_last_listing()
+ {
+    let db = TestDb::new().await;
+    store(&db, t0(), &[listing(1, 1, 10, 500, TimeLeft::Long), keeper()]).await;
+    let dropped = store(&db, hours(1), &[listing(1, 1, 6, 500, TimeLeft::Long), keeper()]).await;
+    let same = store(&db, hours(2), &[listing(1, 1, 6, 500, TimeLeft::Long), keeper()]).await;
+    assert_eq!(written(dropped).0, counts(0, 1, 1), "the drop rewrites the row");
+    assert_eq!(written(same).0, counts(0, 0, 2), "the scan after it does not");
+
+    // 90 minutes after the last snapshot that listed it (sold), 150 after its last change
+    // (that would be unknown for LONG).
+    let gone = hours(2) + Duration::minutes(90);
+    let result = store(&db, gone, &[keeper()]).await;
+
+    assert!(matches!(result, ScanResult::Stored { sold_est: 1, unknown: 0, .. }), "{result:?}");
+    assert_eq!(
+        sales_detail(&db).await,
+        vec![
+            (1, 4, 500, Some(1), "decrease".to_owned()),
+            (1, 6, 500, Some(1), "vanished".to_owned()),
+        ],
+        "the drop once, then the rest"
+    );
+    assert_eq!(seen(&db, 1).await, (t0(), hours(2)), "last sighting: the unchanged scan");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn after_a_gap_without_snapshots_the_close_measures_from_the_scan_before_the_gap() {
+    let db = TestDb::new().await;
+    let both = [listing(1, 1, 1, 500, TimeLeft::Long), listing(2, 2, 1, 900, TimeLeft::VeryLong)];
+    store(&db, t0(), &[both[0].clone(), both[1].clone(), keeper()]).await;
+    store(&db, hours(1), &[both[0].clone(), both[1].clone(), keeper()]).await;
+
+    // No snapshot for 11.5 hours, then both are gone: LONG is past its 2 hours (unknown), and
+    // VERY_LONG is still under its 12 hours from the scan before the gap (12.5 from the first).
+    let gone = hours(1) + Duration::minutes(690);
+    let result = store(&db, gone, &[keeper()]).await;
+
+    assert!(matches!(result, ScanResult::Stored { sold_est: 1, unknown: 1, .. }), "{result:?}");
+    assert_eq!(outcome_of(&db, 1).await.0.as_deref(), Some("unknown"), "LONG after the gap");
+    assert_eq!(outcome_of(&db, 2).await.0.as_deref(), Some("sold_est"), "VERY_LONG within 12 h");
+    assert_eq!(seen(&db, 1).await.1, hours(1), "last sighting before the gap");
+    assert_eq!(seen(&db, 2).await.1, hours(1), "last sighting before the gap");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn rejected_and_duplicate_snapshots_in_between_do_not_count_as_sightings() {
+    let db = TestDb::new().await;
+    let all = bulk(1200);
+    store(&db, t0(), &all).await;
+    let untouched = xmin(&db, 1).await;
+
+    assert_eq!(store(&db, t0(), &all).await, ScanResult::Duplicate, "the same publication again");
+    let rejected = store(&db, hours(1), &bulk(500)).await;
+    assert!(matches!(rejected, ScanResult::Rejected { .. }), "{rejected:?}");
+
+    // 150 minutes after the last stored snapshot: LONG listing 1200 is unknown. Measured from
+    // the rejected snapshot it would be 90 minutes and sold.
+    let result = store(&db, t0() + Duration::minutes(150), &all[..1199]).await;
+
+    assert!(matches!(result, ScanResult::Stored { sold_est: 0, unknown: 1, .. }), "{result:?}");
+    assert_eq!(written(result).0, counts(0, 0, 1199), "nothing rewritten");
+    assert_eq!(xmin(&db, 1).await, untouched, "listing 1 untouched through all of it");
+    assert_eq!(seen(&db, 1200).await.1, t0(), "last sighting: the stored snapshot");
     db.teardown().await;
 }
