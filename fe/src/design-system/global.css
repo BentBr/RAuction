@@ -18,3 +18,11 @@
     white-space: nowrap;
     border: 0;
 }
+
+/* Narrow screens: each row of a data table reads as a card, so the page never scrolls sideways. */
+.card-table .v-data-table__tr--mobile {
+    display: block;
+    margin-bottom: 12px;
+    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+}

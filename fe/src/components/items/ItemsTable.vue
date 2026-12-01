@@ -78,7 +78,7 @@ function changeSort(next: SortItem[]): void {
 
 <template>
     <v-data-table-server
-        class="items-table"
+        class="card-table"
         :headers="headers"
         :items="items"
         :items-length="total"

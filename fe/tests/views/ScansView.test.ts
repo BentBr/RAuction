@@ -62,6 +62,14 @@ describe('ScansView', () => {
         expect(wrapper.text()).not.toContain('no_snapshot')
     })
 
+    it('lays the log out as cards on narrow screens like the other tables', async () => {
+        respondWith([scan(1)])
+        const { wrapper } = await mountScans()
+        const table = wrapper.findComponent(VDataTableServer)
+        expect(table.props('mobileBreakpoint')).toBe('md')
+        expect(table.classes()).toContain('card-table')
+    })
+
     it('shows a status it does not know as it is', async () => {
         respondWith([scan(1, { status: 'paused', kind: 'bundles' })])
         const { wrapper } = await mountScans()

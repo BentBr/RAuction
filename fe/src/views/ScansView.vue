@@ -66,6 +66,8 @@ const headers = computed(() => [
                     @retry="retry()"
                 >
                     <v-data-table-server
+                        class="card-table"
+                        mobile-breakpoint="md"
                         :headers="headers"
                         :items="data?.items ?? []"
                         :items-length="data?.meta.total ?? 0"

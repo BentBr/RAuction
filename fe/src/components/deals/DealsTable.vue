@@ -45,7 +45,7 @@ function rowKey(deal: RulesetDeal): string {
 
 <template>
     <v-data-table-server
-        class="deals-table"
+        class="card-table"
         :headers="headers"
         :items="deals"
         :items-length="total"
@@ -111,13 +111,6 @@ function rowKey(deal: RulesetDeal): string {
 </template>
 
 <style scoped>
-/* Narrow screens: each deal reads as a card. */
-.deals-table :deep(.v-data-table__tr--mobile) {
-    display: block;
-    margin-bottom: 12px;
-    border: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
-    border-radius: 8px;
-}
 .deal-profit :deep(span) {
     color: rgb(var(--v-theme-success));
 }
