@@ -39,7 +39,7 @@ describe('sortable column headers', () => {
             }),
         )
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const { wrapper } = await mountApp(ItemsView, { route: '/items?sort=spread&desc=true' })
+        const { wrapper } = await mountApp(ItemsView, { route: '/items?sort=spread&desc=true&ruleset=pvp' })
         await flushPromises()
         const sorted = wrapper.findAll('thead th[aria-sort]')
         expect(sorted).toHaveLength(1)

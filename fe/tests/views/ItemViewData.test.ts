@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
+import { pageQuery } from '../helpers/mount'
 import { factionDetail, historyPoint, listing, rulesetItemDetail, variant } from '../helpers/fixtures'
 import { ALLIANCE, HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
 
@@ -60,7 +61,7 @@ describe('ItemView price history', () => {
             .find((button) => button.text() === 'Month')
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ range: 'month' })
+            expect(pageQuery(router)).toEqual({ range: 'month' })
         })
         await flushPromises()
         expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ range: 'month' })
@@ -69,7 +70,7 @@ describe('ItemView price history', () => {
             .find((button) => button.text() === 'Week')
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(pageQuery(router)).toEqual({})
         })
     })
 
@@ -269,7 +270,7 @@ describe('ItemView listings', () => {
         const { wrapper, router } = await mountItem()
         await wrapper.get('section[aria-label="Current listings"] .faction-toggle button').trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ faction: 'alliance' })
+            expect(pageQuery(router)).toEqual({ faction: 'alliance' })
         })
         await flushPromises()
         expect(callsTo(LISTINGS).at(-1)?.params.path['house_id']).toBe(ALLIANCE)
@@ -293,7 +294,7 @@ describe('ItemView listings', () => {
         const { wrapper, router } = await mountItem()
         await wrapper.get('button[aria-label="Next page"]').trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ page: '2' })
+            expect(pageQuery(router)).toEqual({ page: '2' })
         })
         await flushPromises()
         expect(callsTo(LISTINGS).at(-1)?.params.query).toMatchObject({ page: 2 })

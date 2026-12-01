@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useApplyTheme } from '@/composables/useApplyTheme'
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
 import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
+import { useRulesetUrl } from '@/composables/useRulesetUrl'
 
 import RulesetPicker from './RulesetPicker.vue'
 import ThemeSwitch from './ThemeSwitch.vue'
@@ -12,6 +13,7 @@ const { t } = useI18n()
 useDocumentTitle()
 useApplyTheme()
 useRulesetQueryReset()
+useRulesetUrl()
 
 const links = [
     { to: '/deals', label: 'nav.deals' },

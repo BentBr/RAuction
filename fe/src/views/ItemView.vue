@@ -13,7 +13,7 @@ import PriceHistory from '@/components/item/PriceHistory.vue'
 import VariantSelect from '@/components/item/VariantSelect.vue'
 import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
-import { useRulesetStore } from '@/stores/ruleset'
+import { useActiveRuleset } from '@/composables/useActiveRuleset'
 import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
@@ -22,10 +22,10 @@ import { useRoute } from 'vue-router'
 
 const { t } = useI18n()
 const route = useRoute()
-const store = useRulesetStore()
+const activeRuleset = useActiveRuleset()
 
 const itemId = computed(() => Number(route.params['itemId']))
-const query = useRulesetItem(() => store.rulesetKey, itemId)
+const query = useRulesetItem(activeRuleset, itemId)
 const item = computed(() => query.data.value)
 // An id the API cannot take is an item no ruleset knows.
 const unknown = computed(

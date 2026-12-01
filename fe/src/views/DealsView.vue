@@ -11,15 +11,15 @@ import DealFilters from '@/components/deals/DealFilters.vue'
 import DealsTable from '@/components/deals/DealsTable.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
 import { usePagination } from '@/composables/usePagination'
-import { useRulesetStore } from '@/stores/ruleset'
+import { useActiveRuleset } from '@/composables/useActiveRuleset'
 
 const { t } = useI18n()
-const store = useRulesetStore()
+const activeRuleset = useActiveRuleset()
 const { faction, settings } = useDealFilters()
 const { page, size } = usePagination()
 
 const query = computed(() => toDealQuery(faction.value, settings.value, page.value, size.value))
-const deals = useRulesetDeals(() => store.rulesetKey, query)
+const deals = useRulesetDeals(activeRuleset, query)
 const { data } = deals
 
 // The server knows the limits of the settings; its complaint about one belongs to that setting.

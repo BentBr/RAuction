@@ -59,8 +59,9 @@ describe('RulesetPicker', () => {
         const second = document.body.querySelectorAll('.v-list-item')[1]
         if (!(second instanceof HTMLElement)) throw new Error('missing option')
         second.click()
-        await flushPromises()
-        expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
+        await vi.waitFor(() => {
+            expect(useRulesetStore(pinia).rulesetKey).toBe('normal')
+        })
     })
 
     it('keeps the selection and reports it when the change cannot be made', async () => {
@@ -172,13 +173,13 @@ describe('AppShell ruleset change', () => {
 
     it('starts the new ruleset on its first page with its default faction and variant', async () => {
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const { router, pinia } = await mountApp(AppShell, {
+        const { wrapper, router } = await mountApp(AppShell, {
             route: '/scans?page=2&faction=horde&variant=b%3A5&size=25',
         })
         await flushPromises()
-        useRulesetStore(pinia).setRuleset('normal')
+        choose(wrapper, 'normal')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+            expect(router.currentRoute.value.query).toEqual({ size: '25', ruleset: 'normal' })
         })
     })
 
@@ -192,7 +193,7 @@ describe('AppShell ruleset change', () => {
         await flushPromises()
         choose(wrapper, 'normal')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+            expect(router.currentRoute.value.query).toEqual({ size: '25', ruleset: 'normal' })
         })
     })
 
@@ -204,7 +205,7 @@ describe('AppShell ruleset change', () => {
         await flushPromises()
         choose(wrapper, 'normal')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(router.currentRoute.value.query).toEqual({ ruleset: 'normal' })
         })
     })
 
@@ -216,7 +217,7 @@ describe('AppShell ruleset change', () => {
         await flushPromises()
         useRulesetStore(pinia).setRuleset('normal')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+            expect(router.currentRoute.value.query).toEqual({ size: '25', ruleset: 'pvp' })
         })
     })
 
@@ -227,7 +228,7 @@ describe('AppShell ruleset change', () => {
         get.mockClear()
         choose(wrapper, 'normal')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
+            expect(router.currentRoute.value.query).toEqual({ ruleset: 'normal' })
         })
         await flushPromises()
         const itemCalls = get.mock.calls.filter(([path]) => path === '/api/v1/rulesets/{key}/items')
@@ -240,10 +241,12 @@ describe('AppShell ruleset change', () => {
         const { router, pinia } = await mountApp(AppShell, { route: '/scans?page=2&faction=horde' })
         await flushPromises()
         expect(useRulesetStore(pinia).rulesetKey).toBe('pvp')
-        expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde' })
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde', ruleset: 'pvp' })
+        })
         useRulesetStore(pinia).setRuleset('pvp')
         await flushPromises()
-        expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde' })
+        expect(router.currentRoute.value.query).toEqual({ page: '2', faction: 'horde', ruleset: 'pvp' })
     })
 
     it('leaves a URL without ruleset keys alone', async () => {

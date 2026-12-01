@@ -53,8 +53,8 @@ const items = computed(() =>
 <template>
     <v-select
         class="ruleset-picker"
-        :aria-label="t('ruleset.label')"
-        :placeholder="t('ruleset.label')"
+        :label="t('ruleset.label')"
+        density="compact"
         :items="items"
         :model-value="store.rulesetKey"
         :loading="isPending"

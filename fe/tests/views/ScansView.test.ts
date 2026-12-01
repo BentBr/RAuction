@@ -4,12 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import type { Scan } from '@/api/types'
-import { useRulesetStore } from '@/stores/ruleset'
 import ScansView from '@/views/ScansView.vue'
 
 import { respondByPath } from '../helpers/api'
 import { ruleset, rulesetMarket, scan } from '../helpers/fixtures'
-import { mountApp } from '../helpers/mount'
+import { mountApp, withRuleset, pageQuery, switchRuleset } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
@@ -31,7 +30,7 @@ function scanParams(house: number, page = 1, size = 50) {
 
 async function mountScans(route = '/scans') {
     localStorage.setItem('rauction.ruleset', 'pvp')
-    const result = await mountApp(ScansView, { route })
+    const result = await mountApp(ScansView, { route: withRuleset(route, 'pvp') })
     await flushPromises()
     return result
 }
@@ -176,7 +175,7 @@ describe('ScansView', () => {
         const { wrapper, router } = await mountScans()
         await wrapper.get('button[aria-label="Next page"]').trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ page: '2' })
+            expect(pageQuery(router)).toEqual({ page: '2' })
         })
         await flushPromises()
         expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(110, 2))
@@ -187,7 +186,7 @@ describe('ScansView', () => {
         const { wrapper, router } = await mountScans('/scans?page=3')
         wrapper.findComponent(VDataTableServer).vm.$emit('update:itemsPerPage', 25)
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+            expect(pageQuery(router)).toEqual({ size: '25' })
         })
         await flushPromises()
         expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(110, 1, 25))
@@ -208,7 +207,7 @@ describe('ScansView', () => {
     it('asks to select a ruleset when the stored one is not listed', async () => {
         respondWith([scan(1)])
         localStorage.setItem('rauction.ruleset', 'gone')
-        const { wrapper } = await mountApp(ScansView, { route: '/scans' })
+        const { wrapper } = await mountApp(ScansView, { route: withRuleset('/scans', 'gone') })
         await flushPromises()
         expect(scanCalls()).toHaveLength(0)
         expect(wrapper.text()).toContain('Select a ruleset')
@@ -254,7 +253,7 @@ describe('ScansView faction toggle', () => {
         const { wrapper, router } = await mountScans('/scans?page=2')
         await buttons(wrapper)[1]?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ faction: 'horde' })
+            expect(pageQuery(router)).toEqual({ faction: 'horde' })
         })
         await flushPromises()
         expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(113))
@@ -265,7 +264,7 @@ describe('ScansView faction toggle', () => {
         const { wrapper, router } = await mountScans('/scans?faction=horde')
         await buttons(wrapper)[0]?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ faction: 'alliance' })
+            expect(pageQuery(router)).toEqual({ faction: 'alliance' })
         })
     })
 
@@ -290,7 +289,7 @@ describe('ScansView faction toggle', () => {
         expect(horde?.attributes('tabindex')).not.toBe('-1')
         await horde?.trigger('click')
         await flushPromises()
-        expect(router.currentRoute.value.query).toEqual({})
+        expect(pageQuery(router)).toEqual({})
         expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(110))
     })
 
@@ -379,8 +378,8 @@ describe('ScansView faction toggle', () => {
             ],
         })
         respondByPath(get, { rulesets: [pvp, normal], scans: [scan(1)] })
-        const { pinia } = await mountScans()
-        useRulesetStore(pinia).setRuleset('normal')
+        const mounted = await mountScans()
+        await switchRuleset(mounted, 'normal')
         await flushPromises()
         expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(111))
     })

@@ -6,7 +6,7 @@ import type { HistoryPoint, Listing, RulesetItemDetail } from '@/api/types'
 import ItemView from '@/views/ItemView.vue'
 
 import { factionDetail, rulesetItemDetail } from './fixtures'
-import { mountApp } from './mount'
+import { mountApp, withRuleset } from './mount'
 
 export const ITEM = '/api/v1/rulesets/{key}/items/{item_id}'
 export const HISTORY = '/api/v1/markets/{house_id}/items/{item_id}/history'
@@ -79,7 +79,7 @@ export function itemPage(get: Mock) {
 
     async function mountItem(route = '/items/42', rulesetKey: string | null = 'pvp') {
         if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
-        const result = await mountApp(ItemView, { route })
+        const result = await mountApp(ItemView, { route: rulesetKey === null ? route : withRuleset(route, rulesetKey) })
         await flushPromises()
         return result
     }

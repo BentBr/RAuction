@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
+import { pageQuery } from '../helpers/mount'
 import { factionDetail, rulesetItemDetail, variant } from '../helpers/fixtures'
 import { HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
 
@@ -168,11 +169,11 @@ describe('ItemView variants', () => {
         await flushPromises()
         wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } }).vm.$emit('update:modelValue', 'b:5')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ variant: 'b:5' })
+            expect(pageQuery(router)).toEqual({ variant: 'b:5' })
         })
         await wrapper.findAll('[aria-label="Time range"] button')[2]?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.fullPath).toBe('/items/2?variant=b:5&range=month')
+            expect(router.currentRoute.value.fullPath).toBe('/items/2?ruleset=pvp&variant=b:5&range=month')
         })
     })
 
@@ -195,13 +196,13 @@ describe('ItemView variants', () => {
         const select = wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } })
         select.vm.$emit('update:modelValue', 'b:5')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ variant: 'b:5' })
+            expect(pageQuery(router)).toEqual({ variant: 'b:5' })
         })
         await flushPromises()
         expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ variant: 'b:5' })
         select.vm.$emit('update:modelValue', '')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ variant: '' })
+            expect(pageQuery(router)).toEqual({ variant: '' })
         })
     })
 })
