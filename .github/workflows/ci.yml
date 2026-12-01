@@ -89,7 +89,7 @@ jobs:
               env:
                   BRANCH_NAME: ${{ github.head_ref }}
               run: |
-                  regex='^(main|master|develop|dependabot(--|/).+|(feat|fix|hotfix|chore|docs|refactor|perf|test|build|ci|style|revert)/[a-z0-9][a-z0-9._-]*)$'
+                  regex='^(main|master|develop|dependabot(--|/).+|release-please--.+|(feat|fix|hotfix|chore|docs|refactor|perf|test|build|ci|style|revert)/[a-z0-9][a-z0-9._-]*)$'
                   if [[ ! "$BRANCH_NAME" =~ $regex ]]; then
                       echo "::error::Branch name '$BRANCH_NAME' does not follow the naming convention."
                       echo ""
@@ -97,7 +97,7 @@ jobs:
                       echo "Types: feat, fix, hotfix, chore, docs, refactor, perf, test, build, ci, style, revert"
                       echo "Description: lowercase alphanumeric + . _ - (must start alphanumeric; no uppercase)"
                       echo ""
-                      echo "Exempt branches: main, master, develop, dependabot/*"
+                      echo "Exempt branches: main, master, develop, dependabot/*, release-please--*"
                       exit 1
                   fi
                   echo "Branch name '$BRANCH_NAME' is valid"
