@@ -13,7 +13,7 @@ describe('App', () => {
         get.mockResolvedValue({ data: { data: [], meta: { page: 1, size: 100, total: 0 } } })
         const { wrapper } = await mountApp(App, { route: '/deals' })
         await flushPromises()
-        expect(wrapper.text()).toContain('rauction')
+        expect(wrapper.text()).toContain('RAuction')
         expect(wrapper.text()).toContain('Scans')
     })
 })

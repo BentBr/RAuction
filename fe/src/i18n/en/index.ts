@@ -11,6 +11,7 @@ import items from './items'
 import money from './money'
 import ruleset from './ruleset'
 import scans from './scans'
+import status from './status'
 import theme from './theme'
 import tooltip from './tooltip'
 import variant from './variant'
@@ -29,6 +30,7 @@ export default {
     ...money,
     ...ruleset,
     ...scans,
+    ...status,
     ...theme,
     ...tooltip,
     ...variant,

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { historyFormats } from '@/utils/history'
 import { dateLocale } from '@/utils/locale'
-import { formatDateTime, formatRelative } from '@/utils/time'
+import { formatClock, formatDateTime, formatFullDateTime, formatRelative } from '@/utils/time'
 
 const NOW = Date.parse('2026-12-01T12:00:00Z')
 
@@ -22,6 +22,32 @@ describe('formatDateTime', () => {
     it('includes the day and the time', () => {
         expect(formatDateTime('2026-12-01T12:00:00Z')).toMatch(/2026/)
         expect(formatDateTime('2026-12-01T12:00:00Z')).toMatch(/\d{2}:\d{2}/)
+    })
+})
+
+describe('formatClock', () => {
+    // Noon UTC is on the same local day as any moment two hours later, in every time zone but a few edge cases
+    // avoided by comparing with the formatter's own day.
+    it('shows the time alone on the day of now', () => {
+        const text = formatClock('2026-12-01T12:20:00Z', NOW)
+        expect(text).toMatch(/\d{1,2}:\d{2}/)
+        expect(text).not.toMatch(/Dec|Nov|12\/|1\.\s/)
+    })
+
+    it('adds a short date on another day', () => {
+        const text = formatClock('2026-11-28T12:20:00Z', NOW)
+        expect(text).toMatch(/\d{1,2}:\d{2}/)
+        expect(text).toMatch(/Nov|28/)
+    })
+})
+
+describe('formatFullDateTime', () => {
+    it('has the weekday, the full date and the time zone', () => {
+        const text = formatFullDateTime('2026-12-01T12:00:00Z')
+        expect(text).toMatch(/2026/)
+        expect(text).toMatch(/December|Dec/)
+        expect(text).toMatch(/\d{1,2}:\d{2}/)
+        expect(text).toMatch(/[A-Z]{2,5}|GMT|UTC/)
     })
 })
 

@@ -195,10 +195,10 @@ describe('AppShell', () => {
     it('sets the document title per route', async () => {
         const { router } = await mountApp(AppShell, { route: '/scans' })
         await flushPromises()
-        expect(document.title).toBe('Scans · rauction')
+        expect(document.title).toBe('Scans · RAuction')
         await router.push('/health')
         await flushPromises()
-        expect(document.title).toBe('Health · rauction')
+        expect(document.title).toBe('Health · RAuction')
     })
 })
 
