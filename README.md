@@ -331,6 +331,12 @@ run with `cargo test -p rauction-arch-tests`.
 - `.githooks/pre-push`: rustfmt, clippy (pedantic and nursery denied), arch tests, workspace
   tests in Docker, cargo-machete, file size, and the frontend checks (format, lint, knip, typecheck,
   tests) in the node container. Never skip it with `--no-verify`.
+  Host `cargo` is used only on machines carrying the IT dev-machine marker file
+  (`/Library/Application Support/ClaudeCode/dev-machine` on macOS, `/etc/claude-code/dev-machine` on
+  Linux); the hook only tests that the file exists. Without it, rustfmt, clippy, the arch tests and
+  cargo-machete (pinned, installed into the `rust` service's target volume on first use) run in the
+  compose `rust` service with the same flags. `RAUCTION_HOOK_DOCKER=1` forces the container path on a
+  marked machine.
 - CI (`.github/workflows/ci.yml`): the same gates plus cargo-deny, commit and branch name checks
   the OpenAPI drift check, `backend-images` (builds the migrator, scanner and api Dockerfiles without pushing, so a broken `--locked` build fails on the pull request; `fe-image` does the same for the frontend), the frontend jobs (format, lint, knip, typecheck, tests, build, coverage with a
   90 % gate; the types are generated from `fe/openapi.json` first) and infrastructure validation (yamllint, actionlint, hadolint,
