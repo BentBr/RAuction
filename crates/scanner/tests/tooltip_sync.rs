@@ -445,3 +445,21 @@ async fn a_name_lookup_that_stores_a_tooltip_clears_the_failed_tooltip_lookup_of
     assert_eq!(failures, Some(0), "the stored tooltip makes the earlier failure obsolete");
     test_db.teardown().await;
 }
+
+#[tokio::test]
+async fn throttling_errors_in_between_neither_count_as_item_errors_nor_reset_them() {
+    let ids: Vec<i32> = (1..=130).collect();
+    let (test_db, db) = setup(&ids).await;
+    let mut source = FakeCatalogue::new(130);
+    source.tooltip_errors.extend(ids.iter().map(|id| (*id, SourceError::Status(403))));
+    // Four single 429s among the refusals: far from five in a row.
+    for id in [20, 40, 60, 80] {
+        source.tooltip_errors.insert(id, SourceError::Status(429));
+    }
+
+    sync_at(&db, &source, 0).await;
+
+    // 100 refusals, but the four throttled items are not among them: the pass ends at item 104.
+    assert_eq!(calls(&source).len(), 104, "the limit counts the refusals only");
+    test_db.teardown().await;
+}

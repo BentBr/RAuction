@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError, Tooltip};
+use rauction_domain::{CatalogueSource, Clock, ItemId, MonotonicClock, SourceError, Tooltip};
 use rauction_persistence::Db;
 use rauction_persistence::catalogue::{
     items_due_for_name_check, items_to_resolve, record_lookup_failed, record_name_checked,
@@ -30,7 +30,8 @@ pub(crate) const BATCH: usize = 200;
 const RETRY_AFTER: time::Duration = time::Duration::days(rauction_domain::LOOKUP_RETRY_DAYS);
 
 /// A pass ends for this sync after this many failed requests in a row that say the service
-/// is unavailable or throttling ([`SourceError::is_throttling`]): Blizzard answering 429 or 5xx
+/// is unavailable or throttling ([`SourceError::is_throttling`]: connection and timeout errors,
+/// HTTP 408, 429 and 5xx): Blizzard answering with one of them
 /// would otherwise be asked thousands more times. An error of one item leaves this count alone.
 pub(crate) const MAX_CONSECUTIVE_FAILURES: u32 = 5;
 
@@ -164,6 +165,7 @@ pub(crate) async fn run_pass(
     db: &Db,
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
+    monotonic: &dyn MonotonicClock,
     pause: Duration,
     stop: &Shutdown,
     pass: Pass,
@@ -174,10 +176,11 @@ pub(crate) async fn run_pass(
         Pass::Recheck { .. } => Attempts::new(LookupKind::Recheck, "name re-check"),
     };
     let mut resolved = Resolved::default();
-    let mut progress = Progress::start(match pass {
+    let pass_name = match pass {
         Pass::Missing => "name",
         Pass::Recheck { .. } => "name re-check",
-    });
+    };
+    let mut progress = Progress::start(pass_name, monotonic);
     loop {
         let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
         let batch: Vec<ItemId> = due(db, clock.now(), pass, limit)

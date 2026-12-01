@@ -4,13 +4,16 @@
 use std::sync::Arc;
 
 use rauction_blizzard::BlizzardClient;
-use rauction_domain::{AuctionSource, CatalogueSource, Clock, Schedule, SystemClock};
+use rauction_domain::{
+    AuctionSource, CatalogueSource, Clock, Schedule, SystemClock, SystemMonotonic,
+};
 use rauction_persistence::{Db, ensure_installation};
+use time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::watch;
 use tracing::{debug, error, info};
 
-use crate::catalogue_loop::{CatalogueTiming, catalogue_loop};
+use crate::catalogue_loop::{CatalogueClocks, CatalogueTiming, catalogue_loop};
 use crate::catalogue_sync::CatalogueSettings;
 use crate::error::ScannerError;
 use crate::prune::{PruneLimits, prune_loop};
@@ -78,7 +81,7 @@ pub async fn serve(settings: Settings, mut stop: Shutdown) -> Result<(), Scanner
     let catalogue = tokio::spawn(catalogue_loop(
         db.clone(),
         catalogue_source,
-        Arc::clone(&clock),
+        CatalogueClocks { wall: Arc::clone(&clock), monotonic: Arc::new(SystemMonotonic::new()) },
         CatalogueSettings {
             lookups_per_second: settings.scan.item_lookups_per_second,
             recheck_days: settings.scan.item_fallback_recheck_days,
@@ -140,7 +143,7 @@ async fn scan_loop(
         let report = scanner.run_due(db, &stop).await;
         round_done.send_replace(true);
         let elapsed = clock.now().unix_timestamp().saturating_sub(started.unix_timestamp());
-        match logger.decide(&report, clock.now()) {
+        match logger.decide(&report, clock.now(), scanner.oldest_publication()) {
             RoundLog::Info => info!(
                 stored = report.stored, unchanged = report.unchanged, failed = report.failed,
                 rejected = report.rejected, elapsed_secs = elapsed,
@@ -150,8 +153,9 @@ async fn scan_loop(
                 unchanged = report.unchanged, elapsed_secs = elapsed,
                 next_check = ?scanner.next_wake(), "scan round, nothing new"
             ),
-            RoundLog::Summary { checks } => info!(
+            RoundLog::Summary { checks, oldest_publication_age } => info!(
                 checks,
+                oldest_publication_age_secs = oldest_publication_age.map(Duration::whole_seconds),
                 next_expected_publication = ?scanner.next_expected_publication(),
                 "{checks} checks since the last summary, all unchanged"
             ),

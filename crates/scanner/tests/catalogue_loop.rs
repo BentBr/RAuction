@@ -19,10 +19,12 @@ use std::time::Duration;
 
 use db::TestDb;
 use fake_catalogue::FakeCatalogue;
-use rauction_domain::{CatalogueSource, Clock, FixedClock, HouseId, SnapshotKind, SourceError};
+use rauction_domain::{
+    CatalogueSource, FixedClock, HouseId, SnapshotKind, SourceError, SystemMonotonic,
+};
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{
-    CatalogueSettings, CatalogueTiming, Shutdown, ShutdownTrigger, catalogue_loop,
+    CatalogueClocks, CatalogueSettings, CatalogueTiming, Shutdown, ShutdownTrigger, catalogue_loop,
 };
 use time::OffsetDateTime;
 use time::macros::datetime;
@@ -77,7 +79,10 @@ async fn start_with(timing: CatalogueTiming, setup: Setup) -> Running {
     let (trigger, stop) = Shutdown::channel();
     let settings =
         CatalogueSettings { lookups_per_second: 1000, recheck_days: 30, tooltip_recheck_days: 90 };
-    let clock: Arc<dyn Clock> = Arc::new(FixedClock::new(NOW));
+    let clocks = CatalogueClocks {
+        wall: Arc::new(FixedClock::new(NOW)),
+        monotonic: Arc::new(SystemMonotonic::new()),
+    };
     let shared = Arc::clone(&source);
     let as_source: Arc<dyn CatalogueSource> = shared;
     let pending = Running {
@@ -94,7 +99,7 @@ async fn start_with(timing: CatalogueTiming, setup: Setup) -> Running {
     let handle = tokio::spawn(catalogue_loop(
         db.clone(),
         as_source,
-        clock,
+        clocks,
         settings,
         timing,
         first_round,

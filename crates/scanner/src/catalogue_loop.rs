@@ -3,13 +3,15 @@
 //! The search part of a sync needs no listings and runs at once. The passes on listed items (names
 //! the search missed, fallback re-checks, tooltips, icons) have nothing to work on before the first
 //! scan round has stored its listings, so the first sync waits for that round, for a bounded time
-//! (a failing or very slow round does not hold the catalogue back). A sync that found no listing at
-//! all is repeated soon instead of after the whole period.
+//! (a failing or very slow round does not hold the catalogue back); when listings are already stored
+//! (a restart) it does not wait at all. A sync that found no listing is followed soon, not after
+//! the whole period, by the passes on listed items only: the search is not repeated before the
+//! period is over or a search failed.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use rauction_domain::{CatalogueSource, Clock};
+use rauction_domain::{CatalogueSource, Clock, MonotonicClock};
 use rauction_persistence::Db;
 use rauction_persistence::catalogue::has_active_listings;
 use tokio::sync::watch;
@@ -42,12 +44,20 @@ impl CatalogueTiming {
     };
 }
 
+/// The two clocks of the loop: the wall clock for stored times and the monotonic one for how
+/// long a pass has been running.
+#[derive(Debug, Clone)]
+pub struct CatalogueClocks {
+    pub wall: Arc<dyn Clock>,
+    pub monotonic: Arc<dyn MonotonicClock>,
+}
+
 /// Sync the catalogue until `stop`. `first_round` turns true once the first scan round has
 /// finished (also when it failed).
 pub async fn catalogue_loop(
     db: Db,
     source: Arc<dyn CatalogueSource>,
-    clock: Arc<dyn Clock>,
+    clocks: CatalogueClocks,
     settings: CatalogueSettings,
     timing: CatalogueTiming,
     mut first_round: watch::Receiver<bool>,
@@ -58,7 +68,7 @@ pub async fn catalogue_loop(
         let wait = sync_once(
             &db,
             &*source,
-            &*clock,
+            &clocks,
             &settings,
             timing,
             &mut first_round,
@@ -94,7 +104,7 @@ struct Cycle {
 async fn sync_once(
     db: &Db,
     source: &dyn CatalogueSource,
-    clock: &dyn Clock,
+    clocks: &CatalogueClocks,
     settings: &CatalogueSettings,
     timing: CatalogueTiming,
     first_round: &mut watch::Receiver<bool>,
@@ -104,7 +114,7 @@ async fn sync_once(
     let mut searched = 0;
     let mut failed = false;
     if cycle.search_due {
-        match sync_search(db, source, clock, stop).await {
+        match sync_search(db, source, &*clocks.wall, &*clocks.monotonic, stop).await {
             Ok(stored) => {
                 searched = stored;
                 cycle.search_due = false;
@@ -117,7 +127,11 @@ async fn sync_once(
     }
     if !cycle.gate_open {
         // Listings that are already stored (a restart) need no fresh scan round.
-        if !has_active_listings(db).await.unwrap_or(false) {
+        let listed = has_active_listings(db).await.unwrap_or_else(|e| {
+            warn!(error = %e, "could not tell whether listings are stored, waiting for the first scan round");
+            false
+        });
+        if !listed {
             wait_for_first_round(first_round, timing.first_round_wait, stop).await;
         }
         cycle.gate_open = true;
@@ -125,7 +139,8 @@ async fn sync_once(
     if stop.is_requested() {
         return timing.period;
     }
-    match sync_listed(db, source, clock, settings, searched, stop).await {
+    match sync_listed(db, source, &*clocks.wall, &*clocks.monotonic, settings, searched, stop).await
+    {
         Err(e) => {
             error!(error = %e, "catalogue sync failed, retrying later");
             timing.retry

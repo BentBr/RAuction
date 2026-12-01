@@ -99,6 +99,13 @@ impl Scanner {
             .min()
     }
 
+    /// The oldest of the newest publication times known per endpoint: the staleness of the
+    /// house that has gone longest without new data. `None` before any endpoint has published.
+    #[must_use]
+    pub fn oldest_publication(&self) -> Option<OffsetDateTime> {
+        self.states.values().filter_map(|s| s.seen).min()
+    }
+
     /// How long the loop may sleep: until the earliest next check, at least one
     /// second (also when nothing is scheduled yet).
     #[must_use]

@@ -18,7 +18,7 @@ mod shutdown;
 mod tooltip_sync;
 
 pub use app::{run, serve};
-pub use catalogue_loop::{CatalogueTiming, catalogue_loop};
+pub use catalogue_loop::{CatalogueClocks, CatalogueTiming, catalogue_loop};
 pub use catalogue_sync::{CatalogueSettings, ListedSync, sync_catalogue, sync_listed, sync_search};
 pub use error::ScannerError;
 pub use prune::{PruneLimits, PruneRun, prune, prune_due, prune_loop};

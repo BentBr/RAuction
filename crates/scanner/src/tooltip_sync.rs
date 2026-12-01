@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
+use rauction_domain::{CatalogueSource, Clock, ItemId, MonotonicClock, SourceError};
 use rauction_persistence::Db;
 use rauction_persistence::lookup_failures::LookupKind;
 use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip};
@@ -55,6 +55,7 @@ pub(crate) async fn run_tooltip_pass(
     db: &Db,
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
+    monotonic: &dyn MonotonicClock,
     pause: Duration,
     stop: &Shutdown,
     periods: TooltipPeriods,
@@ -63,7 +64,7 @@ pub(crate) async fn run_tooltip_pass(
     let mut attempts = Attempts::new(LookupKind::Tooltip, "item tooltip");
     let mut counts = TooltipCounts::default();
     let mut throttled = false;
-    let mut progress = Progress::start("item tooltip");
+    let mut progress = Progress::start("item tooltip", monotonic);
     'batches: loop {
         let now = clock.now();
         let bounds = TooltipBounds {

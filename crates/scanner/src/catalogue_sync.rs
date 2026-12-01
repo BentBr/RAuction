@@ -5,7 +5,9 @@
 use std::collections::HashSet;
 use std::time::Duration;
 
-use rauction_domain::{CatalogueSource, Clock, ItemId, SourceError};
+use rauction_domain::{
+    CatalogueSource, Clock, ItemId, MonotonicClock, SourceError, SystemMonotonic,
+};
 use rauction_persistence::Db;
 use rauction_persistence::catalogue::{
     has_active_listings, items_missing_icon, set_icon, upsert_classes, upsert_items,
@@ -56,8 +58,9 @@ pub async fn sync_catalogue(
         return Ok(0);
     }
     let settings = CatalogueSettings { lookups_per_second, recheck_days, tooltip_recheck_days };
-    let searched = sync_search(db, source, clock, stop).await?;
-    let listed = sync_listed(db, source, clock, &settings, searched, stop).await?;
+    let monotonic = SystemMonotonic::new();
+    let searched = sync_search(db, source, clock, &monotonic, stop).await?;
+    let listed = sync_listed(db, source, clock, &monotonic, &settings, searched, stop).await?;
     Ok(searched.saturating_add(listed.found))
 }
 
@@ -91,13 +94,14 @@ pub async fn sync_search(
     db: &Db,
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
+    monotonic: &dyn MonotonicClock,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     if stop.is_requested() {
         return Ok(0);
     }
     upsert_classes(db, &source.classes().await?).await?;
-    sync_items(db, source, clock, stop).await
+    sync_items(db, source, clock, monotonic, stop).await
 }
 
 /// The second part of the sync, which works on listed items.
@@ -112,21 +116,22 @@ pub async fn sync_listed(
     db: &Db,
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
+    monotonic: &dyn MonotonicClock,
     settings: &CatalogueSettings,
     searched: u64,
     stop: &Shutdown,
 ) -> Result<ListedSync, ScannerError> {
     let had_listings = has_active_listings(db).await?;
     let pause = lookup_pause(settings.lookups_per_second);
-    let looked_up = run_pass(db, source, clock, pause, stop, Pass::Missing).await?;
+    let looked_up = run_pass(db, source, clock, monotonic, pause, stop, Pass::Missing).await?;
     let recheck = Pass::Recheck { days: settings.recheck_days };
-    let rechecked = run_pass(db, source, clock, pause, stop, recheck).await?;
+    let rechecked = run_pass(db, source, clock, monotonic, pause, stop, recheck).await?;
     let periods = TooltipPeriods {
         classic_days: settings.recheck_days,
         forever_days: settings.tooltip_recheck_days,
     };
-    run_tooltip_pass(db, source, clock, pause, stop, periods).await?;
-    let icons = sync_icons(db, source, clock, pause, stop).await?;
+    run_tooltip_pass(db, source, clock, monotonic, pause, stop, periods).await?;
+    let icons = sync_icons(db, source, clock, monotonic, pause, stop).await?;
     info!(
         items = searched,
         looked_up = looked_up.found,
@@ -144,11 +149,12 @@ async fn sync_items(
     db: &Db,
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
+    monotonic: &dyn MonotonicClock,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     let mut after = ItemId(0);
     let mut stored = 0_u64;
-    let mut progress = Progress::start("catalogue search");
+    let mut progress = Progress::start("catalogue search", monotonic);
     while !stop.is_requested() {
         let page = source.item_page(after).await?;
         let Some(highest) = page.iter().map(|item| item.id).max() else {
@@ -176,13 +182,14 @@ async fn sync_icons(
     db: &Db,
     source: &dyn CatalogueSource,
     clock: &dyn Clock,
+    monotonic: &dyn MonotonicClock,
     pause: Duration,
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
     let mut attempts = Attempts::new(LookupKind::Icon, "icon");
     let mut resolved = 0_u64;
-    let mut progress = Progress::start("icon");
+    let mut progress = Progress::start("icon", monotonic);
     loop {
         let limit = i64::try_from(ICON_BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
         let batch: Vec<ItemId> = items_missing_icon(db, retry_before(clock.now()), limit)
