@@ -56,19 +56,44 @@ describe('app header', () => {
         expect(health.wrapper.find('.ruleset-status').exists()).toBe(false)
     })
 
-    it('keeps the title centred at every width: the same three columns on a phone, no offset', () => {
-        const phone = source.slice(source.indexOf('@media (max-width: 959px)'))
-        expect(source.slice(0, source.indexOf('@media'))).toMatch(
-            /grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/,
-        )
-        expect(phone).not.toMatch(/grid-template-columns/)
-        expect(phone).not.toMatch(/padding-left/)
-        expect(phone).not.toMatch(/justify-self/)
+    it('keeps the title centred at every width: the same three columns, no offset', () => {
+        const base = source.slice(0, source.indexOf('@media'))
+        expect(base).toMatch(/grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/)
+        const queries = source.slice(source.indexOf('@media'))
+        expect(queries).not.toMatch(/grid-template-columns/)
+        expect(queries).not.toMatch(/\.app-header__brand/)
+        expect(queries).not.toMatch(/padding-left/)
     })
 
-    it('lets the ruleset picker shrink and ellipsises a long name', () => {
-        expect(pickerSource).toMatch(/\.ruleset-picker \{\s*min-width: 0/)
-        expect(pickerSource).toMatch(/text-overflow: ellipsis/)
+    it('gives the picker a full-width row of its own on a phone, between the title and the navigation', () => {
+        const phone = source.slice(source.indexOf('@media (max-width: 599px)'))
+        expect(phone).toMatch(/grid-template-areas:\s*'\. brand theme'\s*'picker picker picker'\s*'nav nav nav'/)
+        expect(phone).toMatch(/\.app-header__tools \{[^}]*display: contents/)
+        expect(phone).not.toMatch(/max-width: 280px|text-overflow/)
+    })
+
+    it('shortens the picker, with an ellipsis, only where it shares a row with the title', () => {
+        const shared = source.slice(source.indexOf('@media (min-width: 600px)'))
+        expect(shared).toMatch(/\.app-header__picker \{[^}]*min-width: 0/)
+        expect(shared).toMatch(/\.app-header__picker \{[^}]*max-width: 280px/)
+        expect(shared).toMatch(/text-overflow: ellipsis/)
+        expect(pickerSource).not.toMatch(/max-width|text-overflow/)
+    })
+
+    it('keeps the focus order: navigation, title, picker, theme switch, with no positive tabindex', async () => {
+        const { wrapper } = await mountShell()
+        const header = wrapper.get('.app-header').element
+        const stops = [...header.querySelectorAll<HTMLElement>('a[href], input, button')]
+        const names = stops.map((stop) =>
+            stop.matches('nav a, nav button') ? 'nav' : stop.matches('.app-header__title') ? 'title' : stop.tagName,
+        )
+        expect(names.indexOf('nav')).toBe(0)
+        expect(names.lastIndexOf('nav')).toBeLessThan(names.indexOf('title'))
+        expect(names.indexOf('title')).toBeLessThan(names.indexOf('INPUT'))
+        expect(names.indexOf('INPUT')).toBeLessThan(names.indexOf('BUTTON', names.indexOf('INPUT')))
+        for (const stop of header.querySelectorAll('[tabindex]')) {
+            expect(Number(stop.getAttribute('tabindex'))).toBeLessThanOrEqual(0)
+        }
     })
 
     it('moves the navigation to its own row and hides the tagline on a narrow screen', () => {

@@ -9,7 +9,9 @@ import ThemeSwitch from './ThemeSwitch.vue'
 /**
  * The app bar in three parts: the navigation on the left, the title (a link to the start page) with
  * its tagline in the middle, the ruleset picker and theme switch on the right. On a narrow screen the
- * title stays centred on the first row and the navigation moves to a row of its own below.
+ * title stays centred on the first row and the navigation moves to a row of its own below. On a phone
+ * the picker gets a full-width row of its own too, so the whole ruleset name shows; the order in the
+ * document (navigation, title, picker, theme switch) is the focus order at every width.
  */
 const { t } = useI18n()
 const rulesetTo = useRulesetTo()
@@ -35,8 +37,8 @@ const links = [
                 <p class="app-header__tagline text-caption text-medium-emphasis">{{ t('app.tagline') }}</p>
             </div>
             <div class="app-header__tools">
-                <RulesetPicker />
-                <ThemeSwitch />
+                <RulesetPicker class="app-header__picker" />
+                <ThemeSwitch class="app-header__theme" />
             </div>
         </div>
     </header>
@@ -88,6 +90,18 @@ const links = [
     gap: 4px;
     min-width: 0;
 }
+@media (min-width: 600px) {
+    /* Sharing a row with the title, the picker gives way and shortens a long name. */
+    .app-header__picker {
+        min-width: 0;
+        max-width: 280px;
+    }
+    .app-header__picker :deep(.v-select__selection-text) {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
 @media (max-width: 959px) {
     .app-header__grid {
         grid-template-areas:
@@ -101,6 +115,26 @@ const links = [
     .app-header__nav {
         justify-content: center;
         flex-wrap: wrap;
+    }
+}
+@media (max-width: 599px) {
+    /* The picker and the theme switch become grid items of their own: the picker spans a row, the
+       theme switch sits at the right edge of the title's row. */
+    .app-header__grid {
+        grid-template-areas:
+            '. brand theme'
+            'picker picker picker'
+            'nav nav nav';
+    }
+    .app-header__tools {
+        display: contents;
+    }
+    .app-header__picker {
+        grid-area: picker;
+    }
+    .app-header__theme {
+        grid-area: theme;
+        justify-self: end;
     }
 }
 </style>
