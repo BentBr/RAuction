@@ -93,14 +93,21 @@ Windows are configurable; the scanner prunes daily, in batches.
 
 ## API and frontend
 
-Read-only JSON under `/api/v1`: `/health`, `/markets`, `/categories`, `/markets/{id}/items`,
-`.../items/{item_id}`, `.../listings`, `.../history`, `/markets/{id}/deals`, `/markets/{id}/scans`.
-Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper.
+Read-only JSON under `/api/v1` (`rauction-api`): `/health` (version, database, age of the newest
+successful scan), `/markets` (listing counts and times per kind, `empty`), `/categories`,
+`/markets/{id}/items`, `.../items/{item_id}` (with variants), `.../listings`, `.../history`,
+`/markets/{id}/deals` and `/markets/{id}/scans`. Success is `{ data, meta? }` with
+`meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
+`{ error: { code, message, param? } }`. The item list has one row per item: the cheapest variant's
+price but quantity and sold per day over all variants. Suggested buys are scored in the API from
+`deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
+Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
+`fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper.
 
 ## Compose services
 
 `postgres` (18-alpine, volume `pgdata`, published on loopback), the `rust` tooling service (profile
-`tools`), `migrator` (runs once) and `scanner`. Config: `.env` from `.env.example`; only
+`tools`), `migrator` (runs once), `scanner` and `api` (port 8080, no host port, no Blizzard secret). Config: `.env` from `.env.example`; only
 `rauction-config` reads it.
 
 Local routing: every service joins the `rauction` network as `<service>.rauction.docker`

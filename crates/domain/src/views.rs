@@ -3,7 +3,7 @@
 
 use time::OffsetDateTime;
 
-use crate::{ItemId, ScanId, Variant};
+use crate::{HouseId, ItemId, ScanId, Variant};
 
 /// The largest page the read queries serve.
 pub const MAX_PAGE_SIZE: u32 = 100;
@@ -146,6 +146,32 @@ pub struct ScanRow {
     /// `ok`, `failed` or `rejected`.
     pub status: String,
     pub error: Option<String>,
+}
+
+/// One market with its scan bookkeeping and listing counts.
+///
+/// The listing counts are those of the newest stored `ok` scan of each kind
+/// (0 when there is none); the times are those the scanner recorded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MarketOverview {
+    pub house_id: HouseId,
+    pub name: String,
+    pub items_listing_count: i32,
+    pub commodities_listing_count: i32,
+    pub items_checked_at: Option<OffsetDateTime>,
+    pub items_modified_at: Option<OffsetDateTime>,
+    pub commodities_checked_at: Option<OffsetDateTime>,
+    pub commodities_modified_at: Option<OffsetDateTime>,
+}
+
+/// What names an item: its catalogue name (empty when only a placeholder is
+/// stored), quality and icon.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemLabel {
+    pub item_id: ItemId,
+    pub name: String,
+    pub quality: Option<String>,
+    pub icon_url: Option<String>,
 }
 
 #[cfg(test)]

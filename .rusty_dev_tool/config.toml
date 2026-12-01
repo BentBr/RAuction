@@ -38,5 +38,15 @@ no_docker_compose = true
         "alias" = "coverage"
         "execution"  = "./scripts/coverage.sh all"
 
+    [commands.openapi]
+        "description" = "Regenerate fe/openapi.json from the API annotations"
+        "alias" = "openapi"
+        "execution"  = "./scripts/openapi.sh write"
+
+    [commands.openapi-check]
+        "description" = "Fail when fe/openapi.json differs from the generated OpenAPI document"
+        "alias" = "openapi-check"
+        "execution"  = "./scripts/openapi.sh check"
+
 # Mandatory node
 [environments]

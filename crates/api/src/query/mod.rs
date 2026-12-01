@@ -1,0 +1,126 @@
+//! Query strings: parsed, range-checked and turned into domain values before a
+//! handler runs, so a malformed value is always a 400 that names the parameter.
+
+mod deals;
+mod items;
+mod series;
+
+use std::future::{Ready, ready};
+
+use actix_web::dev::Payload;
+use actix_web::{FromRequest, HttpRequest, web};
+pub use deals::{DealsQuery, DealsRequest};
+pub use items::{ItemsQuery, ItemsRequest, SortColumn};
+use rauction_domain::views::{MAX_PAGE_SIZE, Page};
+use serde::de::DeserializeOwned;
+pub use series::{HistoryQuery, HistoryRequest, ListingsQuery, ListingsRequest, RangeParam};
+
+use crate::error::ApiError;
+
+/// Rows per page when `size` is not given.
+pub const DEFAULT_PAGE_SIZE: u32 = 50;
+/// Longest text value (search, quality, variant) in characters.
+pub const MAX_TEXT_CHARS: usize = 200;
+/// Longest raw query string in bytes; far above any valid request.
+const MAX_QUERY_BYTES: usize = 4096;
+
+/// A query struct that checks itself.
+pub trait QueryParams: DeserializeOwned {
+    /// The checked request handlers work with.
+    type Request;
+
+    /// # Errors
+    /// [`ApiError::Invalid`] naming the offending parameter.
+    fn validate(self) -> Result<Self::Request, ApiError>;
+}
+
+/// Extractor: the validated request of query struct `Q`.
+#[derive(Debug)]
+pub struct Checked<Q: QueryParams>(pub Q::Request);
+
+impl<Q: QueryParams> FromRequest for Checked<Q> {
+    type Error = ApiError;
+    type Future = Ready<Result<Self, ApiError>>;
+
+    fn from_request(req: &HttpRequest, _payload: &mut Payload) -> Self::Future {
+        ready(parse::<Q>(req.query_string()).and_then(Q::validate).map(Self))
+    }
+}
+
+fn parse<Q: QueryParams>(query: &str) -> Result<Q, ApiError> {
+    if query.len() > MAX_QUERY_BYTES {
+        return Err(ApiError::invalid("query", "the query string is too long"));
+    }
+    web::Query::<Q>::from_query(query)
+        .map(web::Query::into_inner)
+        .map_err(|e| ApiError::invalid("query", e.to_string()))
+}
+
+/// `page` counts from 1; `size` is 1 to 100.
+fn page(page: Option<u32>, size: Option<u32>) -> Result<Page, ApiError> {
+    let page = page.unwrap_or(1);
+    if page < 1 {
+        return Err(ApiError::invalid("page", "must be at least 1"));
+    }
+    let size = size.unwrap_or(DEFAULT_PAGE_SIZE);
+    if !(1..=MAX_PAGE_SIZE).contains(&size) {
+        return Err(ApiError::invalid("size", format!("must be between 1 and {MAX_PAGE_SIZE}")));
+    }
+    Ok(Page { page, size })
+}
+
+/// Query string of the plain paged lists: `page` and `size` only.
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PageQuery {
+    /// Page, counting from 1 (default 1).
+    pub page: Option<u32>,
+    /// Rows per page, 1 to 100 (default 50).
+    pub size: Option<u32>,
+}
+
+impl QueryParams for PageQuery {
+    type Request = Page;
+
+    fn validate(self) -> Result<Page, ApiError> {
+        page(self.page, self.size)
+    }
+}
+
+/// A text value of at most [`MAX_TEXT_CHARS`] characters.
+fn text(name: &str, value: Option<String>) -> Result<Option<String>, ApiError> {
+    match value {
+        Some(v) if v.chars().count() > MAX_TEXT_CHARS => {
+            Err(ApiError::invalid(name, format!("must be at most {MAX_TEXT_CHARS} characters")))
+        }
+        other => Ok(other),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_defaults_and_bounds() {
+        assert_eq!(page(None, None).unwrap(), Page { page: 1, size: 50 }, "defaults");
+        assert_eq!(page(Some(3), Some(100)).unwrap(), Page { page: 3, size: 100 }, "maximum");
+        for (p, s, param) in
+            [(Some(0), None, "page"), (None, Some(0), "size"), (None, Some(101), "size")]
+        {
+            let error = page(p, s).unwrap_err();
+            assert!(
+                matches!(&error, ApiError::Invalid { param: got, .. } if got == param),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn text_is_capped_in_characters_not_bytes() {
+        let ok = "é".repeat(MAX_TEXT_CHARS);
+        assert_eq!(text("search", Some(ok.clone())).unwrap(), Some(ok), "200 characters");
+        assert!(text("search", Some("x".repeat(MAX_TEXT_CHARS + 1))).is_err(), "201 characters");
+        assert_eq!(text("search", None).unwrap(), None, "absent");
+    }
+}

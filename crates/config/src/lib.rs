@@ -8,10 +8,12 @@ pub mod api;
 pub mod blizzard;
 pub mod common;
 pub mod deals;
+pub mod installation;
 pub mod scan;
 
 pub use api::ApiSettings;
 pub use blizzard::BlizzardSettings;
 pub use common::{ConfigError, DatabaseSettings};
 pub use deals::DealSettings;
+pub use installation::InstallationSettings;
 pub use scan::ScanSettings;

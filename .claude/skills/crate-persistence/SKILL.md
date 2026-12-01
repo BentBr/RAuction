@@ -87,7 +87,8 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
   `days` the days with data, `sold_per_day` rounded down (the gate and the output use the same value); items under `min_days`, `min_sold_per_day`, with a
   reference of 0 or without an active listing at or below `reference - min_discount` are left out.
   `cheapest` is `(unit price, units)` per price ascending. Sorted by item ID and variant.
-- `recent_scans(db, house, limit)` newest first, any status; `categories(db)` classes with subclasses.
+- `recent_scans(db, house, limit)` newest first, any status; `scan_log(db, house, Page)` the same paged with the total; `categories(db)` classes with subclasses.
+- `markets_overview(db)`: every market with the listing counts of its newest stored `ok` scan per kind (0 without one) and the recorded check and modified times. `newest_ok_scan(db, house)`: the newest `ok` scan ID of the house (changes only when data is stored; the API cache key). `last_ok_scan_at(db)`: when the newest `ok` scan of any house started (also the API's database probe). `item_labels(db, &[ItemId])`: catalogue name, quality and icon by item ID, unknown items left out, placeholders with an empty name.
 - Indexes the reads rely on: `item_stats` primary key (scan), `item_stats_key`, `item_daily` primary key
   and `item_daily_house_day`, `listings_active`, `scans_house_started`, `scans_ok_unique`.
 

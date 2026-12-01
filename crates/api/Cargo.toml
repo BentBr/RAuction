@@ -1,0 +1,38 @@
+[package]
+name = "rauction-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "rauction_api"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rauction-api"
+path = "src/main.rs"
+
+[dependencies]
+actix-cors.workspace = true
+actix-web.workspace = true
+anyhow.workspace = true
+rauction-config = { path = "../config" }
+rauction-domain = { path = "../domain" }
+rauction-persistence = { path = "../persistence" }
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tracing.workspace = true
+tracing-actix-web.workspace = true
+tracing-subscriber.workspace = true
+utoipa.workspace = true
+utoipa-swagger-ui.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+# The shared test harness and the seeding helpers of the persistence tests use sqlx.
+sqlx.workspace = true
+
+[lints]
+workspace = true

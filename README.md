@@ -60,7 +60,7 @@ Reserved hostnames:
 | Hostname | Service |
 | --- | --- |
 | `rauction.docker` | Frontend |
-| `api.rauction.docker` | API, Swagger under `/api/docs` |
+| `api.rauction.docker` | API (`/api/v1`), Swagger UI under `/api/docs`, OpenAPI JSON under `/api/openapi.json` |
 | `postgres.rauction.docker` | Postgres (network alias only, no HTTP) |
 | `migrator.rauction.docker`, `scanner.rauction.docker`, `rust.rauction.docker` | Network aliases only, no HTTP |
 
@@ -151,6 +151,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `DEALS_MAX_SHARE_BPS` | `2000` | Maximum share of daily volume a buy may take, basis points (max 10000) |
 | `AH_CUT_BPS` | `500` | Auction house cut in basis points (max 10000) |
 | `API_BIND` | `0.0.0.0:8080` | API listen address |
+| `API_CORS_ORIGINS` | empty | Comma separated browser origins allowed to call the API (for local development, for example `http://rauction.docker`); empty allows none, which is right in production where the frontend is served from the same origin. Entries must look like `http://host[:port]` |
 | `HTTP_PORT` | `8080` | Published HTTP port |
 
 ## Scanner
@@ -181,6 +182,44 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
 - Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
   check time. They never contain the client secret, the token or the database URL.
 
+## API
+
+`docker compose up -d --build api` runs the read-only HTTP API (after the migrator). Locally it is
+`http://api.rauction.docker` (Swagger UI under `/api/docs`, the OpenAPI JSON under
+`/api/openapi.json`); inside the compose network `http://api:8080`. It checks the installation
+(`BNET_REGION`, `BNET_RULESET_ID`) against the database at start and refuses to run on a mismatch.
+Only `GET` is served. The image carries no curl: `docker compose exec api rauction-api --get
+/api/v1/markets` asks the running API and prints the body.
+
+All routes are under `/api/v1`. Prices are integer copper, timestamps RFC 3339 in UTC, and every sold
+figure is an estimate. A success body is `{ "data": ..., "meta"?: { "page", "size", "total" } }`; every
+list is paged (`page` from 1, `size` 1 to 100, default 50). An error body is
+`{ "error": { "code", "message", "param"? } }` with `code` one of `invalid_parameter` (400, `param` names
+the value), `not_found` (404), `unavailable` (503) or `internal` (500, no internal text).
+
+| Route | Returns |
+| --- | --- |
+| `/health` | `{ version, database: "ok", last_scan_age_seconds }` (the age of the newest successful scan, `null` when none; 503 when the database is unreachable) |
+| `/markets` | Per market: name, and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
+| `/categories` | Item classes with their subclasses |
+| `/markets/{house_id}/items` | One row per item. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
+| `/markets/{house_id}/items/{item_id}` | The item and its `variants`; 404 for an unknown item |
+| `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
+| `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`) |
+| `/markets/{house_id}/deals` | Suggested buys, most profitable first. Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*` |
+| `/markets/{house_id}/scans` | The scan log, newest first |
+
+An unknown `house_id` is 404; a malformed or out of range value is 400, never 500; `search`, `quality`
+and `variant` take at most 200 characters. An item row shows the lowest price of its cheapest variant,
+but its quantity and its estimated sold per day span all variants; per-variant figures are in the
+item's `variants`. Estimated sold per day counts the last 14 complete UTC days and is 0 when no
+complete day exists yet. An item without a catalogue name is called `Item #<id>`. Suggested buys take
+a few hundred milliseconds to find on a large market, so the scored result is cached in memory per
+market and parameters until the market's newest scan changes or 5 minutes pass.
+
+`fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
+`rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
+
 ## Tests
 
 Tests run in Docker: `./scripts/cargo-in-network.sh test <args>`, for example
@@ -203,6 +242,8 @@ run with `cargo test -p rauction-arch-tests`.
 | `rdt lint` | rustfmt check, clippy gate, cargo-machete, file size |
 | `rdt test` | `cargo test --workspace` inside the compose network |
 | `rdt coverage` | Backend line coverage with a 90 % threshold (`./scripts/coverage.sh all`) |
+| `rdt openapi` | Regenerate `fe/openapi.json` from the API annotations (`./scripts/openapi.sh write`) |
+| `rdt openapi-check` | Fail when `fe/openapi.json` differs from the generated document (`./scripts/openapi.sh check`) |
 
 ## Scripts
 
@@ -211,6 +252,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/cargo-in-network.sh` | Run a cargo command in the compose `rust` service next to Postgres |
 | `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
+| `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/install-hooks.sh` | Point git at `.githooks/` (commit-msg and pre-push) |
 

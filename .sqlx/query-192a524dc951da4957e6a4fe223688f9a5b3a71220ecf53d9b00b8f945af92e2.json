@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM item_daily",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "192a524dc951da4957e6a4fe223688f9a5b3a71220ecf53d9b00b8f945af92e2"
+}

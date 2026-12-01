@@ -7,6 +7,8 @@ members = [
   "crates/persistence",
   "crates/scanner",
   "crates/migrator",
+  "crates/api",
+  "crates/openapi",
   "crates/arch-tests",
 ]
 
@@ -21,8 +23,8 @@ publish = false
 
 [workspace.dependencies]
 # No default features: drops `http2` and the `compress-*` codecs. The API sits
-# behind nginx speaking HTTP/1.1 and uses no `Compress` middleware.
-actix-web = { version = "4.19", default-features = false, features = ["macros", "cookies", "unicode", "compat"] }
+# behind nginx speaking HTTP/1.1 and uses no `Compress` middleware or cookies.
+actix-web = { version = "4.19", default-features = false, features = ["macros", "unicode", "compat"] }
 actix-cors = "0.7.1"
 anyhow = "1.0"
 async-trait = "0.1"
@@ -48,7 +50,8 @@ tracing-actix-web = "0.7"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 url = "2.5"
 utoipa = { version = "6", features = ["actix_extras", "time"] }
-utoipa-swagger-ui = { version = "10", features = ["actix-web"] }
+# `vendored` bundles the Swagger UI assets, so building needs no network access.
+utoipa-swagger-ui = { version = "10", features = ["actix-web", "vendored"] }
 wiremock = "0.6"
 # Workflow YAML parsing for the arch-tests timeout rule.
 yaml-rust2 = "0.13"
