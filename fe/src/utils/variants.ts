@@ -22,8 +22,8 @@ export function mergeVariants(lists: readonly (readonly VariantFigures[])[]): st
         .map(([variant]) => variant)
 }
 
-/** The variant a view shows: the one asked for when the item has it, otherwise the plain item, otherwise the cheapest. */
+/** The variant a view shows: the one asked for when the item has it, otherwise the first (the cheapest listed one). */
 export function resolveVariant(requested: string | null, variants: readonly string[]): string {
     if (requested !== null && variants.includes(requested)) return requested
-    return variants.includes('') ? '' : (variants[0] ?? '')
+    return variants[0] ?? ''
 }

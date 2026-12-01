@@ -32,9 +32,9 @@ describe('resolveVariant', () => {
         expect(resolveVariant('b:1', ['', 'b:1'])).toBe('b:1')
     })
 
-    it('falls back to the plain item, then to the first variant', () => {
-        expect(resolveVariant('gone', ['b:1', ''])).toBe('')
-        expect(resolveVariant(null, ['b:1', 'b:2'])).toBe('b:1')
+    it('falls back to the first variant, the cheapest, and to the plain item without variants', () => {
+        expect(resolveVariant('gone', ['b:1', ''])).toBe('b:1')
+        expect(resolveVariant(null, ['', 'b:1'])).toBe('')
         expect(resolveVariant(null, [])).toBe('')
     })
 

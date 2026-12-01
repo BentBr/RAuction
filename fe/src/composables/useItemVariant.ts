@@ -5,7 +5,7 @@ import { resolveVariant } from '@/utils/variants'
 
 /**
  * Which variant of an item a page shows, kept in the URL (`?variant=b:5,12742`). A variant the item
- * does not have falls back to the default (the plain item, else the cheapest); the default is not
+ * does not have falls back to the default (the cheapest listed one, the plain item on a tie); the default is not
  * written to the URL. A new choice starts again at the first page.
  */
 export function useItemVariant(variants: MaybeRefOrGetter<readonly string[]>) {

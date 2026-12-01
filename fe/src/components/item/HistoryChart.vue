@@ -100,7 +100,11 @@ const options = computed(
                 },
                 y: {
                     beginAtZero: props.kind === 'sold',
-                    ticks: { color: colors.value.text, callback: (value) => valueText(Number(value)) },
+                    ticks: {
+                        color: colors.value.text,
+                        precision: 0,
+                        callback: (value) => valueText(Number(value)),
+                    },
                     grid: { color: colors.value.grid },
                 },
             },

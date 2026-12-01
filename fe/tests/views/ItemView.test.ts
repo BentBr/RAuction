@@ -167,7 +167,7 @@ describe('ItemView variants', () => {
         expect(wrapper.find('.variant-select').exists()).toBe(false)
     })
 
-    it('offers the union of the variants, the plain item as Standard, and defaults to the plain item', async () => {
+    it('offers the union of the variants, the plain item as Standard, and defaults to the cheapest', async () => {
         respond({ item: withVariants })
         const { wrapper } = await mountItem()
         const select = wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } })
@@ -175,35 +175,35 @@ describe('ItemView variants', () => {
             { title: 'b:5', value: 'b:5' },
             { title: 'Standard', value: '' },
         ])
-        expect(select.props('modelValue')).toBe('')
-        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: '', range: 'week' })
-        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: '' })
+        expect(select.props('modelValue')).toBe('b:5')
+        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: 'b:5', range: 'week' })
+        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: 'b:5' })
     })
 
     it('applies the variant from the URL to the history and the listings', async () => {
         respond({ item: withVariants })
-        await mountItem('/items/42?variant=b%3A5')
-        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: 'b:5', range: 'week' })
-        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: 'b:5' })
+        await mountItem('/items/42?variant=')
+        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: '', range: 'week' })
+        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: '' })
     })
 
     it('ignores a variant the item does not have', async () => {
         respond({ item: withVariants })
         await mountItem('/items/42?variant=b%3A99')
-        expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ variant: '' })
+        expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ variant: 'b:5' })
     })
 
     it('writes a chosen variant to the URL, resets the page, and drops the default again', async () => {
         respond({ item: withVariants })
         const { wrapper, router } = await mountItem('/items/42?page=3')
         const select = wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } })
-        select.vm.$emit('update:modelValue', 'b:5')
+        select.vm.$emit('update:modelValue', '')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({ variant: 'b:5' })
+            expect(router.currentRoute.value.query).toEqual({ variant: '' })
         })
         await flushPromises()
-        expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ variant: 'b:5' })
-        select.vm.$emit('update:modelValue', '')
+        expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ variant: '' })
+        select.vm.$emit('update:modelValue', 'b:5')
         await vi.waitFor(() => {
             expect(router.currentRoute.value.query).toEqual({})
         })
