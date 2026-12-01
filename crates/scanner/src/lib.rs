@@ -15,7 +15,7 @@ mod runner;
 mod scan;
 mod settings;
 mod shutdown;
-mod store_log;
+mod store;
 mod tooltip_sync;
 
 pub use app::{run, serve};
@@ -27,3 +27,4 @@ pub use runner::Scanner;
 pub use scan::{Checked, Endpoint, Outcome, ScanReport, check_endpoint, scan_once};
 pub use settings::{Settings, blizzard_config, house_sets, schedule};
 pub use shutdown::{Shutdown, ShutdownTrigger};
+pub use store::StoreSetup;

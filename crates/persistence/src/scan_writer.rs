@@ -4,7 +4,9 @@
 //! vanished as sold (estimated) or unknown, and writes the per-item statistics
 //! and daily rollup.
 
-use rauction_domain::{HouseId, Listing, ScanId, SnapshotKind, SystemMonotonic};
+use std::sync::Arc;
+
+use rauction_domain::{HouseId, Listing, MonotonicClock, ScanId, SnapshotKind, SystemMonotonic};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
@@ -71,12 +73,12 @@ pub async fn store_snapshot(
     listings: &[Listing],
     skipped: u32,
 ) -> Result<ScanResult, PersistenceError> {
-    let options = StoreOptions { skipped, stats_since: None };
+    let options = StoreOptions { skipped, ..StoreOptions::default() };
     store_snapshot_with(pool, house, kind, started_at, modified_at, listings, &options).await
 }
 
 /// What a snapshot write needs besides the listings.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct StoreOptions {
     /// Auctions the caller could not parse and skipped.
     pub skipped: u32,
@@ -85,6 +87,15 @@ pub struct StoreOptions {
     /// when that day is after the UTC day of this instant; the rows of older days (whose
     /// statistics may be pruned) stay as they are. `None`: every day counts as inside.
     pub stats_since: Option<OffsetDateTime>,
+    /// The clock the time of each step ([`StoreTimings`]) is measured with.
+    pub timer: Arc<dyn MonotonicClock>,
+}
+
+impl Default for StoreOptions {
+    /// Nothing skipped, every day inside the statistics retention, the system's monotonic clock.
+    fn default() -> Self {
+        Self { skipped: 0, stats_since: None, timer: Arc::new(SystemMonotonic::new()) }
+    }
 }
 
 /// [`store_snapshot`] with `options`.
@@ -109,8 +120,7 @@ pub async fn store_snapshot_with(
     let listing_count =
         i32::try_from(got).map_err(|_| PersistenceError::OutOfRange("listing count"))?;
 
-    let timer = SystemMonotonic::new();
-    let mut laps = Laps::start(&timer);
+    let mut laps = Laps::start(&*options.timer);
     let mut tx = pool.begin().await?;
     rows::lock(&mut tx, house, kind).await?;
     let history = rows::history(&mut tx, house, kind, modified_at).await?;

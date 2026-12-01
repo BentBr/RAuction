@@ -20,7 +20,7 @@ use fake_source::FakeSource;
 use fixtures::{ITEMS, listing};
 use rauction_domain::{FixedClock, House, HouseId, Snapshot};
 use rauction_persistence::{Db, markets};
-use rauction_scanner::{Endpoint, check_endpoint};
+use rauction_scanner::{Endpoint, StoreSetup, check_endpoint};
 use time::OffsetDateTime;
 use time::macros::datetime;
 
@@ -44,11 +44,12 @@ async fn daily_rows_after_the_retraction(stats_days: Option<u16>) -> i64 {
         (datetime!(2026-12-10 01:00 UTC), vec![1, 2]),
     ];
     let mut since = None;
+    let store = StoreSetup { stats_days, ..StoreSetup::default() };
     for (at, auctions) in steps {
         source.script(HOUSE, ITEMS, Ok(fresh_of(at, &auctions)));
         let clock = FixedClock::new(at);
         let endpoint = Endpoint { house: HouseId(HOUSE), kind: ITEMS };
-        since = check_endpoint(&db, &source, &clock, endpoint, since, stats_days).await.seen;
+        since = check_endpoint(&db, &source, &clock, endpoint, since, &store).await.seen;
     }
     let rows = sqlx::query_scalar(
         "SELECT count(*) FROM item_daily WHERE item_id = 1 AND day = DATE '2026-12-01'",

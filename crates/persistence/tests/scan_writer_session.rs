@@ -1,4 +1,4 @@
-//! The session of the writer's transaction.
+//! The session of the writer's transaction and the timings it reports.
 
 #![expect(
     clippy::unwrap_used,
@@ -10,9 +10,12 @@ mod common;
 #[expect(dead_code, reason = "this file uses part of the shared helpers")]
 mod scan;
 
+use std::sync::Arc;
+use std::time::Duration;
+
 use common::TestDb;
-use rauction_domain::{SnapshotKind, TimeLeft};
-use rauction_persistence::{StoreOptions, store_snapshot_with};
+use rauction_domain::{SnapshotKind, StepMonotonic, TimeLeft};
+use rauction_persistence::{ScanResult, StoreOptions, StoreTimings, store_snapshot_with};
 use scan::{HOUSE, listing, t0};
 
 /// Records the settings in force whenever the writer inserts statistics, inside its transaction.
@@ -57,3 +60,38 @@ async fn the_writer_keeps_synchronous_commit_and_raises_work_mem_inside_its_tran
     db.teardown().await;
 }
 
+#[tokio::test]
+async fn the_timings_come_from_the_clock_in_the_options() {
+    let db = TestDb::new().await;
+    let step = Duration::from_millis(1);
+    let options =
+        StoreOptions { timer: Arc::new(StepMonotonic::new(step)), ..StoreOptions::default() };
+    let listings = [listing(1, 1, 1, 100, TimeLeft::Long)];
+
+    let result =
+        store_snapshot_with(&db.pool, HOUSE, SnapshotKind::Items, t0(), t0(), &listings, &options)
+            .await
+            .unwrap();
+
+    let ScanResult::Stored { timings, .. } = result else { panic!("not stored: {result:?}") };
+    let one = step;
+    assert_eq!(
+        timings,
+        StoreTimings {
+            guards: one,
+            stage: one,
+            decreases: one,
+            retract: one,
+            update: one,
+            insert: one,
+            close: one,
+            item_stats: one,
+            daily: one,
+            touch: one,
+            commit: one,
+        },
+        "every step is one reading of the step clock"
+    );
+    assert_eq!(timings.total(), step * 11, "eleven steps");
+    db.teardown().await;
+}

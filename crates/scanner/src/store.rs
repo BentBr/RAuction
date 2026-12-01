@@ -1,32 +1,55 @@
-//! The log lines of a stored snapshot: one info line with what was written and how long it
-//! took, the time of each step at debug.
+//! What a snapshot write gets from the scanner, and the log lines of a stored snapshot: one
+//! info line with what was written and how long it took, the time of each step at debug.
 
 #![expect(
     clippy::redundant_pub_crate,
     reason = "the unreachable_pub lint forbids a bare pub here, so pub(crate) is the only fit"
 )]
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use rauction_domain::{MonotonicClock, SystemMonotonic};
 use rauction_persistence::{ScanResult, Written};
 use tracing::{debug, info};
 
 use crate::scan::Endpoint;
 
+/// What every snapshot write of a scanner uses.
+#[derive(Debug, Clone)]
+pub struct StoreSetup {
+    /// The retention of the per-scan statistics in days (`None`: unbounded); a snapshot that
+    /// retracts an earlier sale rebuilds only the daily rows of days those statistics still cover.
+    pub stats_days: Option<u16>,
+    /// The clock the time of each step of a write is measured with.
+    pub timer: Arc<dyn MonotonicClock>,
+}
+
+impl Default for StoreSetup {
+    /// Unbounded statistics, the system's monotonic clock.
+    fn default() -> Self {
+        Self { stats_days: None, timer: Arc::new(SystemMonotonic::new()) }
+    }
+}
+
 fn ms(d: Duration) -> u64 {
     u64::try_from(d.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Log a stored snapshot of `endpoint` with `listings` listings and `skipped` skipped auctions.
-/// Any other result logs nothing here.
-pub(crate) fn log_stored(endpoint: Endpoint, listings: usize, skipped: u32, result: &ScanResult) {
+/// Log a stored snapshot of `endpoint`; `received` is the number of listings the source sent
+/// and `skipped` the auctions it could not parse. The line counts the distinct listings (a
+/// repeated auction ID counts once, so inserted, updated and unchanged add up to it) and names
+/// the received number only when repeats were dropped. Any other result logs nothing here.
+pub(crate) fn log_stored(endpoint: Endpoint, received: usize, skipped: u32, result: &ScanResult) {
     let ScanResult::Stored { sold_est, unknown, written, timings: t, .. } = *result else {
         return;
     };
     let (house, kind) = (endpoint.house, endpoint.kind.as_str());
     let Written { inserted, updated, unchanged } = written;
+    let listings = inserted.saturating_add(updated).saturating_add(unchanged);
+    let received_listings = (usize::try_from(listings).ok() != Some(received)).then_some(received);
     info!(
-        %house, kind, listings, skipped, inserted, updated, unchanged,
+        %house, kind, listings, received_listings, skipped, inserted, updated, unchanged,
         closed = sold_est.saturating_add(unknown), sold_est, unknown,
         elapsed_ms = ms(t.total()), "stored snapshot"
     );
@@ -110,9 +133,26 @@ mod tests {
         ] {
             assert!(info.contains(field), "info line has {field}: {info}");
         }
+        assert!(!info.contains("received_listings"), "no repeats, no second count: {info}");
         let steps = out.lines().find(|l| l.contains("time per step")).unwrap();
         assert!(steps.contains("DEBUG"), "the steps are a debug line: {steps}");
         assert!(steps.contains("update_ms=30") && steps.contains("daily_ms=12"), "{steps}");
+    }
+
+    #[test]
+    fn repeated_auction_ids_log_the_distinct_count_and_the_received_one() {
+        let stored = ScanResult::Stored {
+            scan_id: ScanId(1),
+            sold_est: 0,
+            unknown: 0,
+            written: Written { inserted: 100, updated: 0, unchanged: 0 },
+            timings: StoreTimings::default(),
+        };
+
+        let out = captured(|| log_stored(ENDPOINT, 103, 0, &stored));
+
+        assert!(out.contains("listings=100"), "the distinct listings: {out}");
+        assert!(out.contains("received_listings=103"), "and what the source sent: {out}");
     }
 
     #[test]

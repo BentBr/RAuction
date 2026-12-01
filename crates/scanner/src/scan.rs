@@ -5,6 +5,8 @@
     reason = "the unreachable_pub lint forbids a bare pub here, so pub(crate) is the only fit"
 )]
 
+use std::sync::Arc;
+
 use rauction_domain::{
     AuctionSource, Clock, House, HouseAssignment, HouseId, HouseSet, NOT_MODIFIED_WITHOUT_SNAPSHOT,
     STORAGE_FAILURE_PREFIX, Snapshot, SnapshotKind, SourceError, assignments,
@@ -16,7 +18,7 @@ use time::OffsetDateTime;
 use tracing::{error, warn};
 
 use crate::error::ScannerError;
-use crate::store_log::log_stored;
+use crate::store::{StoreSetup, log_stored};
 
 /// Both snapshot kinds, in scan order.
 pub(crate) const KINDS: [SnapshotKind; 2] = [SnapshotKind::Items, SnapshotKind::Commodities];
@@ -79,18 +81,16 @@ pub(crate) const fn modified_at(row: &MarketRow, kind: SnapshotKind) -> Option<O
 
 /// Ask the source for `endpoint` and write the answer.
 ///
-/// `since` goes out as `If-Modified-Since`. `stats_days` is the retention of the per-scan
-/// statistics in days (`None`: unbounded); a snapshot that retracts an earlier sale rebuilds only
-/// the daily rows of days those statistics still cover. Every failure is recorded and
-/// returned as [`Outcome::Failed`]; nothing here stops the caller from going on
-/// with the next endpoint.
+/// `since` goes out as `If-Modified-Since`; `store` says how a fresh snapshot is written. Every
+/// failure is recorded and returned as [`Outcome::Failed`]; nothing here stops the caller from
+/// going on with the next endpoint.
 pub async fn check_endpoint(
     db: &Db,
     source: &dyn AuctionSource,
     clock: &dyn Clock,
     endpoint: Endpoint,
     since: Option<OffsetDateTime>,
-    stats_days: Option<u16>,
+    store: &StoreSetup,
 ) -> Checked {
     let started_at = clock.now();
     let Endpoint { house, kind } = endpoint;
@@ -104,9 +104,10 @@ pub async fn check_endpoint(
         }
         Ok(Snapshot::Fresh { modified_at, listings, skipped }) => {
             let seen = Some(since.map_or(modified_at, |s| s.max(modified_at)));
-            let stats_since = stats_days
+            let stats_since = store
+                .stats_days
                 .and_then(|days| started_at.checked_sub(time::Duration::days(i64::from(days))));
-            let options = StoreOptions { skipped, stats_since };
+            let options = StoreOptions { skipped, stats_since, timer: Arc::clone(&store.timer) };
             let stored =
                 store_snapshot_with(db, house, kind, started_at, modified_at, &listings, &options)
                     .await;
@@ -229,8 +230,8 @@ pub(crate) struct Houses {
     pub(crate) unconfigured: Vec<HouseId>,
 }
 
-/// The houses to scan: the configured houses of the index when it can be fetched, otherwise the
-/// stored markets the configuration names.
+/// The houses to scan, in configuration order: the configured houses of the index when it can be
+/// fetched, otherwise the stored markets the configuration names.
 pub(crate) async fn known_houses(db: &Db, source: &dyn AuctionSource, sets: &[HouseSet]) -> Houses {
     match refresh_houses(db, source, sets).await {
         Ok(split) => {
@@ -250,10 +251,10 @@ pub(crate) async fn known_houses(db: &Db, source: &dyn AuctionSource, sets: &[Ho
                 error!(error = %assign_error, "could not set the ruleset and faction of the markets");
             }
             let ids = match markets::list(db).await {
-                Ok(rows) => rows
-                    .into_iter()
-                    .map(|r| r.house_id)
-                    .filter(|house| assigned.iter().any(|a| a.house == *house))
+                Ok(rows) => assigned
+                    .iter()
+                    .map(|a| a.house)
+                    .filter(|house| rows.iter().any(|r| r.house_id == *house))
                     .collect(),
                 Err(list_error) => {
                     error!(error = %list_error, "could not read the stored markets");
@@ -281,12 +282,13 @@ pub async fn scan_once(
         }
     };
     let mut report = ScanReport::default();
+    let store = StoreSetup::default();
     for house in houses {
         for kind in KINDS {
             let since =
                 rows.iter().find(|r| r.house_id == house).and_then(|r| modified_at(r, kind));
-            let checked =
-                check_endpoint(db, source, clock, Endpoint { house, kind }, since, None).await;
+            let endpoint = Endpoint { house, kind };
+            let checked = check_endpoint(db, source, clock, endpoint, since, &store).await;
             report.count(checked.outcome);
         }
     }

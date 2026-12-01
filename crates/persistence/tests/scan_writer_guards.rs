@@ -152,7 +152,7 @@ async fn retraction_with_bound(db: &TestDb, since: Option<OffsetDateTime>) {
     let retract_at = datetime!(2026-12-10 01:00 UTC);
     let mut all = c.to_vec();
     all.push(keeper());
-    let options = StoreOptions { skipped: 0, stats_since: since };
+    let options = StoreOptions { skipped: 0, stats_since: since, ..StoreOptions::default() };
     store_snapshot_with(
         &db.pool,
         HOUSE,
