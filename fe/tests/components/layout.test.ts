@@ -81,8 +81,41 @@ describe('AppShell', () => {
     it('links the pages and renders the current one', async () => {
         const { wrapper } = await mountApp(AppShell, { route: '/items' })
         await flushPromises()
-        const links = wrapper.findAll('a.v-tab').map((link) => link.attributes('href'))
+        const links = wrapper.findAll('nav a').map((link) => link.attributes('href'))
         expect(links).toEqual(['/deals', '/items', '/scans'])
         expect(wrapper.text()).toContain('This page is not available yet.')
+    })
+})
+
+describe('AppShell navigation', () => {
+    beforeEach(() => {
+        get.mockReset()
+        respondWithMarkets([market(2, { name: 'Alliance' })])
+    })
+
+    it('has a navigation landmark with real links and marks the current page', async () => {
+        const { wrapper } = await mountApp(AppShell, { route: '/scans' })
+        await flushPromises()
+        const nav = wrapper.get('nav')
+        expect(nav.attributes('aria-label')).toBe('Main navigation')
+        expect(nav.findAll('a').map((link) => link.attributes('href'))).toEqual(['/deals', '/items', '/scans'])
+        expect(nav.get('a[aria-current="page"]').text()).toBe('Scans')
+    })
+
+    it('offers a skip link to the main content', async () => {
+        const { wrapper } = await mountApp(AppShell, { route: '/deals' })
+        await flushPromises()
+        const skip = wrapper.get('a.skip-link')
+        expect(skip.attributes('href')).toBe('#main')
+        expect(wrapper.get('main').attributes('id')).toBe('main')
+    })
+
+    it('sets the document title per route', async () => {
+        const { router } = await mountApp(AppShell, { route: '/scans' })
+        await flushPromises()
+        expect(document.title).toBe('Scans · rauction')
+        await router.push('/items')
+        await flushPromises()
+        expect(document.title).toBe('Items · rauction')
     })
 })

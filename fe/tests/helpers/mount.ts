@@ -14,6 +14,7 @@ interface MountOptions {
     /** Initial route, e.g. `/scans?page=2`. */
     route?: string
     props?: Record<string, unknown>
+    slots?: Record<string, string>
 }
 
 /** Mount `component` with every plugin the app installs, against a memory router. */
@@ -25,6 +26,7 @@ export async function mountApp(component: Component, options: MountOptions = {})
     const queryClient = createQueryClient({ retry: false })
     const wrapper = mount(component, {
         props: options.props ?? {},
+        slots: options.slots ?? {},
         attachTo: document.body,
         global: {
             plugins: [pinia, router, createAppI18n(), createVuetify(vuetifyOptions), [VueQueryPlugin, { queryClient }]],

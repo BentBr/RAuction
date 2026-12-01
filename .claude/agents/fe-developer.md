@@ -28,7 +28,7 @@ For process: `superpowers:systematic-debugging` (any bug, before proposing fixes
 - Strict regime: no `any`, no `!` non-null assertions, `import type` for types; do not import
   `@/api/schema*` outside `src/api/`. Layers import downward only.
 - Call the API through hooks in `src/api/hooks/`, not the raw client in components. Let errors propagate
-  to the central handler; never swallow them.
+  to the view, which shows them through `QueryState`; never swallow them.
 - **i18n always.** No hard-coded user-facing text; use `t('...')` and add the key under `src/i18n/en/`.
 - Money is a copper number; show it only via `formatMoney` / `MoneyText`. Sold figures are labelled
   "estimated".

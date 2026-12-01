@@ -4,10 +4,11 @@ import { useI18n } from 'vue-i18n'
 
 import { errorMessageKey } from '@/api/errors'
 import { useMarkets } from '@/api/hooks/markets'
+import { useMarketLabel } from '@/composables/useMarketLabel'
 import { useMarketStore } from '@/stores/market'
-import { formatCount } from '@/utils/number'
 
 const { t } = useI18n()
+const label = useMarketLabel()
 const store = useMarketStore()
 const { data: markets, error, isPending } = useMarkets()
 
@@ -25,13 +26,8 @@ const items = computed(() =>
         .filter((market) => !market.empty)
         .map((market) => ({
             value: market.house_id,
-            title: t('market.option', { name: market.name, id: market.house_id }),
-            props: {
-                subtitle: t('market.counts', {
-                    items: formatCount(market.items.listing_count),
-                    commodities: formatCount(market.commodities.listing_count),
-                }),
-            },
+            title: label.title(market),
+            props: { subtitle: label.subtitle(market) },
         })),
 )
 </script>
@@ -39,7 +35,8 @@ const items = computed(() =>
 <template>
     <v-select
         class="market-picker"
-        :label="t('market.label')"
+        :aria-label="t('market.label')"
+        :placeholder="t('market.label')"
         :items="items"
         :model-value="store.houseId"
         :loading="isPending"

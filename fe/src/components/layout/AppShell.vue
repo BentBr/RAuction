@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
 
+import { useDocumentTitle } from '@/composables/useDocumentTitle'
+
 import MarketPicker from './MarketPicker.vue'
 
 const { t } = useI18n()
+useDocumentTitle()
 
 const links = [
     { to: '/deals', label: 'nav.deals' },
@@ -14,18 +17,21 @@ const links = [
 
 <template>
     <v-app>
+        <a class="skip-link" href="#main">{{ t('nav.skip') }}</a>
         <v-app-bar flat border="b" density="compact">
             <v-app-bar-title class="app-title">{{ t('app.name') }}</v-app-bar-title>
             <template #append>
                 <MarketPicker />
             </template>
             <template #extension>
-                <v-tabs :aria-label="t('nav.label')" density="compact" color="primary">
-                    <v-tab v-for="link in links" :key="link.to" :to="link.to">{{ t(link.label) }}</v-tab>
-                </v-tabs>
+                <nav class="app-nav" :aria-label="t('nav.label')">
+                    <v-btn v-for="link in links" :key="link.to" :to="link.to" class="app-nav__link">
+                        {{ t(link.label) }}
+                    </v-btn>
+                </nav>
             </template>
         </v-app-bar>
-        <v-main>
+        <v-main id="main" tabindex="-1">
             <v-container fluid class="shell-content">
                 <router-view />
             </v-container>
@@ -39,8 +45,30 @@ const links = [
     font-weight: 700;
     letter-spacing: 0.04em;
 }
+.app-nav {
+    display: flex;
+    gap: 4px;
+    padding-inline: 8px;
+    overflow-x: auto;
+}
+.app-nav__link.v-btn--active {
+    color: rgb(var(--v-theme-primary));
+}
 .shell-content {
     max-width: 1600px;
     min-width: 0;
+}
+.skip-link {
+    position: absolute;
+    z-index: 2000;
+    left: 8px;
+    top: -48px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    background: rgb(var(--v-theme-surface-bright));
+    color: rgb(var(--v-theme-on-surface));
+}
+.skip-link:focus {
+    top: 8px;
 }
 </style>

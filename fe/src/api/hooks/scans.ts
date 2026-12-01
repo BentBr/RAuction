@@ -1,11 +1,12 @@
-import { keepPreviousData, useQuery } from '@tanstack/vue-query'
+import { useQuery } from '@tanstack/vue-query'
 import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
+import { keepPreviousWhileSame } from '../keepPrevious'
 import type { Page, Scan } from '../types'
 import { unwrap } from '../unwrap'
 
-/** One page of the scan log of a market; idle while no market is selected. */
+/** One page of the scan log of a market; idle while no market is selected. The key is `[name, market, page, size]`. */
 export function useScans(
     houseId: MaybeRefOrGetter<number | null>,
     page: MaybeRefOrGetter<number>,
@@ -14,7 +15,7 @@ export function useScans(
     return useQuery({
         queryKey: ['scans', houseId, page, size],
         enabled: () => toValue(houseId) !== null,
-        placeholderData: keepPreviousData,
+        placeholderData: keepPreviousWhileSame<Page<Scan>>(() => toValue(houseId)),
         queryFn: async (): Promise<Page<Scan>> => {
             const id = toValue(houseId)
             if (id === null) throw new Error('no market selected')

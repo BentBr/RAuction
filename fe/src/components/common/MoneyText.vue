@@ -11,6 +11,7 @@ type Unit = 'gold' | 'silver' | 'copper'
 
 /** Leading zero units are omitted; copper always shows. */
 const parts = computed(() => {
+    if (!Number.isFinite(props.copper)) return []
     const money = formatMoney(props.copper)
     const units: Unit[] =
         money.gold > 0 ? ['gold', 'silver', 'copper'] : money.silver > 0 ? ['silver', 'copper'] : ['copper']
@@ -22,7 +23,8 @@ const parts = computed(() => {
 </script>
 
 <template>
-    <span class="money tabular nowrap">
+    <span v-if="!Number.isFinite(copper)" class="text-medium-emphasis">—</span>
+    <span v-else class="money tabular nowrap">
         <template v-for="(part, index) in parts" :key="part.unit">
             <template v-if="index > 0">{{ ' ' }}</template><span :class="`money__${part.unit}`">{{ part.text }}</span>
         </template>

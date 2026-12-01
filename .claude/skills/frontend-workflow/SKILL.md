@@ -37,14 +37,14 @@ when the first chart is built (knip rejects unused dependencies). Not used: Play
 
 - `api/`: `client.ts` (openapi-fetch, base URL empty because the generated paths carry `/api/v1`; a middleware turns every
   non-2xx response into a typed `ApiError`), `errors.ts` (`ApiError`, `errorMessageKey`, retry rule), `queryClient.ts`,
-  `unwrap.ts`, `types.ts` (aliases of generated schemas; the only place besides hooks that touches `schema`), `hooks/`
+  `unwrap.ts`, `keepPrevious.ts`, `types.ts` (aliases of generated schemas; the only place besides hooks that touches `schema`), `hooks/`
   (one vue-query hook per call: `useMarkets`, `useScans`).
 - `stores/`: Pinia for client state only. `market.ts` holds the selected house, persisted in `localStorage`
   (`reconcile` falls back to the first non-empty market).
-- `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is).
+- `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is), `useMarketLabel` (how a market reads in pickers), `useDocumentTitle`.
 - `utils/`: `money.ts` (`formatMoney`), `time.ts`, `number.ts`, `query.ts` (`parseIntParam`), `quality.ts` (`qualityVar`), `safeStorage.ts`.
-- `components/common/`: `MoneyText`, `ItemIcon` (36 px, quality border, placeholder), `TimeText`, `ApiErrorAlert` (the one place an
-  error becomes text: code to `errors.*` key, with a retry button). `components/layout/`: `AppShell`, `MarketPicker`.
+- `components/common/`: `MoneyText` (dash for a non-finite number), `ItemIcon` (36 px, quality border, placeholder), `TimeText`,
+  `QueryState` (loading, error with retry, empty and content in one wrapper), `ApiErrorAlert` (used by `QueryState`: code to `errors.*` key). `components/layout/`: `AppShell`, `MarketPicker`.
 - `views/`: one file per page (`ScansView`; Deals, Items and Item show `PendingView` until built). `router/index.ts`: `/deals`, `/items`,
   `/items/:itemId`, `/scans`, `/` redirects to `/deals`.
 - `design-system/`: `theme.ts` is the only place with colours (theme tokens incl. `quality-*` and `money-*`); components use theme
@@ -52,15 +52,29 @@ when the first chart is built (knip rejects unused dependencies). Not used: Play
 
 ## Writing a page
 
-Hook in `api/hooks/` (typed result, errors propagate) -> view with `ApiErrorAlert` for `error` -> filters/page via URL helpers -> i18n keys
--> tests in `tests/` mirroring the folder (mock `@/api/client` with `vi.hoisted`, mount with `mountApp` from `tests/helpers/mount.ts`,
-fixtures in `tests/helpers/fixtures.ts`). Data table slots are `#item.<column>`.
+Every new page touches these places, in this order:
+
+1. **Hook** in `api/hooks/` (typed result, errors propagate; list keys are `[name, selection, ...rest]` and use
+   `placeholderData: keepPreviousWhileSame(() => selection)` so a changed market never shows the old rows while paging keeps them).
+2. **View** in `views/` that wraps its data in `QueryState` (`error`, `pending`, `fetching`, `empty`, `empty-text`, `@retry="refetch()"`).
+   It is the one way to show loading, error with retry and empty states; the empty text never shows next to an error.
+3. **Route** in `router/index.ts` with `meta.titleKey` (an `nav.*` i18n key: it sets the document title).
+4. **Navigation entry** in the `links` of `components/layout/AppShell.vue` (a `<nav>` of real links).
+5. **i18n** messages in a new area file `i18n/en/<area>.ts`, registered in `i18n/en/index.ts`. Areas are merged shallowly, so
+   top-level keys must be unique across areas (`tests/i18n.test.ts` fails on a duplicate).
+6. **URL state**: page and size through `usePagination`; other filters through `parseIntParam` style helpers in `utils/query.ts`.
+7. **Tests** in `tests/` mirroring the folder: mock `@/api/client` with `vi.hoisted`, mount with `mountApp`
+   (`tests/helpers/mount.ts`), fixtures in `tests/helpers/fixtures.ts`; await URL changes with `vi.waitFor`. Cover the loading,
+   error (with retry) and empty states and that a changed selection does not show the old rows. Data table slots are `#item.<column>`.
+
+Layout: tables scroll inside their container, the page itself never scrolls sideways (no `overflow-x: hidden` on `html`); check at
+390 px. Text that explains a status must be reachable without hover (visible, or `.visually-hidden`).
 
 ## Rules
 
 - Strict TypeScript: `no-explicit-any` and `no-non-null-assertion` are errors, `import type` for types.
-- Call the API through hooks, not the raw client in a component. Errors propagate to the central handler;
-  never swallow them.
+- Call the API through hooks, not the raw client in a component. Errors propagate to the view, which shows them with
+  `QueryState` (`ApiErrorAlert` maps the error code to text); never swallow them.
 - Generated API types and the OpenAPI document are never edited by hand.
 - i18n always: no hard-coded user-facing text.
 - Money is a copper number everywhere and is displayed only through one formatter:

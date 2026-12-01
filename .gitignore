@@ -16,3 +16,4 @@ fe/src/api/schema.d.ts
 
 # coverage reports
 coverage/
+.playwright-mcp/
