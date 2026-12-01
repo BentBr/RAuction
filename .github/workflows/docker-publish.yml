@@ -43,6 +43,8 @@ jobs:
                       file: .docker/migrator.Dockerfile
                     - image: scanner
                       file: .docker/scanner.Dockerfile
+                    - image: api
+                      file: .docker/api.Dockerfile
         steps:
             - uses: actions/checkout@v7
               with:

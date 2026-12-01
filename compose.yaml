@@ -104,6 +104,44 @@ services:
                 aliases:
                     - scanner.rauction.docker
 
+    # The read-only HTTP API (Swagger UI under /api/docs). Reads DATABASE_URL (from the
+    # shared anchor) and passes on the optional API_CORS_ORIGINS, DEALS_*, AH_CUT_BPS and
+    # BNET_REGION / BNET_RULESET_ID values of .env; publishes no host port, dinghy routes
+    # api.rauction.docker to it.
+    api:
+        build:
+            context: .
+            dockerfile: .docker/api.Dockerfile
+        environment:
+            DATABASE_URL: *database_url
+            # Only non-secret settings reach the API; the Blizzard credentials stay with
+            # the scanner. The defaults repeat those of crates/config.
+            BNET_REGION: ${BNET_REGION:-eu}
+            BNET_RULESET_ID: ${BNET_RULESET_ID:-1}
+            API_CORS_ORIGINS: ${API_CORS_ORIGINS:-}
+            DEALS_WINDOW_DAYS: ${DEALS_WINDOW_DAYS:-14}
+            DEALS_MIN_DAYS: ${DEALS_MIN_DAYS:-5}
+            DEALS_MIN_SOLD_PER_DAY: ${DEALS_MIN_SOLD_PER_DAY:-20}
+            DEALS_MIN_DISCOUNT_BPS: ${DEALS_MIN_DISCOUNT_BPS:-2500}
+            DEALS_MAX_SHARE_BPS: ${DEALS_MAX_SHARE_BPS:-2000}
+            AH_CUT_BPS: ${AH_CUT_BPS:-500}
+            VIRTUAL_HOST: api.rauction.docker
+            VIRTUAL_PORT: "8080"
+        depends_on:
+            migrator:
+                condition: service_completed_successfully
+        healthcheck:
+            test: [ "CMD", "/usr/local/bin/rauction-api", "--healthcheck" ]
+            interval: 15s
+            timeout: 5s
+            retries: 3
+            start_period: 10s
+        restart: unless-stopped
+        networks:
+            rauction:
+                aliases:
+                    - api.rauction.docker
+
 volumes:
     pgdata:
     rust-target:

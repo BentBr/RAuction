@@ -18,8 +18,8 @@ volume history, and suggests buys.
 
 1. Copy `.env.example` to `.env` and fill in the placeholders (see Configuration). `.env` is
    git-ignored; never commit it.
-2. `docker compose up -d postgres` starts the database; `docker compose up -d --build scanner`
-   starts the scanner (after the migrator).
+2. `docker compose up -d postgres` starts the database; `docker compose up -d --build scanner api`
+   starts the scanner and the API (after the migrator).
 3. `./scripts/install-hooks.sh` enables the git hooks (commit message check, pre-push gate).
 
 Everything runs in Docker. Do not install Rust, Node or a database to run project code.
@@ -28,7 +28,7 @@ Everything runs in Docker. Do not install Rust, Node or a database to run projec
 
 Every compose service joins the `rauction` network under the alias `<service>.rauction.docker`
 (`postgres.rauction.docker`, `migrator.rauction.docker`, `scanner.rauction.docker`,
-`rust.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
+`api.rauction.docker`, `rust.rauction.docker`). Containers reach each other by these names, and the derived `DATABASE_URL`
 uses `postgres.rauction.docker`. A service with an HTTP port also sets `VIRTUAL_HOST` and
 `VIRTUAL_PORT`, so the browser reaches it as `http://<name>.docker` without a published port.
 
@@ -81,8 +81,10 @@ not depend on the proxy.
 ## Production
 
 `compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
-`ghcr.io/bentbr/rauction-scanner`) next to Postgres. It is independent of `compose.yaml`: no builds,
-no tooling services, no published ports. Put a `.env` next to it (see Configuration; at least
+`ghcr.io/bentbr/rauction-scanner` and `ghcr.io/bentbr/rauction-api`) next to Postgres. It is
+independent of `compose.yaml`: no builds, no tooling services, no published ports. The `api` service
+is not published either: the frontend proxy reaches it as `api:8080` on the compose network, and it
+gets only the non-secret settings (never the Blizzard credentials). Put a `.env` next to it (see Configuration; at least
 `POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
 
 GHCR packages are private by default, so the first pull on a server needs `docker login ghcr.io` with
@@ -91,7 +93,7 @@ repository). The `latest` tag exists only after the first release has published 
 that, pin a version that exists.
 
 ```bash
-# Pull the images and start the stack (the migrator runs first, then the scanner)
+# Pull the images and start the stack (the migrator runs first, then the scanner and the API)
 docker compose -f compose.prod.yaml pull
 docker compose -f compose.prod.yaml up -d
 
