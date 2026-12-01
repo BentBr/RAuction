@@ -123,12 +123,13 @@ stop scanner` lets the current house finish before it exits. Check the file with
 
 ### Disk usage
 
-The database is the only thing that grows. A busy ruleset lists about 1.5 million auctions per snapshot, so
-the biggest tables are `listings` (every active auction plus the ended ones kept for
-`RETENTION_ENDED_LISTINGS_DAYS`), `item_stats` and `sales_est` (rows per scan, kept for
-`RETENTION_ITEM_STATS_DAYS`) and `scans` (`RETENTION_SCANS_DAYS`). `item_daily` gets one row per item,
-variant and market per day and is kept for `RETENTION_ITEM_DAILY_DAYS`; it grows slowest but has no
-other bound. The scanner prunes once per UTC day in bounded batches, so a freshly lowered window frees
+The database is the only thing that grows. `item_daily` keeps growing up to `RETENTION_ITEM_DAILY_DAYS`
+(400 days by default): one row per item, variant, house and day, so in the long run it is likely the
+largest table. `item_stats` and the sales estimates (`sales_est`) are bounded by
+`RETENTION_ITEM_STATS_DAYS` (8 days), except that the newest successful scan of each house and kind keeps its
+statistics however old it is, because the item lists read the current prices from it. `listings` holds every
+active auction plus the ended ones kept for `RETENTION_ENDED_LISTINGS_DAYS`, and `scans` is kept for
+`RETENTION_SCANS_DAYS`. The scanner prunes once per UTC day in bounded batches, so a freshly lowered window frees
 rows over the next days, and Postgres reuses that space without handing it back to the disk. Check the
 table sizes after the first days and again after the first prune:
 
@@ -170,7 +171,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `RETENTION_ITEM_STATS_DAYS` | `8` | Days to keep per-item statistics and estimated sales (at least 8, because the week history reads the 7 days before today plus today; at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
-| `RETENTION_ITEM_DAILY_DAYS` | `400` | Days to keep the daily per-item summaries behind the month, quarter and all-time charts and the deal windows (at least 31, because deal windows reach 30 days) |
+| `RETENTION_ITEM_DAILY_DAYS` | `400` | Days to keep the daily per-item summaries behind the month, quarter and all-time charts and the deal windows (at least 31, because deal windows reach 30 days). The `all` history range reaches back no further than this |
 | `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (1 to 30) |
 | `DEALS_MIN_DAYS` | `5` | Minimum days with data before an item is scored (1 to 30, at most `DEALS_WINDOW_DAYS`) |
 | `DEALS_MIN_SOLD_PER_DAY` | `20` | Minimum estimated sales per day |
@@ -246,7 +247,7 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions). Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
-| `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`) |
+| `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`; `all` is every stored day, so it reaches back `RETENTION_ITEM_DAILY_DAYS` at most) |
 | `/markets/{house_id}/deals` | Suggested buys, most profitable first; the expected profit subtracts the market's auction house cut (`AH_CUT_NEUTRAL_BPS` for a neutral house, `AH_CUT_BPS` otherwise). Query: `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days` (1 to 30), `min_days`, `page`, `size`; thresholds not given come from `DEALS_*` |
 | `/markets/{house_id}/scans` | The scan log, newest first; `error` is a category (`source_unavailable`, `source_status`, `source_decode`, `source_auth`, `no_snapshot`, `storage`, `unknown`) or `null`, never the stored text |
 

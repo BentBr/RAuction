@@ -19,7 +19,8 @@ envelope!(
 /// The price history of one item and variant, oldest point first.
 ///
 /// `day` (24 hours) and `week` give one point per scan; `month` (30 days), `quarter`
-/// (90 days) and `all` give one point per UTC day at midnight. Only daily points carry
+/// (90 days) and `all` give one point per UTC day at midnight; `all` is every stored day, so it
+/// reaches back no further than the daily retention (`RETENTION_ITEM_DAILY_DAYS`, 400 days by default). Only daily points carry
 /// `estimated_sold` (the estimated units sold that day); it is an estimate. The series is
 /// bounded by its range and is not paged; a known item with no points gives an empty list,
 /// an unknown item is 404.

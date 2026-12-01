@@ -121,7 +121,7 @@ pub enum HistoryRange {
     Month,
     /// The last 90 days, one point per day.
     Quarter,
-    /// Every stored day.
+    /// Every stored day: at most as far back as the daily retention (`RETENTION_ITEM_DAILY_DAYS`).
     All,
 }
 

@@ -34,7 +34,8 @@ pub struct ScanSettings {
     #[serde(rename = "retention_scans_days", default = "default_scans_days")]
     pub retention_scans_days: u16,
     /// Daily summary rows (`item_daily`), the history behind the month, quarter and
-    /// all-time charts and the deal windows.
+    /// all-time charts and the deal windows. The `all` history range reaches back no
+    /// further than this.
     #[serde(rename = "retention_item_daily_days", default = "default_daily_days")]
     pub retention_item_daily_days: u16,
 }
