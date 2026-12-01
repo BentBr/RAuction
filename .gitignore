@@ -4,6 +4,9 @@
 target/
 node_modules/
 fe/dist/
+fe/coverage/
+fe/.pnpm-store/
+fe/src/api/schema.d.ts
 .claude/settings.local.json
 .claude/worktrees/
 

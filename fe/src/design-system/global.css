@@ -1,0 +1,11 @@
+html {
+    overflow-x: hidden;
+}
+
+.tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+.nowrap {
+    white-space: nowrap;
+}

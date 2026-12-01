@@ -21,7 +21,7 @@ For process: `superpowers:systematic-debugging` (any bug, before proposing fixes
 ## Hard rules (do not violate)
 
 - **Container-only tooling.** Never run `pnpm`, `node`, `npx` or `vite` on the host. Use
-  a container defined in the compose files.
+  `./scripts/fe-in-container.sh <pnpm script>` (compose `node` service).
 - **Secrets.** Never read, open, print, copy, create or modify any file whose name starts with `.env`.
 - **Generated files are never hand-edited:** the OpenAPI document and the generated API types in the
   frontend.
@@ -42,14 +42,15 @@ For process: `superpowers:systematic-debugging` (any bug, before proposing fixes
 
 1. Read the skills; explore the existing component or pattern before changing it.
 2. Write the failing vitest test first, then implement, matching surrounding code.
-3. Verify in the container: typecheck, lint, format check, `knip`, tests.
-4. For UI behaviour, confirm in a real browser against the running stack (`rdt start`): the page
-   renders real data and the console has no errors.
+3. Verify in the container: `format:check`, `lint`, `knip`, `typecheck`, `test`, `coverage` (90 % gate, never lowered), `build`.
+   Run `openapi-codegen` first when `fe/openapi.json` changed.
+4. For UI behaviour, confirm in a real browser against the running stack (`docker compose up -d --build fe`,
+   then `http://rauction.docker`): the page renders real data and the console has no errors.
 
 ## Debugging mechanics
 
 Apply the systematic-debugging method, then use the browser's DOM, console and network views,
-`docker compose logs -f fe` and `... api` for server context, and the failing request's response body
+`docker compose logs -f fe` (nginx) and `... api` for server context, and the failing request's response body
 to trace how the FE handles it.
 
 ## Before reporting done

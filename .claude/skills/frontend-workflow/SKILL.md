@@ -12,14 +12,49 @@ superpowers:test-driven-development.
 
 ## Container-only tooling (non-negotiable)
 
-There is no host Node or pnpm (org policy). Every frontend command (install, test, lint, typecheck,
-build) runs in a container defined in the compose files; never `pnpm`, `node`, `npx` or `vite` on the
-host.
+There is no host Node or pnpm (org policy). Every frontend command runs in the compose `node` service
+(profile `tools`, pinned Node image, `node_modules` and the pnpm store in named volumes) through
+`./scripts/fe-in-container.sh <pnpm script>`; never `pnpm`, `node`, `npx` or `vite` on the host.
+
+| Command | Use |
+|---|---|
+| `./scripts/fe-in-container.sh install` | Install dependencies (`--frozen-lockfile` in CI) |
+| `./scripts/fe-in-container.sh openapi-codegen` | Generate `src/api/schema.d.ts` from `fe/openapi.json` (git-ignored; rerun after every contract change) |
+| `... test`, `... coverage` | vitest; coverage enforces 90 % for lines, statements, functions and branches |
+| `... format:check`, `lint`, `knip`, `typecheck`, `build` | The other gates (`rdt fe-lint`, `rdt fe-test`, `rdt fe-coverage` wrap them) |
+| `... exec vitest run tests/views/ScansView.test.ts` | One test file |
+
+The app runs as the `fe` compose service (nginx serving the build, `/api/` proxied to `api:8080`):
+`docker compose up -d --build fe`, then `http://rauction.docker` (dinghy) or `http://127.0.0.1:${HTTP_PORT:-8080}`.
 
 ## Stack
 
-Vue 3, Vuetify (dark theme default), TypeScript, Vite, pnpm, Pinia, vue-router, vue-query,
-openapi-fetch, vue-i18n (English only), Chart.js with vue-chartjs, vitest. Not used: Playwright, d3.
+Vue 3, Vuetify (dark theme default, SVG icons from `@mdi/js`), TypeScript, Vite, pnpm, Pinia, vue-router,
+vue-query, openapi-fetch, vue-i18n (English only), vitest with happy-dom. Chart.js with vue-chartjs is added
+when the first chart is built (knip rejects unused dependencies). Not used: Playwright, d3.
+
+## Layout (`fe/src`, layers import downward only)
+
+- `api/`: `client.ts` (openapi-fetch, base URL empty because the generated paths carry `/api/v1`; a middleware turns every
+  non-2xx response into a typed `ApiError`), `errors.ts` (`ApiError`, `errorMessageKey`, retry rule), `queryClient.ts`,
+  `unwrap.ts`, `types.ts` (aliases of generated schemas; the only place besides hooks that touches `schema`), `hooks/`
+  (one vue-query hook per call: `useMarkets`, `useScans`).
+- `stores/`: Pinia for client state only. `market.ts` holds the selected house, persisted in `localStorage`
+  (`reconcile` falls back to the first non-empty market).
+- `composables/`: `usePagination` (page and size in the URL), `useEnumLabel` (translate API free-text values, unknown shows as is).
+- `utils/`: `money.ts` (`formatMoney`), `time.ts`, `number.ts`, `query.ts` (`parseIntParam`), `quality.ts` (`qualityVar`), `safeStorage.ts`.
+- `components/common/`: `MoneyText`, `ItemIcon` (36 px, quality border, placeholder), `TimeText`, `ApiErrorAlert` (the one place an
+  error becomes text: code to `errors.*` key, with a retry button). `components/layout/`: `AppShell`, `MarketPicker`.
+- `views/`: one file per page (`ScansView`; Deals, Items and Item show `PendingView` until built). `router/index.ts`: `/deals`, `/items`,
+  `/items/:itemId`, `/scans`, `/` redirects to `/deals`.
+- `design-system/`: `theme.ts` is the only place with colours (theme tokens incl. `quality-*` and `money-*`); components use theme
+  colours or `rgb(var(--v-theme-...))` (lint rule `local/no-raw-color`). `i18n/en/*.ts`: messages by area.
+
+## Writing a page
+
+Hook in `api/hooks/` (typed result, errors propagate) -> view with `ApiErrorAlert` for `error` -> filters/page via URL helpers -> i18n keys
+-> tests in `tests/` mirroring the folder (mock `@/api/client` with `vi.hoisted`, mount with `mountApp` from `tests/helpers/mount.ts`,
+fixtures in `tests/helpers/fixtures.ts`). Data table slots are `#item.<column>`.
 
 ## Rules
 
@@ -41,5 +76,7 @@ openapi-fetch, vue-i18n (English only), Chart.js with vue-chartjs, vitest. Not u
 | Symptom | Fix |
 |---|---|
 | `pnpm: command not found` or wrong `node_modules` | You ran it on the host; use the container. |
+| `Cannot find module '@/api/schema'` | Run `openapi-codegen`; the file is generated and git-ignored. |
+| Type errors after an API change | `fe/openapi.json` changed: rerun `openapi-codegen`, then fix the call sites. |
 | `any` or `!` rejected | Narrow the type or use a guard. |
 | Chart shows copper | Convert to gold (`15000` copper is `1.5`). |

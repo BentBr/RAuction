@@ -102,17 +102,20 @@ successful scan), `/markets` (listing counts and times per kind, `empty`), `/cat
 price but quantity and sold per day over all variants. Suggested buys are scored in the API from
 `deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
 Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
-`fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans. Prices render as gold, silver, copper.
+`fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans is built; the others show a placeholder
+until built). A market picker in the header selects the house (empty houses hidden). Prices render as
+gold, silver, copper. The frontend is served by nginx, which also proxies `/api/` to the API.
 
 ## Compose services
 
 `postgres` (18-alpine, volume `pgdata`, published on loopback), the `rust` tooling service (profile
-`tools`), `migrator` (runs once), `scanner` and `api` (port 8080, no host port, no Blizzard secret). Config: `.env` from `.env.example`; only
+`tools`), `migrator` (runs once), `scanner` and `api` (port 8080, no host port, no Blizzard secret), `fe` (nginx with the built
+frontend, port 80, published on `127.0.0.1:${HTTP_PORT:-8080}`) and the tooling service `node` (profile `tools`, runs pnpm). Config: `.env` from `.env.example`; only
 `rauction-config` reads it.
 
 Local routing: every service joins the `rauction` network as `<service>.rauction.docker`
 (`DATABASE_URL` uses `postgres.rauction.docker`). A service with an HTTP port sets `VIRTUAL_HOST` and
-`VIRTUAL_PORT` for the dinghy-http-proxy. Reserved names: `rauction.docker` (frontend) and
+`VIRTUAL_PORT` for the dinghy-http-proxy. Reserved names: `rauction.docker` (frontend, `http://rauction.docker`) and
 `api.rauction.docker` (API, Swagger under `/api/docs`). Setup and troubleshooting: README, "Local
 routing".
 

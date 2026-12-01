@@ -48,5 +48,20 @@ no_docker_compose = true
         "alias" = "openapi-check"
         "execution"  = "./scripts/openapi.sh check"
 
+    [commands.fe-lint]
+        "description" = "Frontend format check, eslint, knip and typecheck (inside the node container)"
+        "alias" = "fe-lint"
+        "execution"  = "./scripts/fe-in-container.sh format:check && ./scripts/fe-in-container.sh lint && ./scripts/fe-in-container.sh knip && ./scripts/fe-in-container.sh typecheck"
+
+    [commands.fe-test]
+        "description" = "Frontend tests (vitest inside the node container)"
+        "alias" = "fe-test"
+        "execution"  = "./scripts/fe-in-container.sh test"
+
+    [commands.fe-coverage]
+        "description" = "Frontend coverage report and 90 percent threshold (vitest inside the node container)"
+        "alias" = "fe-coverage"
+        "execution"  = "./scripts/fe-coverage.sh run"
+
 # Mandatory node
 [environments]

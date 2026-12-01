@@ -20,7 +20,13 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
   the network) and commit `.sqlx/`.
 - After changing a route, DTO or query struct of the API run `rdt openapi` and commit `fe/openapi.json`
   (CI fails on drift: `rdt openapi-check`).
-- Frontend tooling runs only in a container. Never run node or pnpm on the host.
+- Frontend tooling runs only in a container. Never run node or pnpm on the host: every command goes
+  through `./scripts/fe-in-container.sh <pnpm script>` (compose `node` service). `fe/src/api/schema.d.ts` is
+  generated from `fe/openapi.json` (`openapi-codegen`, git-ignored): run it after `install` and after every
+  contract change. The frontend is served at `http://rauction.docker` (the API at
+  `http://api.rauction.docker`, Swagger under `/api/docs`) and on `127.0.0.1:${HTTP_PORT:-8080}`.
+- Frontend coverage gate: 90 % for lines, statements, functions and branches in `fe/vitest.config.ts`
+  (`./scripts/fe-coverage.sh run`). Never lower it or exclude code to pass; write the test.
 
 ## Secrets
 
@@ -32,8 +38,8 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
 
 ## Gates
 
-- `.githooks/pre-push` runs rustfmt, clippy, arch tests, workspace tests in Docker, cargo-machete
-  and the file size check. That is intended. Never `--no-verify`, never skip or weaken a test.
+- `.githooks/pre-push` runs rustfmt, clippy, arch tests, workspace tests in Docker, cargo-machete,
+  the file size check and the frontend checks (format, lint, knip, typecheck, tests) in the node container. That is intended. Never `--no-verify`, never skip or weaken a test.
 - Clippy gate: `cargo clippy --workspace --all-targets --all-features -- -D clippy::all
   -D warnings -D clippy::pedantic -D clippy::nursery`.
 - Honest exit codes: never `cmd | tail && echo OK`. Use `set -o pipefail` or capture `rc=$?`.
@@ -96,6 +102,6 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
   - `crate-migrator`: applying migrations.
   - `crate-openapi`: the document printer, `fe/openapi.json` and its drift check.
   - `crate-arch-tests`: the repository rules.
-- `frontend-workflow`: the frontend stack and the container-only tooling rule.
+- `frontend-workflow`: the frontend stack, layout, patterns, commands and the container-only tooling rule.
 - `/qa` (user-invoked): scope the change, run targeted gates, read-only review by the
   `quality-assurance` agent. `/qa delta` checks only what is new since the last push.
