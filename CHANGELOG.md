@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3](https://github.com/BentBr/RAuction/compare/rauction-v0.1.2...rauction-v0.1.3) (2026-12-01)
+
+
+### Features
+
+* readable names for item variants ([d64caf8](https://github.com/BentBr/RAuction/commit/d64caf8f00a4c8702501742d90d92429ba2fd30befc1a3a26a1c93e138cd3a0e))
+
 ## [0.1.2](https://github.com/BentBr/RAuction/compare/rauction-v0.1.1...rauction-v0.1.2) (2026-12-01)
 
 
