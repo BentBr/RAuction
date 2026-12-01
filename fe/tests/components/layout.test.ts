@@ -192,13 +192,31 @@ describe('AppShell', () => {
         expect(wrapper.find('.v-field--active, .v-field--dirty').exists()).toBe(true)
     })
 
+    it('names the picker after the selected ruleset, and by its label alone before one is chosen', async () => {
+        const name = (wrapper: Awaited<ReturnType<typeof mountApp>>['wrapper']) => {
+            const id = wrapper.get('input[role="combobox"]').attributes('aria-labelledby') ?? ''
+            return wrapper.element.querySelector(`[id="${id}"]`)?.textContent
+        }
+        respondWithRulesets([ruleset('pvp', { name: 'PvP' })])
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper } = await mountApp(RulesetPicker)
+        await flushPromises()
+        expect(name(wrapper)).toBe('Ruleset: PvP')
+
+        localStorage.clear()
+        get.mockReset()
+        get.mockReturnValue(new Promise(() => undefined))
+        const waiting = await mountApp(RulesetPicker)
+        expect(name(waiting.wrapper)).toBe('Ruleset')
+    })
+
     it('sets the document title per route', async () => {
         const { router } = await mountApp(AppShell, { route: '/scans' })
         await flushPromises()
-        expect(document.title).toBe('Scans · rauction')
+        expect(document.title).toBe('Scans · RAuction')
         await router.push('/health')
         await flushPromises()
-        expect(document.title).toBe('Health · rauction')
+        expect(document.title).toBe('Health · RAuction')
     })
 })
 

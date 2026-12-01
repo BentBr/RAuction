@@ -52,28 +52,57 @@ fn window_decision(
     now: OffsetDateTime,
     s: &Schedule,
 ) -> Option<OffsetDateTime> {
-    if s.period_secs <= 0 {
-        return None;
-    }
-    let period = Duration::seconds(s.period_secs);
+    let expected = expected_publication(last, now, s.period_secs, s.window_secs)?;
     let window = Duration::seconds(s.window_secs);
-    let mut expected = last.checked_add(period)?;
-    let first_end = expected.checked_add(window)?;
-    if first_end < now {
-        // Whole periods in one step, then at most a couple of single steps for the remainder.
-        let lag = now.unix_timestamp().checked_sub(first_end.unix_timestamp())?;
-        let skip = lag.checked_div(s.period_secs)?.checked_mul(s.period_secs)?;
-        expected = expected.checked_add(Duration::seconds(skip))?;
-        while expected.checked_add(window)? < now {
-            expected = expected.checked_add(period)?;
-        }
-    }
     let start = expected.checked_sub(window)?;
     let end = expected.checked_add(window)?;
     if now >= start && now <= end {
         return Schedule::after(now, s.retry_secs);
     }
     Some(Schedule::after(now, s.interval_secs)?.min(start))
+}
+
+/// The expected publication after `last` (`last + period`), moved forward by whole periods
+/// until its window of `window_secs` on each side is not past `now`. `None` for a period
+/// that is not positive or on overflow.
+fn expected_publication(
+    last: OffsetDateTime,
+    now: OffsetDateTime,
+    period_secs: i64,
+    window_secs: i64,
+) -> Option<OffsetDateTime> {
+    if period_secs <= 0 {
+        return None;
+    }
+    let period = Duration::seconds(period_secs);
+    let window = Duration::seconds(window_secs);
+    let mut expected = last.checked_add(period)?;
+    let first_end = expected.checked_add(window)?;
+    if first_end < now {
+        // Whole periods in one step, then at most a couple of single steps for the remainder.
+        let lag = now.unix_timestamp().checked_sub(first_end.unix_timestamp())?;
+        let skip = lag.checked_div(period_secs)?.checked_mul(period_secs)?;
+        expected = expected.checked_add(Duration::seconds(skip))?;
+        while expected.checked_add(window)? < now {
+            expected = expected.checked_add(period)?;
+        }
+    }
+    Some(expected)
+}
+
+/// When the next publication is expected.
+///
+/// The stored `Last-Modified` plus `period_secs`, moved
+/// forward by whole periods while that lies before `now` (the rule the schedule applies after
+/// an outage, without a window). A publication due exactly now is still expected now.
+/// `None` when nothing was published yet, the period is not positive or on overflow.
+#[must_use]
+pub fn next_expected(
+    last_modified: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+    period_secs: i64,
+) -> Option<OffsetDateTime> {
+    expected_publication(last_modified?, now, period_secs, 0)
 }
 
 #[cfg(test)]
@@ -151,5 +180,32 @@ mod tests {
         let s = Schedule { period_secs: 0, ..S };
         let now = datetime!(2026-11-30 20:24:00 UTC);
         assert_eq!(next_check(Some(LAST), now, &s), now + Duration::seconds(600), "interval");
+    }
+
+    #[test]
+    fn the_next_expected_publication_is_one_period_after_the_last_and_moves_past_now() {
+        let at = |now| next_expected(Some(LAST), now, 3600);
+        assert_eq!(
+            at(datetime!(2026-11-30 20:30:00 UTC)),
+            Some(datetime!(2026-11-30 21:23:35 UTC)),
+            "fresh"
+        );
+        assert_eq!(
+            at(datetime!(2026-11-30 21:23:35 UTC)),
+            Some(datetime!(2026-11-30 21:23:35 UTC)),
+            "due now"
+        );
+        assert_eq!(
+            at(datetime!(2026-11-30 21:23:36 UTC)),
+            Some(datetime!(2026-11-30 22:23:35 UTC)),
+            "one second late"
+        );
+        assert_eq!(
+            at(datetime!(2026-12-01 03:00:00 UTC)),
+            Some(datetime!(2026-12-01 03:23:35 UTC)),
+            "overdue by several periods"
+        );
+        assert_eq!(next_expected(None, LAST, 3600), None, "nothing published yet");
+        assert_eq!(next_expected(Some(LAST), LAST, 0), None, "no period");
     }
 }

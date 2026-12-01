@@ -6,12 +6,18 @@ export function dateLocale(): string | undefined {
 const dateFormats = new Map<string, Intl.DateTimeFormat>()
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>()
 
-/** A date and time formatter in the browser's locale; the same options give the same instance. */
-export function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
-    const key = `${dateLocale() ?? ''}|${JSON.stringify(options)}`
+/**
+ * A date and time formatter in the browser's locale (or `locale`, for a caller that must not depend on
+ * the browser); the same options give the same instance.
+ */
+export function dateFormat(
+    options: Intl.DateTimeFormatOptions,
+    locale: string | undefined = dateLocale(),
+): Intl.DateTimeFormat {
+    const key = `${locale ?? ''}|${JSON.stringify(options)}`
     const known = dateFormats.get(key)
     if (known !== undefined) return known
-    const created = new Intl.DateTimeFormat(dateLocale(), options)
+    const created = new Intl.DateTimeFormat(locale, options)
     dateFormats.set(key, created)
     return created
 }

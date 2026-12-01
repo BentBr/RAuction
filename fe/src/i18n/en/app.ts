@@ -1,6 +1,7 @@
 export default {
     app: {
-        name: 'rauction',
+        name: 'RAuction',
+        tagline: 'Auction house prices for World of Warcraft: Forever',
     },
     nav: {
         label: 'Main navigation',

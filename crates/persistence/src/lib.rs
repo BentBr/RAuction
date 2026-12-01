@@ -1,16 +1,19 @@
-//! Postgres access for rauction: the only crate that contains SQL. It owns the
+//! Postgres access for RAuction: the only crate that contains SQL. It owns the
 //! pool, the installation guard and the repositories; business rules stay in
 //! `rauction-domain`.
 
+mod candidates;
 pub mod catalogue;
 mod error;
 mod installation;
+pub mod lookup_failures;
 pub mod markets;
 mod pool;
 pub mod prune;
 pub mod read;
 mod scan_sql;
 pub mod scan_writer;
+pub mod tooltips;
 
 pub use error::PersistenceError;
 pub use installation::{ensure_installation, verify_installation};

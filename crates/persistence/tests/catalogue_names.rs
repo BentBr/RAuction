@@ -23,7 +23,7 @@ use time::OffsetDateTime;
 const RECHECK_DAYS: i64 = 30;
 
 fn resolved(id: i32, name: &str, source: NameSource) -> ResolvedItem {
-    ResolvedItem { item: item(id, name), source }
+    ResolvedItem { item: item(id, name), source, tooltip: None }
 }
 
 fn checked_before(now: OffsetDateTime) -> OffsetDateTime {

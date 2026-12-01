@@ -38,7 +38,8 @@ pub async fn list_markets(
     Checked(page): Checked<PageQuery>,
 ) -> Result<ApiResponse<Vec<MarketDto>>, ApiError> {
     let markets = markets_overview(&state.db).await?;
-    Ok(paged(markets.into_iter().map(MarketDto::from).collect(), page))
+    let timing = state.scan_timing();
+    Ok(paged(markets.into_iter().map(|m| MarketDto::new(m, timing)).collect(), page))
 }
 
 pub fn configure(cfg: &mut web::ServiceConfig) {

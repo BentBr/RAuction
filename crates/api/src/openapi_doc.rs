@@ -6,8 +6,9 @@ use utoipa::OpenApi;
 use crate::dto::{
     CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionDto,
     FactionFiguresDto, HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto,
-    KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
-    RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, StatDto, SubclassDto, VariantDto,
+    ItemTooltipDto, KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto,
+    RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, StatDto,
+    SubclassDto, TooltipDto, TooltipSetDto, TooltipSourceDto, TooltipStatDto, VariantDto,
     VariantLabelDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
@@ -15,13 +16,14 @@ use crate::query::{RangeParam, RulesetSortColumn, SortColumn};
 use crate::response::PageMeta;
 use crate::routes::{
     categories, deals, health, history, items, listings, markets, ruleset_deals, rulesets, scans,
+    tooltip,
 };
 
 /// Aggregated `OpenAPI` document of the read-only API.
 #[derive(Debug, OpenApi)]
 #[openapi(
     info(
-        title = "rauction API",
+        title = "RAuction API",
         description = "Read-only JSON API over the WoW Forever auction house scans. Prices \
             are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. \
             Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a \
@@ -46,6 +48,7 @@ use crate::routes::{
         history::item_history,
         deals::list_deals,
         scans::list_scans,
+        tooltip::item_tooltip_route,
     ),
     components(schemas(
         ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, RangeParam, SortColumn, RulesetSortColumn,
@@ -59,6 +62,8 @@ use crate::routes::{
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,
         history::HistoryBody, deals::DealListBody, scans::ScanListBody,
+        ItemTooltipDto, TooltipDto, TooltipSetDto, TooltipSourceDto, TooltipStatDto,
+        tooltip::ItemTooltipBody,
     )),
     tags(
         (name = "health", description = "Liveness"),
@@ -90,6 +95,7 @@ mod tests {
             "/api/v1/markets/{house_id}/items/{item_id}/history",
             "/api/v1/markets/{house_id}/deals",
             "/api/v1/markets/{house_id}/scans",
+            "/api/v1/items/{item_id}/tooltip",
             "/api/v1/rulesets",
             "/api/v1/rulesets/{key}/items",
             "/api/v1/rulesets/{key}/items/{item_id}",
@@ -124,11 +130,75 @@ mod tests {
         );
     }
 
-    #[test]
-    fn nullable_fields_that_are_always_sent_are_required() {
+    /// Every `(schema, fields)` pair: the fields are listed as required in the schema.
+    fn assert_required(cases: &[(&str, Vec<&str>)]) {
         let doc = document();
         let schemas = &doc["components"]["schemas"];
-        for (schema, fields) in [
+        for (schema, fields) in cases {
+            let required: Vec<&str> = schemas[schema]["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_str().unwrap())
+                .collect();
+            for field in fields {
+                assert!(
+                    required.contains(field),
+                    "{schema}.{field} must be required: {required:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_tooltip_fields_that_are_always_sent_are_required() {
+        assert_required(&[
+            (
+                "ItemTooltipDto",
+                vec![
+                    "quality",
+                    "icon_url",
+                    "class_id",
+                    "subclass_id",
+                    "tooltip",
+                    "source",
+                    "fetched_at",
+                ],
+            ),
+            (
+                "TooltipDto",
+                vec![
+                    "binding",
+                    "unique",
+                    "slot",
+                    "item_type",
+                    "armor",
+                    "block",
+                    "damage",
+                    "speed",
+                    "dps",
+                    "stats",
+                    "effects",
+                    "durability",
+                    "requirements",
+                    "sell_price",
+                    "description",
+                    "set",
+                    "container",
+                    "crafting_reagent",
+                    "starts_quest",
+                    "name_note",
+                    "reagents",
+                    "source",
+                ],
+            ),
+            ("TooltipSetDto", vec!["name", "title", "items", "effects"]),
+        ]);
+    }
+
+    #[test]
+    fn nullable_fields_that_are_always_sent_are_required() {
+        assert_required(&[
             (
                 "ItemDto",
                 vec![
@@ -145,7 +215,8 @@ mod tests {
             ("ListingDto", vec!["bid"]),
             ("HistoryPointDto", vec!["estimated_sold"]),
             ("HealthDto", vec!["last_check_age_seconds", "last_scan_age_seconds"]),
-            ("KindStatusDto", vec!["last_checked_at", "last_modified_at"]),
+            ("KindStatusDto", vec!["last_checked_at", "last_modified_at", "next_expected_at"]),
+            ("RulesetDto", vec!["last_scan_at", "next_expected_at"]),
             ("DealDto", vec!["quality", "icon_url", "variant_label"]),
             ("VariantLabelDto", vec!["name", "level"]),
             ("ScanDto", vec!["source_modified_at", "error"]),
@@ -170,20 +241,9 @@ mod tests {
                 "RulesetItemDetailDto",
                 vec!["quality", "lowest_price", "spread", "alliance", "horde", "neutral"],
             ),
-        ] {
-            let required: Vec<&str> = schemas[schema]["required"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|v| v.as_str().unwrap())
-                .collect();
-            for field in fields {
-                assert!(
-                    required.contains(&field),
-                    "{schema}.{field} must be required: {required:?}"
-                );
-            }
-        }
+        ]);
+        let doc = document();
+        let schemas = &doc["components"]["schemas"];
         let param = &schemas["ErrorBody"]["required"];
         assert!(
             !param.as_array().unwrap().iter().any(|v| v == "param"),

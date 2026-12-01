@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT lf.item_id FROM lookup_failures lf WHERE lf.kind = 'name' AND ( EXISTS (SELECT 1 FROM items WHERE items.id = lf.item_id AND items.name = '' AND items.lookup_failed_at < $1) OR (NOT EXISTS (SELECT 1 FROM items WHERE items.id = lf.item_id) AND (EXISTS (SELECT 1 FROM listings WHERE listings.item_id = lf.item_id AND listings.ended_at IS NULL) OR EXISTS (SELECT 1 FROM item_daily WHERE item_daily.item_id = lf.item_id AND item_daily.day >= $3)))) ORDER BY lf.failed_at, lf.item_id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "item_id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "lookup_failures",
+            "name": "item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "26deea0be2aff6595a1d315d37cfea5684b4d043118e25e87c8cfc45cbe70b1f"
+}

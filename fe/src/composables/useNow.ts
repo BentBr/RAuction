@@ -1,11 +1,11 @@
 import { computed, onScopeDispose, ref } from 'vue'
 
-/** How often the current time is read again; coarse, because only the UTC day matters to its users. */
+/** How often the current time is read again: once a minute is fine enough for what reads it (relative hints, the day, the year). */
 export const NOW_REFRESH_MS = 60_000
 
 /**
- * The current time in ms, read again every minute so a page left open across a day change updates
- * what depends on it. `override` (a fixed time, used by tests and callers that know it) wins when
+ * The current time in ms, read again every minute so a page left open keeps its relative times, the
+ * day and the year current. `override` (a fixed time, used by tests and callers that know it) wins when
  * it returns a number.
  */
 export function useNow(override: () => number | undefined = () => undefined) {

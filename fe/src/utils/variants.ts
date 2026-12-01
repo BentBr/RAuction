@@ -26,6 +26,11 @@ function statText(stat: string, { t, has }: VariantTranslator): string {
     return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
+/** The stat kinds of a variant label as one text: "Agility, Stamina". */
+export function statsText(stats: readonly string[], translator: VariantTranslator): string {
+    return stats.map((stat) => statText(stat, translator)).join(translator.t('variant.listSeparator'))
+}
+
 /**
  * How a variant reads: "Standard" for the plain item, "of the Monkey (Agility, Stamina) · level 16"
  * for a named one, "Agility, Stamina · level 16" when only stats are known and "Level 16" when only
@@ -36,7 +41,7 @@ export function variantText(key: string, label: MaybeVariantLabel, translator: V
     if (key === '') return t('variant.standard')
     if (label === null) return key
     const { name, stats, level } = label
-    const joined = stats.map((stat) => statText(stat, translator)).join(t('variant.listSeparator'))
+    const joined = statsText(stats, translator)
     const head = name === null ? joined : stats.length === 0 ? name : t('variant.named', { name, stats: joined })
     if (level === null) return head === '' ? key : head
     if (head === '') return t('variant.levelOnly', { level })

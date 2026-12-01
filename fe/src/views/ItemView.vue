@@ -7,6 +7,7 @@ import { ApiError } from '@/api/errors'
 import QueryState from '@/components/common/QueryState.vue'
 import RulesetGate from '@/components/common/RulesetGate.vue'
 import FactionCards from '@/components/item/FactionCards.vue'
+import ItemDetails from '@/components/item/ItemDetails.vue'
 import ItemHeader from '@/components/item/ItemHeader.vue'
 import ListingsPanel from '@/components/item/ListingsPanel.vue'
 import PriceHistory from '@/components/item/PriceHistory.vue'
@@ -101,19 +102,35 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
                 @retry="query.refetch()"
             >
                 <template v-if="item">
-                    <ItemHeader :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
-                    <FactionCards
-                        :item="item"
-                        :variant="variants.length > 1 ? variant : null"
-                        :variant-label="variantLabel"
-                    />
-                    <VariantSelect
-                        v-if="variants.length > 1"
-                        :variants="variants"
-                        :labels="labels"
-                        :model-value="variant"
-                        @update:model-value="setVariant"
-                    />
+                    <div class="item-top mb-4">
+                        <ItemHeader
+                            class="item-top__header"
+                            :name="item.name"
+                            :quality="item.quality"
+                            :icon-url="item.icon_url"
+                        />
+                        <ItemDetails
+                            class="item-top__details"
+                            :item-id="item.item_id"
+                            :name="item.name"
+                            :quality="item.quality"
+                            :variant-label="variantLabel"
+                        />
+                        <div class="item-top__figures">
+                            <FactionCards
+                                :item="item"
+                                :variant="variants.length > 1 ? variant : null"
+                                :variant-label="variantLabel"
+                            />
+                            <VariantSelect
+                                v-if="variants.length > 1"
+                                :variants="variants"
+                                :labels="labels"
+                                :model-value="variant"
+                                @update:model-value="setVariant"
+                            />
+                        </div>
+                    </div>
                     <PriceHistory :item-id="item.item_id" :variant="variant" :houses="houses" />
                     <ListingsPanel
                         :item-id="item.item_id"
@@ -126,3 +143,35 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
         </RulesetGate>
     </section>
 </template>
+
+<style scoped>
+/* The details sit beside the header and the figures on a wide screen and under the header on a narrow one. */
+.item-top {
+    display: grid;
+    gap: 0 24px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'header' 'details' 'figures';
+}
+.item-top__header {
+    grid-area: header;
+}
+.item-top__details {
+    grid-area: details;
+    margin-bottom: 16px;
+}
+.item-top__figures {
+    grid-area: figures;
+    min-width: 0;
+}
+@media (min-width: 960px) {
+    .item-top {
+        grid-template-columns: minmax(0, 1fr) 352px;
+        grid-template-areas: 'header details' 'figures details';
+        grid-template-rows: auto 1fr;
+    }
+    .item-top__details {
+        margin-bottom: 0;
+        align-self: start;
+    }
+}
+</style>

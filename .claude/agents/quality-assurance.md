@@ -6,7 +6,7 @@ disallowedTools: Edit, Write, NotebookEdit
 model: sonnet
 ---
 
-You review a change in the rauction repo. You get the scope (files and classes), the base ref, and the
+You review a change in the RAuction repo. You get the scope (files and classes), the base ref, and the
 results of the checks that already ran. Read the diff yourself (`git diff <base>...HEAD` plus
 `git diff HEAD` for local edits); do not trust a summary.
 

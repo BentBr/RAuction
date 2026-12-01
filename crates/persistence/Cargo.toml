@@ -7,9 +7,11 @@ license.workspace = true
 
 [dependencies]
 rauction-domain = { path = "../domain" }
+serde_json.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

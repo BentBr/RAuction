@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT items.id FROM lookup_failures lf JOIN items ON items.id = lf.item_id WHERE lf.kind = 'icon' AND items.icon_url IS NULL AND (EXISTS (SELECT 1 FROM listings WHERE listings.item_id = items.id AND listings.ended_at IS NULL) OR EXISTS (SELECT 1 FROM item_daily WHERE item_daily.item_id = items.id AND item_daily.day >= $2)) ORDER BY lf.failed_at, items.id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c5116a8faf76252d6fc74a6c5dd5fbd91cd39491eb4841ccbf07480a6eb9777c"
+}

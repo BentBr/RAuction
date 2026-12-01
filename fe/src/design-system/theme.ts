@@ -4,7 +4,8 @@ import type { ThemeDefinition } from 'vuetify'
  * Every colour of the app is defined here, once. Components reference theme colours (Vuetify
  * props or `rgb(var(--v-theme-<name>))`), never literals. `quality-*` are the WoW item quality
  * colours (lifted on the dark surface for legibility); `money-*` colour the coin units;
- * `faction-*` are the Alliance blue, Horde red and Blackwater amber, tuned per theme so the text
+ * `tooltip-*` colour the item tooltip, which is dark in both themes like the game's (the same values in
+ * each theme; their contrast is checked against `tooltip-surface`); `faction-*` are the Alliance blue, Horde red and Blackwater amber, tuned per theme so the text
  * stays readable on its surface.
  */
 const dark: ThemeDefinition = {
@@ -37,6 +38,23 @@ const dark: ThemeDefinition = {
         'faction-alliance': '#5b9cf5',
         'faction-horde': '#ef6b5f',
         'faction-neutral': '#e6b34a',
+        'tooltip-surface': '#080a14',
+        'tooltip-border': '#a0a0a0',
+        'tooltip-text': '#ffffff',
+        'tooltip-muted': '#9d9d9d',
+        'tooltip-gold': '#ffd100',
+        'tooltip-bonus': '#1eff00',
+        'tooltip-quality-poor': '#9d9d9d',
+        'tooltip-quality-common': '#ffffff',
+        'tooltip-quality-uncommon': '#1eff00',
+        'tooltip-quality-rare': '#2a8bf5',
+        'tooltip-quality-epic': '#b160f0',
+        'tooltip-quality-legendary': '#ff8000',
+        'tooltip-quality-artifact': '#e6cc80',
+        'tooltip-quality-heirloom': '#00ccff',
+        'tooltip-coin-gold': '#ffd100',
+        'tooltip-coin-silver': '#c7c7cf',
+        'tooltip-coin-copper': '#b87333',
     },
     variables: {
         'border-color': '#ffffff',
@@ -77,6 +95,23 @@ const light: ThemeDefinition = {
         'faction-alliance': '#1b5fc2',
         'faction-horde': '#b3261e',
         'faction-neutral': '#7d5200',
+        'tooltip-surface': '#080a14',
+        'tooltip-border': '#a0a0a0',
+        'tooltip-text': '#ffffff',
+        'tooltip-muted': '#9d9d9d',
+        'tooltip-gold': '#ffd100',
+        'tooltip-bonus': '#1eff00',
+        'tooltip-quality-poor': '#9d9d9d',
+        'tooltip-quality-common': '#ffffff',
+        'tooltip-quality-uncommon': '#1eff00',
+        'tooltip-quality-rare': '#2a8bf5',
+        'tooltip-quality-epic': '#b160f0',
+        'tooltip-quality-legendary': '#ff8000',
+        'tooltip-quality-artifact': '#e6cc80',
+        'tooltip-quality-heirloom': '#00ccff',
+        'tooltip-coin-gold': '#ffd100',
+        'tooltip-coin-silver': '#c7c7cf',
+        'tooltip-coin-copper': '#b87333',
     },
 }
 

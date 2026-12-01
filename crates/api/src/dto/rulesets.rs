@@ -3,11 +3,12 @@ use rauction_domain::views::{
 };
 use rauction_domain::{Deal, Faction, HouseId};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use super::deals::DealDto;
 use super::items::{VariantDto, display_name};
-use super::markets::KindStatusDto;
+use super::markets::{KindStatusDto, MarketDto, ScanTiming};
 
 /// The faction an auction house serves within its ruleset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -51,6 +52,17 @@ pub struct RulesetDto {
     /// The ruleset's houses in the order alliance, horde, neutral. A house the scanner has
     /// not stored yet is missing.
     pub markets: Vec<RulesetMarketDto>,
+    /// The newest successful check over the ruleset's houses and kinds: a snapshot stored or
+    /// found unchanged (`last_checked_at` of the houses); failed checks do not count. `null`
+    /// before the first one.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    pub last_scan_at: Option<OffsetDateTime>,
+    /// The earliest `next_expected_at` over the ruleset's houses and kinds: when the next
+    /// publication of any of them is expected. `null` when nothing was published yet.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    pub next_expected_at: Option<OffsetDateTime>,
 }
 
 /// One auction house of a ruleset.
@@ -72,11 +84,16 @@ pub struct RulesetMarketDto {
 impl RulesetDto {
     /// `name` is the display name of the ruleset.
     #[must_use]
-    pub fn new(name: String, row: RulesetRow) -> Self {
+    pub fn new(name: String, row: RulesetRow, timing: ScanTiming) -> Self {
+        let markets: Vec<RulesetMarketDto> =
+            row.markets.into_iter().filter_map(|m| RulesetMarketDto::new(m, timing)).collect();
+        let kinds = || markets.iter().flat_map(|m| [&m.items, &m.commodities]);
         Self {
             key: row.key,
             name,
-            markets: row.markets.into_iter().filter_map(RulesetMarketDto::new).collect(),
+            last_scan_at: kinds().filter_map(|k| k.last_checked_at).max(),
+            next_expected_at: kinds().filter_map(|k| k.next_expected_at).min(),
+            markets,
         }
     }
 }
@@ -84,9 +101,9 @@ impl RulesetDto {
 impl RulesetMarketDto {
     /// `None` for a market without a faction (one no configured set names).
     #[must_use]
-    pub fn new(market: MarketOverview) -> Option<Self> {
+    pub fn new(market: MarketOverview, timing: ScanTiming) -> Option<Self> {
         let faction = market.faction?.into();
-        let status = super::markets::MarketDto::from(market);
+        let status = MarketDto::new(market, timing);
         Some(Self {
             house_id: status.house_id,
             faction,

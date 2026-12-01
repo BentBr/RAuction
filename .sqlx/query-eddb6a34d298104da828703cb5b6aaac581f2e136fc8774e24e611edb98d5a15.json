@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT items.id FROM items LEFT JOIN item_tooltips t ON t.item_id = items.id WHERE items.name <> '' AND (EXISTS (SELECT 1 FROM listings WHERE listings.item_id = items.id AND listings.ended_at IS NULL) OR EXISTS (SELECT 1 FROM item_daily WHERE item_daily.item_id = items.id AND item_daily.day >= $5)) AND NOT EXISTS (SELECT 1 FROM lookup_failures lf WHERE lf.item_id = items.id AND lf.kind = 'tooltip') AND item_tooltip_needs_fetch(t, $1, $2, $3, $6) ORDER BY items.id LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "items",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8",
+        "Date",
+        "Int2"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "eddb6a34d298104da828703cb5b6aaac581f2e136fc8774e24e611edb98d5a15"
+}

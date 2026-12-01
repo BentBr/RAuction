@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM items WHERE icon_url IS NULL AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL UNION SELECT item_id FROM item_daily WHERE day >= $2) ORDER BY id LIMIT $1",
+  "query": "SELECT items.id FROM lookup_failures lf JOIN items ON items.id = lf.item_id WHERE lf.kind = 'recheck' AND items.name_source = 'fallback' AND items.name_checked_at < $1 ORDER BY lf.failed_at, items.id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -17,13 +17,13 @@
     ],
     "parameters": {
       "Left": [
-        "Int8",
-        "Date"
+        "Timestamptz",
+        "Int8"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "a01053be8f52852453f48be96f2623cfbe1c336723b0dfdc5cdd30d94e959923"
+  "hash": "47007d83fe671871ce5f93b904a09549c21784f52da930240b49b6d16f209413"
 }

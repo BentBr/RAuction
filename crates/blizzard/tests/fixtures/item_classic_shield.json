@@ -1,0 +1,85 @@
+{
+ "id": 14902,
+ "name": "Saltstone Shield",
+ "quality": {
+  "type": "UNCOMMON",
+  "name": "Uncommon"
+ },
+ "level": 41,
+ "required_level": 36,
+ "item_class": {
+  "name": "Armor",
+  "id": 4
+ },
+ "item_subclass": {
+  "name": "Shield",
+  "id": 6
+ },
+ "inventory_type": {
+  "type": "SHIELD",
+  "name": "Off Hand"
+ },
+ "purchase_price": 37413,
+ "sell_price": 7482,
+ "max_count": 0,
+ "is_equippable": true,
+ "is_stackable": false,
+ "preview_item": {
+  "item": {
+   "id": 14902
+  },
+  "quality": {
+   "type": "UNCOMMON",
+   "name": "Uncommon"
+  },
+  "name": "Saltstone Shield of Defense",
+  "item_class": {
+   "name": "Armor",
+   "id": 4
+  },
+  "item_subclass": {
+   "name": "Shield",
+   "id": 6
+  },
+  "inventory_type": {
+   "type": "SHIELD",
+   "name": "Off Hand"
+  },
+  "binding": {
+   "type": "ON_EQUIP",
+   "name": "Binds when equipped"
+  },
+  "armor": {
+   "value": 1051,
+   "display": {
+    "display_string": "1051 Armor"
+   }
+  },
+  "shield_block": {
+   "value": 17,
+   "display": {
+    "display_string": "17 Block"
+   }
+  },
+  "sell_price": {
+   "value": 7482,
+   "display_strings": {
+    "header": "Sell Price:",
+    "gold": "0",
+    "silver": "74",
+    "copper": "82"
+   }
+  },
+  "requirements": {
+   "level": {
+    "value": 36,
+    "display_string": "Requires Level 36"
+   }
+  },
+  "durability": {
+   "value": 85,
+   "display_string": "Durability 85 / 85"
+  }
+ },
+ "purchase_quantity": 1
+}

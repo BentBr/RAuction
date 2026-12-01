@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { errorMessageKey } from '@/api/errors'
@@ -41,6 +41,13 @@ const errorMessages = computed(() => [
     ...(changeFailed.value ? [t('ruleset.changeFailed')] : []),
 ])
 
+// The field's name includes the chosen ruleset, so it reads "Ruleset: PvP" and not only "Ruleset".
+const nameId = useId()
+const accessibleName = computed(() => {
+    const chosen = (rulesets.value ?? []).find((ruleset) => ruleset.key === store.rulesetKey)
+    return chosen === undefined ? t('ruleset.label') : t('ruleset.labelWithName', { name: chosen.name })
+})
+
 const items = computed(() =>
     (rulesets.value ?? []).filter(hasListings).map((ruleset) => ({
         value: ruleset.key,
@@ -53,23 +60,26 @@ const items = computed(() =>
 </script>
 
 <template>
-    <v-select
-        class="ruleset-picker"
-        :label="t('ruleset.label')"
-        density="compact"
-        :items="items"
-        :model-value="store.rulesetKey"
-        :loading="isPending"
-        :no-data-text="t('ruleset.none')"
-        :error-messages="errorMessages"
-        hide-details="auto"
-        @update:model-value="choose"
-    />
+    <div class="ruleset-picker">
+        <span :id="nameId" class="visually-hidden">{{ accessibleName }}</span>
+        <v-select
+            class="ruleset-picker__field"
+            :label="t('ruleset.label')"
+            :aria-labelledby="nameId"
+            density="compact"
+            :items="items"
+            :model-value="store.rulesetKey"
+            :loading="isPending"
+            :no-data-text="t('ruleset.none')"
+            :error-messages="errorMessages"
+            hide-details="auto"
+            @update:model-value="choose"
+        />
+    </div>
 </template>
 
 <style scoped>
-.ruleset-picker {
-    max-width: 280px;
+.ruleset-picker__field {
     /* Room above the field for its label, which sits on the top border. */
     --v-input-control-height: 36px;
     margin-top: 8px;

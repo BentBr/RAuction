@@ -98,6 +98,8 @@ services:
             RETENTION_ENDED_LISTINGS_DAYS: ${RETENTION_ENDED_LISTINGS_DAYS:-30}
             RETENTION_SCANS_DAYS: ${RETENTION_SCANS_DAYS:-90}
             RETENTION_ITEM_DAILY_DAYS: ${RETENTION_ITEM_DAILY_DAYS:-400}
+            # Days before a tooltip from the main namespace is fetched again.
+            ITEM_TOOLTIP_RECHECK_DAYS: ${ITEM_TOOLTIP_RECHECK_DAYS:-90}
         depends_on:
             migrator:
                 condition: service_completed_successfully
@@ -124,6 +126,8 @@ services:
             BNET_REGION: ${BNET_REGION:-eu}
             # The health endpoint calls the scanner dead after twice this long without a check.
             SCAN_INTERVAL_SECONDS: ${SCAN_INTERVAL_SECONDS:-600}
+            # Adds to the last publication to say when the next one is expected.
+            SCAN_EXPECTED_PERIOD_SECONDS: ${SCAN_EXPECTED_PERIOD_SECONDS:-3600}
             # Empty means the default sets of crates/config.
             BNET_HOUSE_SETS: ${BNET_HOUSE_SETS:-}
             # Empty: the frontend is served from the same origin (nginx proxies /api), so no

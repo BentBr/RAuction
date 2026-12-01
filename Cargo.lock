@@ -1793,6 +1793,8 @@ name = "rauction-domain"
 version = "0.1.3"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "thiserror",
  "time",
 ]
@@ -1823,10 +1825,12 @@ name = "rauction-persistence"
 version = "0.1.3"
 dependencies = [
  "rauction-domain",
+ "serde_json",
  "sqlx",
  "thiserror",
  "time",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

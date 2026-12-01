@@ -5,6 +5,14 @@ use async_trait::async_trait;
 
 use crate::ids::ItemId;
 use crate::source::SourceError;
+use crate::tooltip::Tooltip;
+
+/// The retry period in days.
+///
+/// An item no source knows, and a tooltip lookup that found nothing, is asked for again after
+/// this many days; a worse result of a re-check must be seen again this long after it was first
+/// seen before it replaces a stored tooltip.
+pub const LOOKUP_RETRY_DAYS: i64 = 7;
 
 /// One catalogue entry. A missing optional field from the source is zero (or an
 /// empty string); the read layer decides what to show for it.
@@ -40,11 +48,14 @@ impl NameSource {
     }
 }
 
-/// An item found by a single lookup, with the namespace that answered.
+/// An item found by a single lookup, with the namespace that answered and the
+/// tooltip of the same document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedItem {
     pub item: CatalogueItem,
     pub source: NameSource,
+    /// `None` when the document has no tooltip data.
+    pub tooltip: Option<Tooltip>,
 }
 
 /// An item class with its subclasses as `(id, name)`.
@@ -67,6 +78,12 @@ pub trait CatalogueSource: Send + Sync {
     /// record (404). The catalogue search misses items that auctions still list,
     /// so this is how they are resolved.
     async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError>;
+
+    /// The tooltip of one item from the same lookup order as [`Self::item`]: the
+    /// catalogue's namespace first, so a Forever document always wins over a
+    /// Classic one. `None` when no document exists (404) or the document has no
+    /// tooltip data.
+    async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError>;
 
     /// The item class tree.
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError>;
@@ -115,7 +132,11 @@ mod tests {
                     media_id: 1,
                 },
                 source: NameSource::Fallback,
+                tooltip: None,
             }))
+        }
+        async fn tooltip(&self, _id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+            Ok(None)
         }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             Ok(vec![ItemClass { id: 2, name: "Weapon".to_owned(), subclasses: vec![] }])

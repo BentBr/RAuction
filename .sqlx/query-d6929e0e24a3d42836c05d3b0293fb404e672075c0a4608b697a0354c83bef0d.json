@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE item_tooltips SET downgrade_to = $2, downgrade_seen_at = $3 WHERE item_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d6929e0e24a3d42836c05d3b0293fb404e672075c0a4608b697a0354c83bef0d"
+}

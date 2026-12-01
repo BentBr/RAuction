@@ -2,8 +2,9 @@
 
 use rauction_domain::{CatalogueItem, ItemClass, ItemId, NameSource, ResolvedItem};
 use sqlx::PgPool;
-use time::{Date, OffsetDateTime, UtcOffset};
+use time::OffsetDateTime;
 
+pub use crate::candidates::{items_due_for_name_check, items_missing_icon, items_to_resolve};
 use crate::error::PersistenceError;
 
 /// Insert or update items found by the catalogue search and return the rows written.
@@ -101,29 +102,6 @@ pub async fn upsert_items_from(
     Ok(result.rows_affected())
 }
 
-/// Up to `limit` items named through the fallback namespace whose name was last
-/// checked before `checked_before`, the longest unchecked first. An item checked
-/// exactly at `checked_before` is not due yet.
-///
-/// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
-pub async fn items_due_for_name_check(
-    pool: &PgPool,
-    checked_before: OffsetDateTime,
-    limit: i64,
-) -> Result<Vec<ItemId>, PersistenceError> {
-    let rows = sqlx::query!(
-        "SELECT id FROM items \
-         WHERE name_source = 'fallback' AND name_checked_at < $1 \
-         ORDER BY name_checked_at, id LIMIT $2",
-        checked_before,
-        limit,
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
-}
-
 /// Remember that a re-check found no record of `item` in any namespace: only the
 /// check time moves. The stored name and source stay, a name is never blanked.
 ///
@@ -138,52 +116,6 @@ pub async fn record_name_checked(
         .execute(pool)
         .await?;
     Ok(())
-}
-
-/// The oldest `item_daily` day read to discover items that have no `items` row: the
-/// day before the UTC day of `retry_before`. A discovery window of the retry period
-/// plus a day means an item listed on any day since its last chance to be retried
-/// is found, while older history is never read.
-fn discovery_start(retry_before: OffsetDateTime) -> Result<Date, PersistenceError> {
-    retry_before
-        .to_offset(UtcOffset::UTC)
-        .date()
-        .previous_day()
-        .ok_or(PersistenceError::OutOfRange("discovery window"))
-}
-
-/// Up to `limit` item IDs, ascending, that are not resolved.
-///
-/// Not resolved means a placeholder row (empty name) whose last failed lookup is before
-/// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet), listed
-/// or not, or no `items` row at all for an item that has an active listing or an
-/// `item_daily` row since the day before `retry_before`. That window is the retry period
-/// plus a day, derived from `retry_before`, so an item listed once and not found is
-/// looked at again after the retry period and the history older than that is not read.
-///
-/// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
-pub async fn items_to_resolve(
-    pool: &PgPool,
-    retry_before: OffsetDateTime,
-    limit: i64,
-) -> Result<Vec<ItemId>, PersistenceError> {
-    let since = discovery_start(retry_before)?;
-    let rows = sqlx::query!(
-        "SELECT candidates.item_id AS \"item_id!\" FROM ( \
-             SELECT id AS item_id FROM items WHERE name = '' AND lookup_failed_at < $1 \
-             UNION \
-             SELECT ids.item_id FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
-                                      UNION SELECT item_id FROM item_daily WHERE day >= $3) ids \
-             WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.id = ids.item_id) \
-         ) candidates ORDER BY candidates.item_id LIMIT $2",
-        retry_before,
-        limit,
-        since,
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows.into_iter().map(|r| ItemId(r.item_id)).collect())
 }
 
 /// Remember that no source knows `item`: store an empty placeholder row, or move
@@ -255,35 +187,18 @@ pub async fn upsert_classes(pool: &PgPool, classes: &[ItemClass]) -> Result<(), 
     Ok(())
 }
 
-/// Up to `limit` item IDs, ascending, that have no icon lookup yet and that users can
-/// see in lists.
-///
-/// An item without an icon qualifies when it has an active listing or an `item_daily`
-/// row since the day before `retry_before`: the same discovery window as
-/// [`items_to_resolve`] (the retry period plus a day, derived from the argument). An
-/// item with a stored icon, or an empty one (looked up, none exists), is settled; one
-/// last seen before the window is left alone until it is listed again.
+/// Whether any listing is active: the scanner has stored a snapshot and the passes that work
+/// on listed items have something to look at.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
-pub async fn items_missing_icon(
-    pool: &PgPool,
-    retry_before: OffsetDateTime,
-    limit: i64,
-) -> Result<Vec<ItemId>, PersistenceError> {
-    let since = discovery_start(retry_before)?;
-    let rows = sqlx::query!(
-        "SELECT id FROM items \
-         WHERE icon_url IS NULL \
-           AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
-                      UNION SELECT item_id FROM item_daily WHERE day >= $2) \
-         ORDER BY id LIMIT $1",
-        limit,
-        since,
+pub async fn has_active_listings(pool: &PgPool) -> Result<bool, PersistenceError> {
+    let any = sqlx::query_scalar!(
+        "SELECT EXISTS (SELECT 1 FROM listings WHERE ended_at IS NULL) AS \"any!\""
     )
-    .fetch_all(pool)
+    .fetch_one(pool)
     .await?;
-    Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
+    Ok(any)
 }
 
 /// Store the icon URL of an item. `None` stores an empty string: the item was

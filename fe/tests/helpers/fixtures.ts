@@ -6,6 +6,7 @@ import type {
     FactionFigures,
     HistoryPoint,
     Health,
+    ItemTooltip,
     ItemVariant,
     Listing,
     Ruleset,
@@ -14,6 +15,7 @@ import type {
     RulesetItemDetail,
     RulesetMarket,
     Scan,
+    Tooltip,
 } from '@/api/types'
 
 const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
@@ -28,6 +30,7 @@ export function rulesetMarket(
         listing_count: empty ? 0 : count,
         last_checked_at: null,
         last_modified_at: null,
+        next_expected_at: null,
     })
     return {
         house_id: options.houseId ?? HOUSE_IDS[faction],
@@ -40,9 +43,19 @@ export function rulesetMarket(
 }
 
 /** A ruleset with its three houses unless `markets` says otherwise. */
-export function ruleset(key: string, options: { name?: string; markets?: RulesetMarket[] } = {}): Ruleset {
+export function ruleset(
+    key: string,
+    options: {
+        name?: string
+        markets?: RulesetMarket[]
+        lastScanAt?: string | null
+        nextExpectedAt?: string | null
+    } = {},
+): Ruleset {
     return {
         key,
+        last_scan_at: options.lastScanAt ?? null,
+        next_expected_at: options.nextExpectedAt ?? null,
         name: options.name ?? key.toUpperCase(),
         markets: options.markets ?? [rulesetMarket('alliance'), rulesetMarket('horde'), rulesetMarket('neutral')],
     }
@@ -217,3 +230,51 @@ export const DEAL_DEFAULTS: DealThresholds = {
 
 /** The `settings` block of a deals response: the defaults applied as they are. */
 export const DEAL_SETTINGS: DealSettingsInfo = { applied: DEAL_DEFAULTS, defaults: DEAL_DEFAULTS }
+
+/** The tooltip parts of an item with nothing to show; override what a test needs. */
+export function tooltipParts(overrides: Partial<Tooltip> = {}): Tooltip {
+    return {
+        binding: null,
+        unique: null,
+        slot: null,
+        item_type: null,
+        armor: null,
+        block: null,
+        damage: null,
+        speed: null,
+        dps: null,
+        stats: [],
+        effects: [],
+        durability: null,
+        requirements: [],
+        sell_price: null,
+        description: null,
+        set: null,
+        container: null,
+        crafting_reagent: null,
+        starts_quest: null,
+        name_note: null,
+        reagents: [],
+        source: 'forever',
+        ...overrides,
+    }
+}
+
+/** An item with its tooltip as the tooltip route answers; `tooltip: null` is an item without details. */
+export function itemTooltip(id: number, overrides: Partial<ItemTooltip> = {}): ItemTooltip {
+    const tooltip = overrides.tooltip === undefined ? tooltipParts() : overrides.tooltip
+    return {
+        item_id: id,
+        name: `Item ${String(id)}`,
+        quality: 'COMMON',
+        level: 1,
+        required_level: 0,
+        icon_url: null,
+        class_id: null,
+        subclass_id: null,
+        source: tooltip?.source ?? null,
+        fetched_at: '2026-12-01T16:19:55Z',
+        ...overrides,
+        tooltip,
+    }
+}

@@ -5,13 +5,13 @@
 ## What you can do, freely
 
 - **Read, study, and modify** the source code.
-- **Self-host rauction for personal use**, or for your own guild or household — run it on your own server, no fee required.
+- **Self-host RAuction for personal use**, or for your own guild or household — run it on your own server, no fee required.
 - **Run it for testing, learning, or internal evaluation.**
 - **Submit patches and contribute upstream.**
 
 ## What's reserved to the project owner
 
-- **Offering rauction as a commercial hosted service** — i.e. running it for paying customers as a managed product — is **not permitted** under this licence. The project owner operates the canonical hosted service.
+- **Offering RAuction as a commercial hosted service** — i.e. running it for paying customers as a managed product — is **not permitted** under this licence. The project owner operates the canonical hosted service.
 
 ## Bundled game data
 
@@ -23,7 +23,7 @@ The table of variant names bundled in `crates/domain/data/variant_names.tsv` is 
 
 ## Why this licence
 
-We want the source to be open and inspectable, and we want personal self-hosting to be unambiguously fine. We also want to prevent a third party from spinning up a competing commercial hosted version of rauction. BUSL-1.1 is the licence used by Sentry, MariaDB, CockroachDB, and others for exactly this trade-off.
+We want the source to be open and inspectable, and we want personal self-hosting to be unambiguously fine. We also want to prevent a third party from spinning up a competing commercial hosted version of RAuction. BUSL-1.1 is the licence used by Sentry, MariaDB, CockroachDB, and others for exactly this trade-off.
 
 ## Questions
 

@@ -55,6 +55,24 @@ describe('DealsView', () => {
         expect(rows[0]?.find('.deal-profit').exists()).toBe(true)
     })
 
+    it('shows the introduction after the page heading and its lead text', async () => {
+        respond([rulesetDeal(1)])
+        const { wrapper } = await mountDeals()
+        const headings = wrapper.findAll('h1, h2').map((heading) => heading.text())
+        expect(headings.slice(0, 2)).toEqual(['Suggested buys', 'Welcome to RAuction'])
+        const order = wrapper.get('h1').element.compareDocumentPosition(wrapper.get('.deals-intro').element)
+        expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
+
+    it('moves keyboard focus to the page heading when the introduction is dismissed', async () => {
+        respond([rulesetDeal(1)])
+        const { wrapper } = await mountDeals()
+        await wrapper.get('.deals-intro button[aria-label="Dismiss"]').trigger('click')
+        await flushPromises()
+        expect(wrapper.find('.deals-intro').exists()).toBe(false)
+        expect(document.activeElement).toBe(wrapper.get('h1').element)
+    })
+
     it('shows the total cost and expected profit of the page', async () => {
         respond([
             rulesetDeal(1, { cost: 10000, expected_profit: 2000 }),

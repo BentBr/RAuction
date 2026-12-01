@@ -17,6 +17,7 @@ use db::TestDb;
 use fake_catalogue::FakeCatalogue;
 use rauction_domain::{
     CatalogueItem, CatalogueSource, FixedClock, ItemClass, ItemId, ResolvedItem, SourceError,
+    Tooltip,
 };
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{ScannerError, Shutdown, sync_catalogue};
@@ -57,7 +58,7 @@ async fn syncs_2500_items_in_pages_of_1000_and_stops_at_the_empty_page() {
     let source = FakeCatalogue::new(2500);
 
     let stored =
-        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
+        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
 
     assert_eq!(stored, 2500, "all items stored");
     assert_eq!(item_count(&test_db).await, 2500, "rows in the table");
@@ -72,7 +73,7 @@ async fn syncs_2500_items_in_pages_of_1000_and_stops_at_the_empty_page() {
 #[tokio::test]
 async fn classes_and_subclasses_are_stored() {
     let (test_db, db) = db().await;
-    sync_catalogue(&db, &FakeCatalogue::new(1), &FixedClock::new(NOW), 1000, 30, &never())
+    sync_catalogue(&db, &FakeCatalogue::new(1), &FixedClock::new(NOW), 1000, 30, 90, &never())
         .await
         .unwrap();
 
@@ -90,7 +91,7 @@ async fn a_source_that_keeps_returning_the_same_page_is_an_error_not_a_loop() {
     let mut source = FakeCatalogue::new(5);
     source.stuck = true;
 
-    let result = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await;
+    let result = sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await;
 
     assert!(
         matches!(result, Err(ScannerError::NoProgress { after: ItemId(5) })),
@@ -108,7 +109,7 @@ async fn icons_are_resolved_for_listed_items_only_and_none_is_remembered() {
     source.icon_none.insert(2);
     list_items(&db, &[1, 2, 3]).await;
 
-    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
 
     let icons = sqlx::query!("SELECT id, icon_url FROM items ORDER BY id")
         .fetch_all(&test_db.pool)
@@ -127,7 +128,7 @@ async fn icons_are_resolved_for_listed_items_only_and_none_is_remembered() {
     );
     assert_eq!(*source.icon_calls.lock().unwrap(), vec![1, 2, 3], "one lookup per item");
 
-    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
     assert_eq!(source.icon_calls.lock().unwrap().len(), 3, "a second sync looks nothing up again");
     test_db.teardown().await;
 }
@@ -140,7 +141,7 @@ async fn a_failing_icon_lookup_is_skipped_and_does_not_loop() {
     list_items(&db, &[1, 2, 3]).await;
 
     let stored =
-        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
+        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
 
     assert_eq!(stored, 3, "the sync still succeeds");
     let first = sqlx::query_scalar!("SELECT icon_url FROM items WHERE id = 1")
@@ -168,6 +169,9 @@ async fn an_auth_failure_on_an_icon_lookup_aborts_the_sync() {
         async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
             self.0.item(id).await
         }
+        async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+            self.0.tooltip(id).await
+        }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             self.0.classes().await
         }
@@ -184,6 +188,7 @@ async fn an_auth_failure_on_an_icon_lookup_aborts_the_sync() {
         &FixedClock::new(NOW),
         1000,
         30,
+        90,
         &never(),
     )
     .await;
@@ -199,7 +204,7 @@ async fn a_requested_shutdown_stops_between_pages() {
     trigger.trigger();
 
     let stored =
-        sync_catalogue(&db, &FakeCatalogue::new(2500), &FixedClock::new(NOW), 1000, 30, &stop)
+        sync_catalogue(&db, &FakeCatalogue::new(2500), &FixedClock::new(NOW), 1000, 30, 90, &stop)
             .await
             .unwrap();
 
@@ -218,7 +223,7 @@ async fn listed_items_missing_from_the_search_are_looked_up_and_unresolvable_one
     list_items(&db, &[1, 2, 50, 51, 52]).await;
 
     let stored =
-        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
+        sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
 
     assert_eq!(stored, 4, "two from the search, two resolved one by one");
     assert_eq!(*source.item_calls.lock().unwrap(), vec![50, 51, 52], "only the missing ones");
@@ -251,16 +256,16 @@ async fn a_placeholder_is_not_asked_for_again_before_seven_days_have_passed() {
     list_items(&db, &[1, 52]).await;
     let clock = FixedClock::new(NOW);
 
-    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
-    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, 90, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, 90, &never()).await.unwrap();
     assert_eq!(*source.item_calls.lock().unwrap(), vec![52], "once");
 
     clock.set(NOW + time::Duration::days(6));
-    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, 90, &never()).await.unwrap();
     assert_eq!(source.item_calls.lock().unwrap().len(), 1, "day 6: still not due");
 
     clock.set(NOW + time::Duration::days(8));
-    sync_catalogue(&db, &source, &clock, 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &clock, 1000, 30, 90, &never()).await.unwrap();
     assert_eq!(*source.item_calls.lock().unwrap(), vec![52, 52], "day 8: tried again");
     test_db.teardown().await;
 }
@@ -273,7 +278,7 @@ async fn a_transient_lookup_error_is_neither_a_placeholder_nor_a_loop() {
     source.resolvable.insert(53);
     list_items(&db, &[1, 52, 53]).await;
 
-    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, &never()).await.unwrap();
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
 
     assert_eq!(*source.item_calls.lock().unwrap(), vec![52, 53], "one try each, then on");
     let row = sqlx::query_scalar!("SELECT count(*) FROM items WHERE id = 52")
@@ -295,6 +300,9 @@ async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
         async fn item(&self, _id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
             Err(SourceError::Auth)
         }
+        async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+            self.0.tooltip(id).await
+        }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             self.0.classes().await
         }
@@ -311,10 +319,103 @@ async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
         &FixedClock::new(NOW),
         1000,
         30,
+        90,
         &never(),
     )
     .await;
 
     assert!(matches!(result, Err(ScannerError::Source(SourceError::Auth))), "got {result:?}");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_name_pass_stops_for_this_sync_after_five_failed_requests_in_a_row() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (60..70).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(0);
+    source.item_failures.extend(ids.iter().copied());
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    assert_eq!(
+        source.item_calls.lock().unwrap().clone(),
+        vec![60, 61, 62, 63, 64],
+        "five failed lookups end the pass"
+    );
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_icon_pass_stops_for_this_sync_after_five_failed_requests_in_a_row() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (1..=9).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(9);
+    source.icon_failures.extend(ids.iter().copied());
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    assert_eq!(source.icon_calls.lock().unwrap().len(), 5, "five failed lookups end the pass");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn names_behind_items_that_fail_with_a_500_are_served_in_the_next_sync() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (60..=66).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(0);
+    source.resolvable.extend([65, 66]);
+    source.item_errors.extend((60..=64).map(|id| (id, SourceError::Status(500))));
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+    assert_eq!(item_count(&test_db).await, 0, "the first sync stops after five 500s");
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    let named: i64 = sqlx::query_scalar!("SELECT count(*) FROM items WHERE name <> ''")
+        .fetch_one(&test_db.pool)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(named, 2, "65 and 66 are named although 60 to 64 still fail");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn names_behind_items_with_an_error_of_their_own_are_served_in_the_same_sync() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (60..=67).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(0);
+    source.resolvable.extend([66, 67]);
+    source.item_errors.extend((60..=65).map(|id| (id, SourceError::Decode("bad".to_owned()))));
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    assert_eq!(source.item_calls.lock().unwrap().len(), 8, "every item is asked once");
+    assert_eq!(item_count(&test_db).await, 2, "66 and 67 are stored");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn icons_behind_items_that_fail_with_a_500_are_served_in_the_next_sync() {
+    let (test_db, db) = db().await;
+    let ids: Vec<i32> = (1..=7).collect();
+    list_items(&db, &ids).await;
+    let mut source = FakeCatalogue::new(7);
+    source.icon_errors.extend((1..=5).map(|id| (id, SourceError::Status(503))));
+
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+    assert_eq!(source.icon_calls.lock().unwrap().clone(), vec![1, 2, 3, 4, 5], "first sync");
+    sync_catalogue(&db, &source, &FixedClock::new(NOW), 1000, 30, 90, &never()).await.unwrap();
+
+    let with_icon: i64 =
+        sqlx::query_scalar!("SELECT count(*) FROM items WHERE icon_url IS NOT NULL")
+            .fetch_one(&test_db.pool)
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(with_icon, 2, "6 and 7 got their icons in the second sync");
     test_db.teardown().await;
 }

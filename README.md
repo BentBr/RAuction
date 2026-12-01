@@ -1,4 +1,4 @@
-# rauction
+# RAuction
 
 [![CI](https://github.com/BentBr/RAuction/actions/workflows/ci.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 [![Release Please](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml/badge.svg)](https://github.com/BentBr/RAuction/actions/workflows/release-please.yml)
@@ -7,6 +7,8 @@
 [![Rust nightly](https://img.shields.io/badge/rust-nightly-orange.svg)](rust-toolchain.toml)
 [![BE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 [![FE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage-fe.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
+
+Live: https://rauction.slothlike.eu
 
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
 the auction houses of one region through Blizzard's Game Data API, keeps price and volume history, and
@@ -83,6 +85,8 @@ Inside the compose network the aliases need none of this. CI uses a Postgres ser
 not depend on the proxy.
 
 ## Production
+
+The running installation at https://rauction.slothlike.eu is deployed from `compose.prod.yaml`.
 
 `compose.prod.yaml` runs the published images (`ghcr.io/bentbr/rauction-migrator` and
 `ghcr.io/bentbr/rauction-scanner`, `ghcr.io/bentbr/rauction-api` and `ghcr.io/bentbr/rauction-fe`)
@@ -163,11 +167,12 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `BNET_RULESET_ID` | `1` | The ruleset ID in Blizzard's route path (`/data/wow/ruleset/{id}/auctions/`) and nothing else. Blizzard ignores it: every ruleset lists the same fifteen houses and returns identical auctions through each. Which ruleset a house belongs to is `BNET_HOUSE_SETS` |
 | `BNET_HOUSE_SETS` | `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125` | The auction houses to scan, as `key:alliance,horde,neutral` entries separated by `;`. Blizzard lists fifteen numbered houses that are really five game rulesets with one Alliance, one Horde and one Blackwater (neutral) house each, and does not say which set is which ruleset. Keys are lowercase `[a-z0-9-]+` and unique, each set has exactly three positive house IDs, and no ID appears twice. Shown as `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given. A house Blizzard lists that no set names is not scanned. `110,113,116` is PvP and `111,114,117` is Normal (both confirmed in game); `119,120,121` and `123,124,125` are the two roleplay rulesets and which is which is not confirmed; `112,115,118` is empty. To check a mapping, compare a price in game with the per-faction numbers the API shows for that ruleset |
 | `SCAN_INTERVAL_SECONDS` | `600` | Seconds between checks of an endpoint outside the hot window (above 0). The API reads it too: its health endpoint calls the scanner dead when no market was checked for twice this long |
-| `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0) |
+| `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0); the API adds it to the last publication for `next_expected_at` |
 | `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
 | `SCAN_RETRY_SECONDS` | `60` | Seconds between checks inside the hot window (above 0, at most `SCAN_INTERVAL_SECONDS`) |
 | `ITEM_LOOKUPS_PER_SECOND` | `10` | Items looked up per second (1 to 1000). Counts items, not requests: an item the main namespace does not know costs a second request in the fallback namespace |
 | `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
+| `ITEM_TOOLTIP_RECHECK_DAYS` | `90` | Days after which a tooltip that came from the main (Forever) namespace is fetched again (above 0). A tooltip from the Classic fallback is fetched again after `ITEM_FALLBACK_RECHECK_DAYS`, an item without one after the 7 day retry period |
 | `RETENTION_ITEM_STATS_DAYS` | `8` | Days to keep per-item statistics and estimated sales (at least 8, because the week history reads the 7 days before today plus today; at most `RETENTION_SCANS_DAYS`) |
 | `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
@@ -202,7 +207,15 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap
   `If-Modified-Since` request.
-- Syncs the item catalogue at start and then daily, in its own task: item search pages, a lookup of
+- Syncs the item catalogue at start and then daily, in its own task. The item classes and the search pages
+  need no listings and run at once; the passes on listed items (the lookups below, tooltips and icons) wait
+  for the first scan round to store its listings, at most 30 minutes (a failing or very slow first round does
+  not hold them back), then run; when listings are already stored (a restart) they run at once. A sync that
+  finds no listing at all repeats only these passes after 10 minutes instead of waiting a day, and a failed
+  search does not keep them from running (it is retried after an hour). On a fresh database, names of items the search missed, tooltips and icons therefore appear
+  roughly one scan round plus the lookup time after the start (the lookups run at
+  `ITEM_LOOKUPS_PER_SECOND`; the first fill of a large catalogue takes tens of minutes) and are not delayed
+  to the next day. The sync: item search pages, a lookup of
   every item without a row that was listed in the last 8 days and the search misses (the main static
   namespace first, then `BNET_NAMESPACE_ITEM_FALLBACK`; an item no source knows becomes an empty placeholder,
   outside every real category, that is asked for again after 7 days whether it is still listed or not), a
@@ -217,10 +230,36 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   remove names already stored. The source was not recorded before this existed, so items stored
   earlier count as `catalogue` and are never re-checked; to give them a correct source, clear
   `items` and let the next catalogue sync refill it.
+- Fetches item tooltips in the catalogue sync, after the name passes and before icons, at the same
+  lookup rate: for named items that are listed (or were seen in the last 8 days) and have none, whose last
+  lookup found nothing 7 days ago, whose Classic tooltip is older than `ITEM_FALLBACK_RECHECK_DAYS`, whose
+  Forever tooltip is older than `ITEM_TOOLTIP_RECHECK_DAYS`, or whose stored shape is outdated (see "Item
+  tooltips"). A name lookup stores the tooltip of the document it fetched, so that item costs no second
+  request; an item no namespace knows (a placeholder) gets a recorded miss from the same lookup. A re-check
+  never downgrades on one bad answer: when it finds nothing, or only a Classic tooltip for an item with a
+  Forever one, the stored tooltip stays. The worse result is remembered with the time it was first seen and
+  replaces the stored tooltip only when the same result is seen again at least the 7 day retry period after
+  that first sighting, whichever pass sees it (the re-check of the name or the tooltip pass); a different worse
+  result starts the wait over, so results that alternate never replace the stored tooltip. A failed request
+  stores nothing; the item is recorded as failed (table `lookup_failures`, per pass) and the next candidate
+  list asks never-tried items first, then the oldest failure, the most recently failed last, so a few items
+  that always fail cannot keep the ones behind them from being served (the daily prune removes failures older
+  than the 8 day discovery window; no foreign key, because the name pass also fails on items without a
+  catalogue row). The tooltip, name and icon passes end for the sync after 5 failed requests in a row that say
+  the service is unavailable or throttling (connection or timeout errors, HTTP 408, 429 and 5xx). An error of
+  one item (a body that does not decode, another 4xx) leaves that count unchanged and has its own limit: after
+  100 such errors in a row the pass ends for the sync with a log line (a changed response format or a
+  blanket refusal must not walk through every candidate); "not found" and any answer reset both counts. One `item tooltip pass finished` log line gives `looked_up`,
+  `stored`, `missed`, `failed` and `stopped_by_failures`.
 - Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
 - `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
-- Logs go to `docker compose logs scanner`; a `scan round` line shows the counts and the next
-  check time. They never contain the client secret, the token or the database URL.
+- Logs go to `docker compose logs scanner`. Inside the hot window every endpoint has its own retry time, so
+  scan rounds fire every few seconds: a round that stored, failed or rejected something is an info
+  `scan round` line with the counts and the next check time; quiet rounds are debug lines (set `RUST_LOG=debug`
+  to see them) and one info line at most every 10 minutes sums them up ("N checks since the last summary, all
+  unchanged", the age of the oldest stored publication among the houses so a house that stays stale for hours stands out, and the next expected publication; it is never sent for zero checks). The first round after a start is always an info line, also when nothing changed. The catalogue passes (search, names, re-checks, tooltips,
+  icons) log a start line, a progress line every 1,000 items or 60 seconds, and a summary line when the sync
+  ends. They never contain the client secret, the token or the database URL.
 
 ## API
 
@@ -241,12 +280,13 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | Route | Returns |
 | --- | --- |
 | `/health` | Always 200 while the API process is up (so the container healthcheck means "the API runs"): `{ status: "ok" \| "degraded", version, db_ok, db_latency_us, server_duration_us, scanner_ok, last_check_age_seconds, last_scan_age_seconds, request_id }`. Durations are integer microseconds measured in the API (`db_latency_us` is the round trip of a probe query, `server_duration_us` the whole handler). The scanner counts as alive (`scanner_ok`) when some market was successfully checked (found unchanged or stored; a failed check does not count, so during a Blizzard outage the age grows although the scanner runs) less than twice `SCAN_INTERVAL_SECONDS` ago; the ages are the seconds since the newest successful check of any market and since the newest successful scan, both `null` before there is data or when the database failed (then `scanner_ok` is false). `status` is `degraded` when `db_ok` or `scanner_ok` is false. The probe and the scanner-state read are each cut off after one second (a slow or unreachable database gives `db_ok` false, still 200); `db_ok` reflects the probe alone, so when only the scanner-state read fails `db_ok` stays true, the ages are `null` and the status is `degraded` |
-| `/rulesets` | The configured game rulesets in configuration order, each `{ key, name, markets }` with its houses by faction (`alliance`, `horde`, `neutral`): `house_id`, `faction`, `name`, per kind (items, commodities) the listing count, last checked and last modified time, and `empty` |
+| `/rulesets` | The configured game rulesets in configuration order, each `{ key, name, markets }` with its houses by faction (`alliance`, `horde`, `neutral`): `house_id`, `faction`, `name`, per kind (items, commodities) the listing count, `last_checked_at`, `last_modified_at` and `next_expected_at` (the last publication plus `SCAN_EXPECTED_PERIOD_SECONDS`, moved forward by whole periods while that lies in the past, the rule the scanner's schedule applies after an outage; null when nothing was published yet), and `empty`; and per ruleset `last_scan_at` (the newest successful check over its houses and kinds, a snapshot stored or found unchanged; null before the first) and `next_expected_at` (the earliest of its houses' next expected times; null when nothing was published yet) |
 | `/rulesets/{key}/items` | One row per item with the three factions side by side: `alliance`, `horde` and `neutral` objects `{ house_id, min_price, quantity, estimated_sold_per_day }` (always present, `min_price` null when not listed there; the figures of that market's own item list), plus `lowest_price` and `spread` (highest minus lowest faction price in copper, null with fewer than two listing factions). Query as the market list, plus `sort` `price` (lowest), `price_alliance`, `price_horde`, `price_neutral`, `spread`, and `factions`, a comma-separated subset of `alliance`, `horde`, `neutral` (default all three; empty, unknown or repeated names are a 400). Only the selected factions count for `lowest_price`, `spread` (null unless two selected factions list the item), `listed_only`, the price filters and the `price`, `quantity`, `sold_per_day` and `spread` sorts; the three faction objects keep their real figures, and a sort on the price of a faction that is not selected is a 400. Each faction's figures come from that house's newest successful scan, however old it is; a house that was never scanned reads like "not listed" (null price, quantity 0), and `/rulesets` carries each house's `last_checked_at` and `last_modified_at` to tell the two apart |
 | `/rulesets/{key}/items/{item_id}` | The item row and, per faction, its `variants` (each with its own price, quantity, estimated sold per day and `variant_label`) |
 | `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals, each house scored with its own cut; reuses the per-market cache. The response has a `settings` object next to `data` and `meta`: `{ applied, defaults }`, each with `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days`, `min_days` (integers; the cut is not a request setting) |
-| `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
+| `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, `last_checked_at`, `last_modified_at` and `next_expected_at` (as in `/rulesets`), plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
+| `/items/{item_id}/tooltip` | The item (`name`, `quality`, `level`, `required_level`, `icon_url`, `class_id`, `subclass_id`) with its in-game style `tooltip` (see "Item tooltips"), its `source` (`forever` or `classic`) and `fetched_at`. 200 with `tooltip`, `source` and `fetched_at` null for a known item that has not been fetched yet (also one whose stored tooltip is of an outdated shape, which the next catalogue sync fetches again, or whose body does not decode, which is fetched again at its normal re-check); an item the sources have no tooltip for, a placeholder included, has `tooltip` and `source` null and the lookup time in `fetched_at`; 404 for an unknown item (a catalogue entry, a listing in any market or a daily row), 400 for a malformed ID. A 200 carries `Cache-Control: public, max-age=3600` |
 | `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions); a row names its cheapest variant (`cheapest_variant`) and carries that variant's `cheapest_variant_label`. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
@@ -297,11 +337,33 @@ game patch run `rdt variant-names [build]` (`./scripts/variant-names.sh`), revie
 table and commit it; the same build always produces the same file. The table is game data owned by
 Blizzard Entertainment (see `LICENSING.md`).
 
+### Item tooltips
+
+`/items/{item_id}/tooltip` shows what the in-game tooltip shows: binding, slot and type, armor, block,
+damage, speed and damage per second, stats (equip bonuses marked), use and equip effects, durability,
+requirements (level, classes, skill), sell price, description, set pieces and set bonuses, bag slots,
+recipe reagents and the line "This Item Begins a Quest". Lines the game hides are not shown: the type
+line of an item whose subclass is hidden and the slot line of an item that is not equippable. There is no
+stack size (Blizzard's API has none). The text is the display text Blizzard sends for the
+item, with control and invisible format characters (bidi marks, zero-width characters) removed and each line
+capped at 500 characters. The scanner stores it (table `item_tooltips`, our own JSON, one row per item,
+deleted with its item) when it syncs the catalogue. Each row carries the shape version of the stored JSON
+(`TOOLTIP_SHAPE` in `rauction-domain`, raised whenever the type changes): a row of an older shape, or a
+body that does not decode, is not served (the route answers as for an item not fetched yet and logs a
+warning). A row of an older shape, and a body that is not an object of its own source, is fetched again by the
+next catalogue sync; a body of the current shape that does not decode is fetched again only when its normal
+re-check is due (`ITEM_FALLBACK_RECHECK_DAYS` or `ITEM_TOOLTIP_RECHECK_DAYS`). Numbers come from the
+Forever data where it has the item; otherwise from the Classic fallback namespace (`source` says
+which), and the two can disagree, so a Classic tooltip may differ from the live game. A Forever
+document always wins over a Classic one when both exist. Random enchantment and suffix amounts
+(variants) are not part of the data, so the tooltip shows the base item.
+
 ## Frontend
 
 The frontend (`fe/`) is a Vue 3, Vuetify and TypeScript single-page app: pages Deals (suggested buys with a faction filter and optional thresholds that show the server defaults), Items (with a choice of which of the three houses count and show), Item, Scans (one auction house of the selected ruleset at a time, chosen by faction) and Health (API,
-database and scanner state), a ruleset picker in the header, prices as gold, silver and copper, sold figures
-labelled as estimated. Node, pnpm and every other tool run in the compose `node` service (profile
+database and scanner state), a header with the title RAuction, the ruleset picker and a status line with the last scan and the next expected update, a footer, prices as gold, silver and copper, sold figures
+labelled as estimated, an in-game style item tooltip on hover and keyboard focus of an item name (not on touch
+devices) and inline in an "Item details" panel on the item page. Node, pnpm and every other tool run in the compose `node` service (profile
 `tools`) through `./scripts/fe-in-container.sh <pnpm script>`, never on the host:
 
 ```bash

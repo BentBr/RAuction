@@ -1,0 +1,145 @@
+{
+ "id": 728,
+ "name": "Recipe: Westfall Stew",
+ "quality": {
+  "type": "COMMON",
+  "name": "Common"
+ },
+ "level": 15,
+ "required_level": 0,
+ "item_class": {
+  "name": "Recipe",
+  "id": 9
+ },
+ "item_subclass": {
+  "name": "Cooking",
+  "id": 5
+ },
+ "inventory_type": {
+  "type": "NON_EQUIP",
+  "name": "Non-equippable"
+ },
+ "purchase_price": 200,
+ "sell_price": 50,
+ "max_count": 0,
+ "is_equippable": false,
+ "is_stackable": false,
+ "description": "Teaches you how to cook Westfall Stew.",
+ "preview_item": {
+  "item": {
+   "id": 728
+  },
+  "quality": {
+   "type": "COMMON",
+   "name": "Common"
+  },
+  "name": "Recipe: Westfall Stew",
+  "item_class": {
+   "name": "Recipe",
+   "id": 9
+  },
+  "item_subclass": {
+   "name": "Cooking",
+   "id": 5
+  },
+  "inventory_type": {
+   "type": "NON_EQUIP",
+   "name": "Non-equippable"
+  },
+  "sell_price": {
+   "value": 50,
+   "display_strings": {
+    "header": "Sell Price:",
+    "gold": "0",
+    "silver": "0",
+    "copper": "50"
+   }
+  },
+  "requirements": {
+   "skill": {
+    "profession": {
+     "name": "Cooking",
+     "id": 185
+    },
+    "level": 75,
+    "display_string": "Requires Cooking (75)"
+   }
+  },
+  "description": "Teaches you how to cook Westfall Stew.",
+  "recipe": {
+   "item": {
+    "item": {
+     "id": 733
+    },
+    "quality": {
+     "type": "COMMON",
+     "name": "Common"
+    },
+    "name": "Westfall Stew",
+    "item_class": {
+     "name": "Consumable",
+     "id": 0
+    },
+    "item_subclass": {
+     "name": "Food & Drink",
+     "id": 5
+    },
+    "inventory_type": {
+     "type": "NON_EQUIP",
+     "name": "Non-equippable"
+    },
+    "spells": [
+     {
+      "spell": {
+       "name": "Nutritious Food",
+       "id": 1248687
+      },
+      "description": "Use: Restores 234 health over 21 sec.  Must remain seated while eating. If you spend at least 10 sec eating, you will become well fed and gain 15% movement speed while in Westfall for 15 min. Additionally, experience gained from kills is increased by 5%. (1 Sec Cooldown)"
+     }
+    ],
+    "sell_price": {
+     "value": 100,
+     "display_strings": {
+      "header": "Sell Price:",
+      "gold": "0",
+      "silver": "1",
+      "copper": "0"
+     }
+    },
+    "requirements": {
+     "level": {
+      "value": 5,
+      "display_string": "Requires Level 5"
+     }
+    },
+    "is_subclass_hidden": true
+   },
+   "reagents": [
+    {
+     "reagent": {
+      "name": "Stringy Vulture Meat",
+      "id": 729
+     },
+     "quantity": 1
+    },
+    {
+     "reagent": {
+      "name": "Murloc Eye",
+      "id": 730
+     },
+     "quantity": 1
+    },
+    {
+     "reagent": {
+      "name": "Goretusk Snout",
+      "id": 731
+     },
+     "quantity": 1
+    }
+   ],
+   "reagents_display_string": "Stringy Vulture Meat, Murloc Eye, Goretusk Snout"
+  },
+  "is_subclass_hidden": true
+ },
+ "purchase_quantity": 1
+}

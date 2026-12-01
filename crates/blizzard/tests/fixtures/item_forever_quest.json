@@ -1,0 +1,69 @@
+{
+ "id": 264117,
+ "name": "Craftsman's Writ: Dreamless Sleep Potion",
+ "quality": {
+  "type": "RARE",
+  "name": "Rare"
+ },
+ "level": 1,
+ "required_level": 10,
+ "item_class": {
+  "name": "Consumable",
+  "id": 0
+ },
+ "item_subclass": {
+  "name": "Other",
+  "id": 8
+ },
+ "inventory_type": {
+  "type": "NON_EQUIP",
+  "name": "Non-equippable"
+ },
+ "purchase_price": 5,
+ "sell_price": 1,
+ "max_count": 0,
+ "is_equippable": false,
+ "is_stackable": false,
+ "description": "A pending crafting order. Acquire the requested items and deliver them to the customer for a reward.",
+ "preview_item": {
+  "item": {
+   "id": 264117
+  },
+  "quality": {
+   "type": "RARE",
+   "name": "Rare"
+  },
+  "name": "Craftsman's Writ: Dreamless Sleep Potion",
+  "item_class": {
+   "name": "Consumable",
+   "id": 0
+  },
+  "item_subclass": {
+   "name": "Other",
+   "id": 8
+  },
+  "inventory_type": {
+   "type": "NON_EQUIP",
+   "name": "Non-equippable"
+  },
+  "requirements": {
+   "level": {
+    "value": 10,
+    "display_string": "Requires Level 10"
+   }
+  },
+  "description": "A pending crafting order. Acquire the requested items and deliver them to the customer for a reward.",
+  "item_starts_quest": {
+   "quest": {
+    "name": "Craftsman's Writ: Dreamless Sleep Potion",
+    "id": 94317
+   },
+   "display_string": "This Item Begins a Quest"
+  },
+  "is_subclass_hidden": true,
+  "name_description": {
+   "display_string": "Artisan"
+  }
+ },
+ "purchase_quantity": 1
+}

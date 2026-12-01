@@ -28,18 +28,18 @@ describe('page title', () => {
     it('titles the document after the page while it is shown, then after the route again', async () => {
         name.value = 'Thunderfury'
         const { wrapper } = await mountApp(Shell, { route: '/scans' })
-        expect(document.title).toBe('Thunderfury · rauction')
+        expect(document.title).toBe('Thunderfury · RAuction')
         name.value = 'Linen Cloth'
         await flushPromises()
-        expect(document.title).toBe('Linen Cloth · rauction')
+        expect(document.title).toBe('Linen Cloth · RAuction')
         await wrapper.setProps({ showPage: false })
         await flushPromises()
-        expect(document.title).toBe('Scans · rauction')
+        expect(document.title).toBe('Scans · RAuction')
     })
 
     it('keeps the route name while the page has no title yet', async () => {
         name.value = null
         await mountApp(Shell, { route: '/items/42' })
-        expect(document.title).toBe('Item · rauction')
+        expect(document.title).toBe('Item · RAuction')
     })
 })

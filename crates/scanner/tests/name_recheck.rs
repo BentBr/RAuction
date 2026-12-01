@@ -39,7 +39,7 @@ async fn setup(listed: &[i32]) -> (TestDb, Db) {
 
 async fn sync(db: &Db, source: &FakeCatalogue, clock: &FixedClock) {
     let stop = Shutdown::channel().1;
-    sync_catalogue(db, source, clock, 1000, RECHECK_DAYS, &stop).await.unwrap();
+    sync_catalogue(db, source, clock, 1000, RECHECK_DAYS, 90, &stop).await.unwrap();
 }
 
 fn calls(source: &FakeCatalogue) -> Vec<i32> {
@@ -184,11 +184,11 @@ async fn the_period_comes_from_the_setting() {
     let (test_db, db) = setup(&[1, 60]).await;
     let source = source_with_fallback_items();
     let stop = Shutdown::channel().1;
-    sync_catalogue(&db, &source, &after_days(0), 1000, 7, &stop).await.unwrap();
+    sync_catalogue(&db, &source, &after_days(0), 1000, 7, 90, &stop).await.unwrap();
 
-    sync_catalogue(&db, &source, &after_days(7), 1000, 7, &stop).await.unwrap();
+    sync_catalogue(&db, &source, &after_days(7), 1000, 7, 90, &stop).await.unwrap();
     assert_eq!(calls(&source), vec![60], "7 days with a 7 day period: not due");
-    sync_catalogue(&db, &source, &after_days(8), 1000, 7, &stop).await.unwrap();
+    sync_catalogue(&db, &source, &after_days(8), 1000, 7, 90, &stop).await.unwrap();
     assert_eq!(calls(&source), vec![60, 60], "8 days: due");
     test_db.teardown().await;
 }
@@ -201,7 +201,7 @@ async fn an_auth_failure_during_a_recheck_aborts_the_sync() {
     source.item_auth_fails = true;
     let stop = Shutdown::channel().1;
 
-    let result = sync_catalogue(&db, &source, &after_days(31), 1000, RECHECK_DAYS, &stop).await;
+    let result = sync_catalogue(&db, &source, &after_days(31), 1000, RECHECK_DAYS, 90, &stop).await;
 
     assert!(
         matches!(result, Err(ScannerError::Source(rauction_domain::SourceError::Auth))),

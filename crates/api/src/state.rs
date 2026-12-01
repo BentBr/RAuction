@@ -27,10 +27,16 @@ pub struct AppState {
     /// The scanner's fallback interval in seconds; the health endpoint calls the scanner dead
     /// when no market was checked for twice this long.
     pub scan_interval_seconds: i64,
+    /// The expected time between two publications of one endpoint in seconds
+    /// (`SCAN_EXPECTED_PERIOD_SECONDS`): the next publication is expected this long after the last.
+    pub expected_period_seconds: i64,
 }
 
 /// The scanner's fallback interval when none is configured: ten minutes.
 const DEFAULT_SCAN_INTERVAL_SECONDS: i64 = 600;
+
+/// The expected time between two publications when none is configured: an hour.
+const DEFAULT_EXPECTED_PERIOD_SECONDS: i64 = 3600;
 
 impl AppState {
     #[must_use]
@@ -43,6 +49,7 @@ impl AppState {
             house_sets: Arc::new(Vec::new()),
             monotonic: Arc::new(SystemMonotonic::new()),
             scan_interval_seconds: DEFAULT_SCAN_INTERVAL_SECONDS,
+            expected_period_seconds: DEFAULT_EXPECTED_PERIOD_SECONDS,
         }
     }
 
@@ -66,6 +73,23 @@ impl AppState {
     pub const fn with_scan_interval_seconds(mut self, seconds: i64) -> Self {
         self.scan_interval_seconds = seconds;
         self
+    }
+
+    /// The state with the expected time between two publications in seconds
+    /// (`SCAN_EXPECTED_PERIOD_SECONDS`).
+    #[must_use]
+    pub const fn with_expected_period_seconds(mut self, seconds: i64) -> Self {
+        self.expected_period_seconds = seconds;
+        self
+    }
+
+    /// The time and the expected publication period the status of a market is measured against.
+    #[must_use]
+    pub fn scan_timing(&self) -> crate::dto::ScanTiming {
+        crate::dto::ScanTiming {
+            now: self.clock.now(),
+            expected_period_seconds: self.expected_period_seconds,
+        }
     }
 
     /// The current time from the injected clock.

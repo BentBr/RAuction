@@ -7,7 +7,7 @@ pub use crate::ruleset_views::{
     FactionFigures, FactionSelection, PerFaction, RulesetHouses, RulesetItemDetail,
     RulesetItemQuery, RulesetItemRow, RulesetItemSort, RulesetRow,
 };
-use crate::{Faction, HouseId, ItemId, ScanId, Variant};
+use crate::{Faction, HouseId, ItemId, ScanId, Tooltip, Variant};
 
 /// The largest page the read queries serve.
 pub const MAX_PAGE_SIZE: u32 = 100;
@@ -188,6 +188,26 @@ pub struct ItemLabel {
     pub name: String,
     pub quality: Option<String>,
     pub icon_url: Option<String>,
+}
+
+/// An item with its stored tooltip, as the tooltip route shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ItemTooltipView {
+    pub item_id: ItemId,
+    /// The catalogue name; empty for an item the catalogue has no name for.
+    pub name: String,
+    pub quality: Option<String>,
+    /// 0 for an item without catalogue data.
+    pub level: i32,
+    pub required_level: i32,
+    pub icon_url: Option<String>,
+    pub class_id: Option<i32>,
+    pub subclass_id: Option<i32>,
+    /// `None` when the item has no stored tooltip: never looked up, or looked up and
+    /// nothing found.
+    pub tooltip: Option<Tooltip>,
+    /// When the stored result was fetched; `None` when never looked up.
+    pub fetched_at: Option<OffsetDateTime>,
 }
 
 #[cfg(test)]
