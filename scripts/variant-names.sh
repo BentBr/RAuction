@@ -3,9 +3,11 @@
 #
 # Downloads three game client data tables as CSV from wago.tools for one game build and keeps what
 # the app needs: per bonus list id the suffix name and stat ids, per content tuning id the scaled
-# level. Everything runs in pinned containers (curl downloads, Python converts; nothing is
-# installed on the host); the requests carry no project details. The output is sorted and stable: a run for the same build over unchanged tables leaves the file untouched, generation
-# date included.
+# level. Rows whose suffix is exactly "Test" are developer rows of the game data and are dropped.
+# Everything runs through the compose tooling services `variant-names-download` (curl) and
+# `variant-names` (Python, no network); nothing is installed on the host and the requests carry no
+# project details. The output is sorted and stable: a run for the same build over unchanged tables
+# leaves the file untouched, generation date included.
 #
 # Usage:
 #   scripts/variant-names.sh [BUILD]   # default build below, for example 1.60.1.71139
@@ -14,8 +16,6 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 DEFAULT_BUILD="1.60.1.71139"
-CURL_IMAGE="curlimages/curl:8.11.1"
-PYTHON_IMAGE="python:3.13.1-alpine3.21"
 TABLES=(ItemBonus ItemNameDescription ContentTuning)
 build="${1:-$DEFAULT_BUILD}"
 
@@ -27,19 +27,20 @@ fi
 mkdir -p crates/domain/data
 downloads="$(mktemp -d)"
 trap 'rm -rf "$downloads"' EXIT
+user="$(id -u):$(id -g)"
+generated="$(date -u +%F)"
+export VARIANT_NAMES_DOWNLOADS="$downloads"
+export VARIANT_NAMES_USER="$user"
+export VARIANT_NAMES_BUILD="$build"
+export VARIANT_NAMES_GENERATED="$generated"
+
 for name in "${TABLES[@]}"; do
-    docker run --rm --user "$(id -u):$(id -g)" -v "$downloads:/in" "$CURL_IMAGE" \
+    docker compose --profile tools run --rm --no-deps -T variant-names-download \
         --fail --silent --show-error --max-time 120 \
         --output "/in/$name.csv" "https://wago.tools/db2/$name/csv?build=$build"
 done
 
-docker run --rm -i \
-    --user "$(id -u):$(id -g)" \
-    -e "BUILD=$build" \
-    -e "GENERATED=$(date -u +%F)" \
-    -v "$downloads:/in:ro" \
-    -v "$PWD/crates/domain/data:/out" \
-    "$PYTHON_IMAGE" python -I - <<'PY'
+docker compose --profile tools run --rm --no-deps -T variant-names <<'PY'
 import csv
 import io
 import os
@@ -80,6 +81,8 @@ for row in sorted(
 lines = []
 for ident in sorted(bonus):
     entry = bonus[ident]
+    if entry["name"] == "Test":
+        continue
     if entry["name"] or entry["stats"]:
         lines.append(f"bonus\t{ident}\t{entry['name']}\t{','.join(entry['stats'])}")
 for row in sorted(table("ContentTuning"), key=lambda r: int(r["ID"])):

@@ -247,7 +247,7 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals, each house scored with its own cut; reuses the per-market cache. The response has a `settings` object next to `data` and `meta`: `{ applied, defaults }`, each with `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days`, `min_days` (integers; the cut is not a request setting) |
 | `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, last checked and last modified time, plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
-| `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions). Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
+| `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions); a row names its cheapest variant (`cheapest_variant`) and carries that variant's `cheapest_variant_label`. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}/history` | Price points, oldest first (not paged). Query: `variant`, `range` (`day`, `week`, `month`, `quarter`, `all`; `all` is every stored day, so it reaches back `RETENTION_ITEM_DAILY_DAYS` at most) |
@@ -282,9 +282,10 @@ scanner and the migrator connect normally.
 
 ### Variant names
 
-Every variant row of the item detail routes and every deal row carries `variant_label`: `null`, or
-`{ name, stats, level }` with the suffix name (`of the Monkey`), the stats it gives (`agility`,
-`stamina`) and the level the item is scaled to. The raw key (`b:12721;m:28=5240`) stays the identifier
+Every variant row of the item detail routes, every deal row and, as `cheapest_variant_label`, every
+row of the per-market item list carries `variant_label`: `null`, or `{ name, stats, level }` with the
+suffix name (`of the Monkey`), the stats it gives (an enum: `agility`, `stamina`, ...) and the level
+the item is scaled to. The raw key (`b:12721;m:28=5240`) stays the identifier
 everywhere, also in the `variant` query parameter, and is what to show when `variant_label` is `null`
 (the plain item, or ids the bundled table does not know).
 
@@ -352,7 +353,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
-| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus, ItemNameDescription and ContentTuning, in pinned curl and Python containers; stable output, an unchanged table keeps its file and generation date |
+| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus, ItemNameDescription and ContentTuning through the compose tooling services `variant-names-download` (curl) and `variant-names` (Python, no network); developer rows named `Test` are dropped; stable output, an unchanged table keeps its file and generation date |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
 | `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |
