@@ -10,7 +10,6 @@ use rauction_domain::views::{
 use rauction_domain::{Faction, HouseId, ItemId};
 use time::Date;
 
-use super::rulesets::ruleset_houses;
 use super::search;
 use super::sold::{self, SoldPerDay};
 use crate::error::PersistenceError;
@@ -28,8 +27,10 @@ struct Request<'a> {
     limit: i64,
 }
 
-/// The items of the ruleset `ruleset` that match `filter`, one row per item with the figures of
-/// its three factions, one page of them, and the number of matching items.
+/// One page of the items of the ruleset with the given `houses`, and the matching total.
+///
+/// Each row is one item matching the query's filter with the figures of its three factions;
+/// the total counts the matching items, also for a page past the end (from the same ranking).
 ///
 /// Per faction the price, quantity and sold per day are those of that faction's house, defined
 /// as [`list_items`](super::list_items) defines its row (the newest stored `ok` scan of each
@@ -39,7 +40,7 @@ struct Request<'a> {
 /// lowest price across the factions; `listed_only` means listed by at least one faction, off
 /// it also lists named catalogue items nobody sells. Sorting is by the chosen column then item
 /// ID; prices, the spread and missing values come last in either direction. Sorting by sold
-/// per day uses the sum of the three factions' estimates. An unknown ruleset lists nothing.
+/// per day uses the sum of the three factions' estimates.
 ///
 /// `query.factions` narrows everything derived across factions to the selected ones: the lowest
 /// price, the spread (only with two selected factions listing the item), `listed_only`, the
@@ -50,16 +51,13 @@ struct Request<'a> {
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn list_ruleset_items(
     db: &Db,
-    ruleset: &str,
+    houses: &RulesetHouses,
     query: &RulesetItemQuery,
     page: Page,
     today: Date,
 ) -> Result<(Vec<RulesetItemRow>, i64), PersistenceError> {
-    let Some(houses) = ruleset_houses(db, ruleset).await? else {
-        return Ok((Vec::new(), 0));
-    };
     let request = Request {
-        houses: &houses,
+        houses,
         today,
         filter: &query.filter,
         factions: query.factions.clone(),
@@ -68,13 +66,7 @@ pub async fn list_ruleset_items(
         offset: page.offset(),
         limit: page.limit(),
     };
-    let (rows, total) = run(db, &request).await?;
-    if rows.is_empty() && request.offset > 0 {
-        // A page past the end: the total still comes from the first row of the list.
-        let first = Request { offset: 0, limit: 1, ..request };
-        return Ok((rows, run(db, &first).await?.1));
-    }
-    Ok((rows, total))
+    run(db, &request).await
 }
 
 const fn sort_code(sort: RulesetItemSort) -> i32 {
@@ -256,7 +248,7 @@ async fn rank(
              LEFT JOIN UNNEST($18::int4[], $19::int8[]) AS ss(item_id, per_day) \
                     ON ss.item_id = b.item_id \
          ), ranked AS ( \
-             SELECT d.*, count(*) OVER () AS total, \
+             SELECT d.*, \
                     row_number() OVER (ORDER BY \
                         CASE WHEN $14::int4 = 0 AND NOT $15::bool THEN lower(d.name) END ASC NULLS LAST, \
                         CASE WHEN $14::int4 = 0 AND $15::bool THEN lower(d.name) END DESC NULLS LAST, \
@@ -285,13 +277,15 @@ async fn rank(
                AND ($11::int4 IS NULL OR d.required_level <= $11) \
                AND ($12::int8 IS NULL OR d.lowest >= $12) \
                AND ($13::int8 IS NULL OR d.lowest <= $13) \
+         ), page AS ( \
+             SELECT * FROM ranked WHERE rn > $16 AND rn - $16 <= $17 \
          ) \
-         SELECT item_id AS \"item_id!\", name AS \"name!\", quality, class_id, subclass_id, \
-                icon_url, pa, qa AS \"qa!\", ph, qh AS \"qh!\", pn, qn AS \"qn!\", \
-                lowest, spread, total AS \"total!\" \
-         FROM ranked \
-         WHERE rn > $16 AND rn - $16 <= $17 \
-         ORDER BY rn",
+         SELECT p.item_id AS \"item_id?\", p.name AS \"name?\", p.quality, p.class_id, \
+                p.subclass_id, p.icon_url, p.pa, p.qa AS \"qa?\", p.ph, p.qh AS \"qh?\", p.pn, \
+                p.qn AS \"qn?\", p.lowest, p.spread, t.total AS \"total!\" \
+         FROM (SELECT count(*)::int8 AS total FROM ranked) t \
+         LEFT JOIN page p ON true \
+         ORDER BY p.rn",
         request.houses.alliance.map(|h| h.0),
         request.houses.horde.map(|h| h.0),
         request.houses.neutral.map(|h| h.0),
@@ -317,24 +311,27 @@ async fn rank(
     )
     .fetch_all(&**db)
     .await?;
+    // The total is on every row; a page past the end is the one row of the count with no item.
     let total = records.first().map_or(0, |r| r.total);
     let records = records
         .into_iter()
-        .map(|r| Record {
-            item_id: r.item_id,
-            name: r.name,
-            quality: r.quality,
-            class_id: r.class_id,
-            subclass_id: r.subclass_id,
-            icon_url: r.icon_url,
-            alliance_price: r.pa,
-            alliance_quantity: r.qa,
-            horde_price: r.ph,
-            horde_quantity: r.qh,
-            neutral_price: r.pn,
-            neutral_quantity: r.qn,
-            lowest_price: r.lowest,
-            spread: r.spread,
+        .filter_map(|r| {
+            Some(Record {
+                item_id: r.item_id?,
+                name: r.name?,
+                quality: r.quality,
+                class_id: r.class_id,
+                subclass_id: r.subclass_id,
+                icon_url: r.icon_url,
+                alliance_price: r.pa,
+                alliance_quantity: r.qa.unwrap_or_default(),
+                horde_price: r.ph,
+                horde_quantity: r.qh.unwrap_or_default(),
+                neutral_price: r.pn,
+                neutral_quantity: r.qn.unwrap_or_default(),
+                lowest_price: r.lowest,
+                spread: r.spread,
+            })
         })
         .collect();
     Ok((records, total))

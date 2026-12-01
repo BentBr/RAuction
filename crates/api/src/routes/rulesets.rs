@@ -103,7 +103,7 @@ pub async fn list_items(
     Checked(request): Checked<RulesetItemsQuery>,
 ) -> Result<ApiResponse<Vec<RulesetItemDto>>, ApiError> {
     let key = path.into_inner();
-    state.require_ruleset(&key).await?;
+    let houses = state.require_ruleset(&key).await?;
     let query = RulesetItemQuery {
         filter: request.filter,
         factions: request.factions,
@@ -111,7 +111,7 @@ pub async fn list_items(
         desc: request.desc,
     };
     let (rows, total) =
-        list_ruleset_items(&state.db, &key, &query, request.page, state.today()).await?;
+        list_ruleset_items(&state.db, &houses, &query, request.page, state.today()).await?;
     Ok(ApiResponse::page(
         rows.into_iter().map(RulesetItemDto::from).collect(),
         meta(request.page, total),

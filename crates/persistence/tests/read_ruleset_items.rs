@@ -21,11 +21,12 @@ use common::TestDb;
 use daily_fixtures::{daily, today};
 use fixtures::{handle, snapshot, t0};
 use rauction_domain::views::{
-    FactionSelection, ItemFilter, Page, RulesetItemQuery, RulesetItemRow, RulesetItemSort,
+    FactionSelection, ItemFilter, Page, RulesetHouses, RulesetItemQuery, RulesetItemRow,
+    RulesetItemSort,
 };
 use rauction_domain::{Faction, HouseId, ItemId, SnapshotKind};
 use rauction_persistence::catalogue::record_lookup_failed;
-use rauction_persistence::read::list_ruleset_items;
+use rauction_persistence::read::{list_ruleset_items, ruleset_houses};
 use ruleset_fixtures::{NORMAL, PVP, seed_rulesets};
 use time::Duration;
 
@@ -67,13 +68,19 @@ async fn seeded() -> TestDb {
     db
 }
 
+/// The houses of the stored ruleset `key`, resolved once like the API does.
+async fn houses_of(db: &TestDb, key: &str) -> RulesetHouses {
+    ruleset_houses(&handle(db), key).await.unwrap().unwrap()
+}
+
 async fn list(
     db: &TestDb,
     filter: &ItemFilter,
     sort: RulesetItemSort,
     desc: bool,
 ) -> Vec<RulesetItemRow> {
-    list_ruleset_items(&handle(db), "pvp", &query(filter, sort, desc), Page::new(1, 100), today())
+    let houses = houses_of(db, "pvp").await;
+    list_ruleset_items(&handle(db), &houses, &query(filter, sort, desc), Page::new(1, 100), today())
         .await
         .unwrap()
         .0
@@ -95,7 +102,8 @@ async fn list_of(
         sort,
         desc: false,
     };
-    list_ruleset_items(&handle(db), "pvp", &query, Page::new(1, 100), today()).await.unwrap()
+    let houses = houses_of(db, "pvp").await;
+    list_ruleset_items(&handle(db), &houses, &query, Page::new(1, 100), today()).await.unwrap()
 }
 
 fn listed() -> ItemFilter {
@@ -171,9 +179,10 @@ async fn listed_only_off_adds_unsold_catalogue_items_but_not_placeholders() {
 async fn another_ruleset_has_its_own_rows() {
     let db = seeded().await;
 
+    let normal = houses_of(&db, "normal").await;
     let (rows, total) = list_ruleset_items(
         &handle(&db),
-        "normal",
+        &normal,
         &query(&listed(), RulesetItemSort::Name, false),
         Page::new(1, 10),
         today(),
@@ -184,16 +193,10 @@ async fn another_ruleset_has_its_own_rows() {
     assert_eq!((ids(&rows), total), (vec![1], 1), "only what the Normal houses list");
     assert_eq!(rows[0].factions.alliance.min_price, Some(1), "its alliance price");
     assert_eq!(rows[0].factions.horde.min_price, None, "nothing in the Normal horde house");
-    let (none, none_total) = list_ruleset_items(
-        &handle(&db),
-        "nope",
-        &query(&listed(), RulesetItemSort::Name, false),
-        Page::new(1, 10),
-        today(),
-    )
-    .await
-    .unwrap();
-    assert_eq!((none.len(), none_total), (0, 0), "an unknown ruleset lists nothing");
+    assert!(
+        ruleset_houses(&handle(&db), "nope").await.unwrap().is_none(),
+        "an unknown ruleset has no houses to list"
+    );
     db.teardown().await;
 }
 
@@ -270,8 +273,15 @@ async fn sold_per_day_is_per_faction_and_the_sort_uses_their_sum() {
         sort: RulesetItemSort::SoldPerDay,
         desc: true,
     };
-    let (alliance, _) =
-        list_ruleset_items(&handle(&db), "pvp", &query, Page::new(1, 100), today()).await.unwrap();
+    let (alliance, _) = list_ruleset_items(
+        &handle(&db),
+        &houses_of(&db, "pvp").await,
+        &query,
+        Page::new(1, 100),
+        today(),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         ids(&alliance),
         vec![2, 1],
@@ -325,12 +335,13 @@ async fn search_class_quality_and_level_filters_narrow_the_list() {
 #[tokio::test]
 async fn pages_report_the_total_also_past_the_end_and_ties_do_not_repeat_rows() {
     let db = seeded().await;
+    let houses = houses_of(&db, "pvp").await;
     let page = |number, size| {
-        let db = &db;
+        let (db, houses) = (&db, &houses);
         async move {
             list_ruleset_items(
                 &handle(db),
-                "pvp",
+                houses,
                 &query(&listed(), RulesetItemSort::Spread, false),
                 Page::new(number, size),
                 today(),
@@ -455,5 +466,31 @@ async fn an_item_listed_only_by_an_unselected_faction_shows_only_when_unlisted_i
         (None, Some(700)),
         "no price here"
     );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_page_past_the_end_has_the_total_for_every_sort_and_filter() {
+    let db = seeded().await;
+    let houses = houses_of(&db, "pvp").await;
+    daily(&db, PVP[0], 1, "", today() - Duration::days(1), 100, 7).await;
+    let past = |filter: ItemFilter, sort| {
+        let (db, houses) = (&db, &houses);
+        async move {
+            let query = query(&filter, sort, false);
+            list_ruleset_items(&handle(db), houses, &query, Page::new(7, 10), today())
+                .await
+                .unwrap()
+        }
+    };
+
+    for sort in [RulesetItemSort::Name, RulesetItemSort::SoldPerDay, RulesetItemSort::Spread] {
+        let (rows, total) = past(listed(), sort).await;
+        assert_eq!((rows.len(), total), (0, 4), "{sort:?}: four listed items");
+    }
+    let narrowed = ItemFilter { search: Some("Linen".to_owned()), ..listed() };
+    assert_eq!(past(narrowed, RulesetItemSort::Name).await.1, 1, "the total follows the filter");
+    let nothing = ItemFilter { search: Some("zzz".to_owned()), ..listed() };
+    assert_eq!(past(nothing, RulesetItemSort::Name).await.1, 0, "no match: total 0");
     db.teardown().await;
 }
