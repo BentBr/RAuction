@@ -35,7 +35,7 @@ pub fn openapi() -> utoipa::openapi::OpenApi {
 }
 
 /// The `X-Request-Id` header name, for the CORS lists.
-fn request_id_header() -> header::HeaderName {
+const fn request_id_header() -> header::HeaderName {
     header::HeaderName::from_static(request_id::HEADER)
 }
 
