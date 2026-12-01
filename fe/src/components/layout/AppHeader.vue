@@ -23,7 +23,7 @@ const links = [
 </script>
 
 <template>
-    <v-app-bar flat border="b" height="auto" class="app-header">
+    <header class="app-header">
         <div class="app-header__grid">
             <nav class="app-header__nav" :aria-label="t('nav.label')">
                 <v-btn v-for="link in links" :key="link.to" :to="rulesetTo(link.to)" class="app-header__link">
@@ -39,10 +39,15 @@ const links = [
                 <ThemeSwitch />
             </div>
         </div>
-    </v-app-bar>
+    </header>
 </template>
 
 <style scoped>
+.app-header {
+    background: rgb(var(--v-theme-surface));
+    border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    color: rgb(var(--v-theme-on-surface));
+}
 .app-header__grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
