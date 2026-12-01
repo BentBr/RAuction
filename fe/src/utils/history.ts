@@ -56,6 +56,13 @@ export function buildHistorySeries(points: FactionPoints, metric: PriceMetric): 
     return series
 }
 
+const DAY_MS = 86_400_000
+
+/** Whether a time (ms) lies on the same UTC day as `nowMs`: the day whose figures are still incomplete. */
+export function isCurrentUtcDay(timeMs: number, nowMs: number): boolean {
+    return Math.floor(timeMs / DAY_MS) === Math.floor(nowMs / DAY_MS)
+}
+
 /** The lowest and the latest price of a column; `null` when it has no price. */
 export function summarizePrices(prices: readonly (number | null)[]): { lowest: number; latest: number } | null {
     const present = prices.filter((price): price is number => price !== null)

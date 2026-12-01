@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildHistorySeries, historyFormats, summarizePrices } from '@/utils/history'
+import { buildHistorySeries, historyFormats, isCurrentUtcDay, summarizePrices } from '@/utils/history'
 
 import { historyPoint } from '../helpers/fixtures'
 
@@ -91,5 +91,19 @@ describe('historyFormats', () => {
         expect(axis.resolvedOptions().timeZone).toBe(zone)
         expect(tooltip.resolvedOptions().timeZone).toBe(zone)
         expect(tooltip.format(midnight)).toMatch(/\d{1,2}:\d{2}/)
+    })
+})
+
+describe('isCurrentUtcDay', () => {
+    const now = Date.parse('2026-12-02T23:59:59Z')
+
+    it('is true for any time of the UTC day of now', () => {
+        expect(isCurrentUtcDay(Date.parse('2026-12-02T00:00:00Z'), now)).toBe(true)
+        expect(isCurrentUtcDay(now, now)).toBe(true)
+    })
+
+    it('is false for the day before and the day after', () => {
+        expect(isCurrentUtcDay(Date.parse('2026-12-01T23:59:59Z'), now)).toBe(false)
+        expect(isCurrentUtcDay(Date.parse('2026-12-03T00:00:00Z'), now)).toBe(false)
     })
 })

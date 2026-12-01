@@ -34,8 +34,10 @@ interface ChartOptions {
     scales: { y: { ticks: { callback: Callback<number> }; beginAtZero: boolean } }
 }
 
-async function mountChart(kind: 'price' | 'sold', withTime = false) {
-    const { wrapper } = await mountApp(HistoryChart, { props: { kind, series, withTime } })
+const NOW = Date.parse('2026-12-02T10:00:00Z')
+
+async function mountChart(kind: 'price' | 'sold', withTime = false, now = NOW) {
+    const { wrapper } = await mountApp(HistoryChart, { props: { kind, series, withTime, now } })
     const stub = wrapper.findComponent({ name: kind === 'price' ? 'line-stub' : 'bar-stub' })
     return { wrapper, stub, options: () => stub.props('options') as ChartOptions }
 }
@@ -76,6 +78,30 @@ describe('HistoryChart', () => {
         expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 0 }])).toContain('2026')
         expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 9 }])).toBe('')
         expect(options().plugins.tooltip.callbacks.title([])).toBe('')
+    })
+
+    it('draws the bar of the current UTC day lighter and says "today so far" in its tooltip', async () => {
+        const { stub, options } = await mountChart('sold')
+        const data = stub.props('data') as { datasets: { backgroundColor: string[] }[] }
+        const fills = data.datasets[0]?.backgroundColor ?? []
+        expect(fills).toHaveLength(2)
+        expect(fills[1]).not.toBe(fills[0])
+        expect(fills[1]?.startsWith(fills[0] ?? '?')).toBe(true)
+        const title = options().plugins.tooltip.callbacks.title
+        expect(title([{ dataIndex: 1 }])).toContain('today so far')
+        expect(title([{ dataIndex: 0 }])).not.toContain('today so far')
+    })
+
+    it('draws every bar in full when no point lies on the current UTC day', async () => {
+        const { stub, options } = await mountChart('sold', false, Date.parse('2026-12-03T00:00:00Z'))
+        const data = stub.props('data') as { datasets: { backgroundColor: string[] }[] }
+        expect(new Set(data.datasets[0]?.backgroundColor).size).toBe(1)
+        expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).not.toContain('today so far')
+    })
+
+    it('does not mark a point of a price line as partial', async () => {
+        const { options } = await mountChart('price')
+        expect(options().plugins.tooltip.callbacks.title([{ dataIndex: 1 }])).not.toContain('today so far')
     })
 
     it('follows a theme change', async () => {

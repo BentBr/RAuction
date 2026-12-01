@@ -27,6 +27,12 @@ export function useChartColors() {
                 horde: color('faction-horde'),
                 neutral: color('faction-neutral'),
             },
+            /** The faction colours made translucent, for a bar whose figure is still incomplete. */
+            partial: {
+                alliance: withAlpha(color('faction-alliance'), '80'),
+                horde: withAlpha(color('faction-horde'), '80'),
+                neutral: withAlpha(color('faction-neutral'), '80'),
+            },
             text: color('on-surface'),
             grid: withAlpha(color('on-surface'), '26'),
         }

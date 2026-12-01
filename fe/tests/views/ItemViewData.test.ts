@@ -23,7 +23,7 @@ describe('ItemView price history', () => {
 
     function chartData(wrapper: Awaited<ReturnType<typeof mountItem>>['wrapper'], kind: 'line' | 'bar') {
         return JSON.parse(wrapper.get(`.chart-${kind}`).attributes('data-chart') ?? '{}') as {
-            datasets: { label: string; data: (number | null)[]; borderColor?: string }[]
+            datasets: { label: string; data: (number | null)[]; borderColor?: string; backgroundColor?: string[] }[]
         }
     }
 
@@ -95,6 +95,21 @@ describe('ItemView price history', () => {
             [null, null],
         ])
         expect(wrapper.text()).toContain('Units sold per day (estimated)')
+    })
+
+    it('marks the sold bar of the current UTC day as today so far', async () => {
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-30T15:00:00Z') })
+        try {
+            respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+            const { wrapper } = await mountItem('/items/42?range=month')
+            const fills = chartData(wrapper, 'bar').datasets[0]?.backgroundColor ?? []
+            expect(fills).toHaveLength(2)
+            expect(fills[1]).not.toBe(fills[0])
+            const rows = wrapper.findAll('table')[0]?.findAll('tbody th') ?? []
+            expect(rows.map((row) => row.text().includes('today so far'))).toEqual([false, true])
+        } finally {
+            vi.useRealTimers()
+        }
     })
 
     it('explains why there are no bars for per-scan ranges', async () => {

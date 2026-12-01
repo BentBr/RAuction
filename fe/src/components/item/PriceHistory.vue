@@ -12,13 +12,19 @@ import { buildHistorySeries, HISTORY_RANGES, type PriceMetric } from '@/utils/hi
 
 import HistoryChart from './HistoryChart.vue'
 import HistorySummary from './HistorySummary.vue'
+import SoldSummary from './SoldSummary.vue'
 
 /**
  * The price history of one item variant in the three auction houses: a price line chart (lowest or
  * median price) and a bar chart of the estimated units sold. Each faction loads on its own, so one
  * failing does not hide the others.
  */
-const props = defineProps<{ itemId: number; variant: string; houses: Record<Faction, number | null> }>()
+const props = defineProps<{
+    itemId: number
+    variant: string
+    houses: Record<Faction, number | null>
+    now?: number | undefined
+}>()
 const { t } = useI18n()
 const { range, setRange } = useHistoryRange()
 const metric = ref<PriceMetric>('min')
@@ -104,7 +110,10 @@ function chooseMetric(next: PriceMetric | null): void {
         <template v-else-if="series.times.length > 0">
             <HistoryChart kind="price" :series="series" :with-time="withTime" />
             <h3 class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
-            <HistoryChart v-if="hasSold" kind="sold" :series="series" :with-time="withTime" />
+            <template v-if="hasSold">
+                <HistoryChart kind="sold" :series="series" :with-time="withTime" :now="now" />
+                <SoldSummary :series="series" :now="now" />
+            </template>
             <p v-else class="text-body-2 text-medium-emphasis">{{ t('item.history.soldPerDayOnly') }}</p>
             <HistorySummary :series="series" :metric="metric" />
         </template>
