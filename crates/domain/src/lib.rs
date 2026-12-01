@@ -1,4 +1,4 @@
-//! Pure domain core of rauction: money, IDs, listings, the variant key, the
+//! Pure domain core of RAuction: money, IDs, listings, the variant key, the
 //! sold rule, the clock and the source traits. No I/O, no internal crate
 //! dependencies (enforced by `crates/arch-tests`).
 

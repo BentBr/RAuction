@@ -1,4 +1,4 @@
-//! Postgres access for rauction: the only crate that contains SQL. It owns the
+//! Postgres access for RAuction: the only crate that contains SQL. It owns the
 //! pool, the installation guard and the repositories; business rules stay in
 //! `rauction-domain`.
 
