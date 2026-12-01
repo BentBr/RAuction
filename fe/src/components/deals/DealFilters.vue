@@ -8,7 +8,10 @@ import { FACTIONS } from '@/utils/faction'
 
 import DealSettingsPanel from './DealSettingsPanel.vue'
 
-/** The faction choice and the settings of the suggested buys; `rejection` is the server's complaint about a setting. */
+/**
+ * The faction choice and the settings of the suggested buys; `rejection` is the server's complaint
+ * about a setting.
+ */
 defineProps<{ rejection: DealRejection | null }>()
 const { t } = useI18n()
 const { faction, setFaction } = useDealFilters()

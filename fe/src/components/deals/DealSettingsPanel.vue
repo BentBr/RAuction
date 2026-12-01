@@ -8,11 +8,11 @@ import { useDealFilters } from '@/composables/useDealFilters'
 import { DEAL_FIELD_SPECS, DEAL_FIELDS, hasDealSettings, MAX_FIELD_LENGTH } from '@/utils/dealSettings'
 
 /**
- * The optional thresholds of the suggested buys; open when any is set and while a setting is wrong
- * (here, or according to the server's answer in `rejection`). An empty field uses the server default.
- * A setting the server rejected shows a neutral text at that field when its value is inside the
- * range (a value outside it already shows the range, and is not sent); the server's text is for a rejection
- * that names no setting of this panel.
+ * The optional thresholds of the suggested buys; open when any is set and while a setting is
+ * wrong (here, or according to the server's answer in `rejection`). An empty field uses the
+ * server default. A setting the server rejected shows a neutral text at that field when its value
+ * is inside the range (a value outside it already shows the range, and is not sent); the
+ * server's text is for a rejection that names no setting of this panel.
  */
 const props = defineProps<{ rejection: DealRejection | null }>()
 const { t } = useI18n()

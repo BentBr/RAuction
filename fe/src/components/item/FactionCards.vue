@@ -27,10 +27,9 @@ const { t } = useI18n()
 function figuresOf(faction: FactionKey): CardFigures {
     const detail = props.item[faction]
     if (props.variant === null || props.variant === undefined) return detail
-    const wanted = props.variant
     // An entry without a price still has its units and sales; only a faction without the entry has none.
     return (
-        detail.variants.find((entry) => entry.variant === wanted) ?? {
+        detail.variants.find((entry) => entry.variant === props.variant) ?? {
             min_price: null,
             quantity: 0,
             estimated_sold_per_day: 0,
