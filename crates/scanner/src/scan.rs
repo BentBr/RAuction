@@ -6,8 +6,8 @@
 )]
 
 use rauction_domain::{
-    AuctionSource, Clock, HouseId, NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX, Snapshot,
-    SnapshotKind, SourceError,
+    AuctionSource, Clock, House, HouseAssignment, HouseId, HouseSet, NOT_MODIFIED_WITHOUT_SNAPSHOT,
+    STORAGE_FAILURE_PREFIX, Snapshot, SnapshotKind, SourceError, assignments,
 };
 use rauction_persistence::{Db, MarketRow, ScanResult, markets, record_failure, store_snapshot};
 use time::OffsetDateTime;
@@ -170,17 +170,46 @@ async fn record(
     Checked { outcome: Outcome::Failed, seen }
 }
 
-/// Fetch the house index and upsert it into `markets`.
+/// The houses of Blizzard's index sorted by what the configuration names.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct IndexSplit {
+    /// The configured houses the index lists, in configuration order.
+    pub(crate) scanned: Vec<House>,
+    /// Houses the index lists that no set names: not scanned.
+    pub(crate) unconfigured: Vec<HouseId>,
+    /// Configured houses the index does not list: skipped.
+    pub(crate) missing: Vec<HouseId>,
+}
+
+/// Sort the `index` against the configured `assigned` houses.
+pub(crate) fn split_index(index: &[House], assigned: &[HouseAssignment]) -> IndexSplit {
+    let mut split = IndexSplit::default();
+    for assignment in assigned {
+        match index.iter().find(|h| h.id == assignment.house) {
+            Some(house) => split.scanned.push(house.clone()),
+            None => split.missing.push(assignment.house),
+        }
+    }
+    split.unconfigured =
+        index.iter().filter(|h| !assigned.iter().any(|a| a.house == h.id)).map(|h| h.id).collect();
+    split
+}
+
+/// Fetch the house index, store the configured houses it lists and give them their ruleset and
+/// faction (houses no set names lose theirs).
 ///
 /// # Errors
 /// The source or the database failing.
 pub(crate) async fn refresh_houses(
     db: &Db,
     source: &dyn AuctionSource,
-) -> Result<Vec<HouseId>, ScannerError> {
-    let houses = source.houses().await?;
-    markets::upsert(db, &houses).await?;
-    Ok(houses.into_iter().map(|h| h.id).collect())
+    sets: &[HouseSet],
+) -> Result<IndexSplit, ScannerError> {
+    let assigned = assignments(sets);
+    let split = split_index(&source.houses().await?, &assigned);
+    markets::upsert(db, &split.scanned).await?;
+    markets::assign_sets(db, &assigned).await?;
+    Ok(split)
 }
 
 /// The houses to scan and whether they come from a fresh index.
@@ -189,29 +218,54 @@ pub(crate) struct Houses {
     pub(crate) ids: Vec<HouseId>,
     /// False when the index could not be fetched and the stored markets stand in.
     pub(crate) refreshed: bool,
+    /// Houses of a fresh index that no set names.
+    pub(crate) unconfigured: Vec<HouseId>,
 }
 
-/// The houses to scan: the index when it can be fetched, otherwise the stored markets.
-pub(crate) async fn known_houses(db: &Db, source: &dyn AuctionSource) -> Houses {
-    match refresh_houses(db, source).await {
-        Ok(ids) => Houses { ids, refreshed: true },
+/// The houses to scan: the configured houses of the index when it can be fetched, otherwise the
+/// stored markets the configuration names.
+pub(crate) async fn known_houses(db: &Db, source: &dyn AuctionSource, sets: &[HouseSet]) -> Houses {
+    match refresh_houses(db, source, sets).await {
+        Ok(split) => {
+            for house in &split.missing {
+                warn!(%house, "a configured house is not in the house index, skipping it");
+            }
+            Houses {
+                ids: split.scanned.into_iter().map(|h| h.id).collect(),
+                refreshed: true,
+                unconfigured: split.unconfigured,
+            }
+        }
         Err(e) => {
             warn!(error = %e, "could not refresh the house index, using the stored markets");
+            let assigned = assignments(sets);
+            if let Err(assign_error) = markets::assign_sets(db, &assigned).await {
+                error!(error = %assign_error, "could not set the ruleset and faction of the markets");
+            }
             let ids = match markets::list(db).await {
-                Ok(rows) => rows.into_iter().map(|r| r.house_id).collect(),
+                Ok(rows) => rows
+                    .into_iter()
+                    .map(|r| r.house_id)
+                    .filter(|house| assigned.iter().any(|a| a.house == *house))
+                    .collect(),
                 Err(list_error) => {
                     error!(error = %list_error, "could not read the stored markets");
                     Vec::new()
                 }
             };
-            Houses { ids, refreshed: false }
+            Houses { ids, refreshed: false, unconfigured: Vec::new() }
         }
     }
 }
 
 /// Check every endpoint of every house once, house by house and kind by kind.
-pub async fn scan_once(db: &Db, source: &dyn AuctionSource, clock: &dyn Clock) -> ScanReport {
-    let houses = known_houses(db, source).await.ids;
+pub async fn scan_once(
+    db: &Db,
+    source: &dyn AuctionSource,
+    clock: &dyn Clock,
+    sets: &[HouseSet],
+) -> ScanReport {
+    let houses = known_houses(db, source, sets).await.ids;
     let rows = match markets::list(db).await {
         Ok(rows) => rows,
         Err(e) => {
@@ -229,4 +283,36 @@ pub async fn scan_once(db: &Db, source: &dyn AuctionSource, clock: &dyn Clock) -
         }
     }
     report
+}
+
+#[cfg(test)]
+mod tests {
+    use rauction_domain::HouseSet;
+
+    use super::*;
+
+    fn index(ids: &[i32]) -> Vec<House> {
+        ids.iter().map(|id| House { id: HouseId(*id), name: format!("House {id}") }).collect()
+    }
+
+    #[test]
+    fn the_index_splits_into_scanned_unconfigured_and_missing_houses() {
+        let assigned = assignments(&[HouseSet::new("pvp", 110, 113, 116)]);
+
+        let split = split_index(&index(&[112, 116, 110, 115]), &assigned);
+
+        let scanned: Vec<i32> = split.scanned.iter().map(|h| h.id.0).collect();
+        assert_eq!(scanned, vec![110, 116], "configured and listed, in configuration order");
+        assert_eq!(split.missing, vec![HouseId(113)], "configured but not listed");
+        assert_eq!(split.unconfigured, vec![HouseId(112), HouseId(115)], "listed but not named");
+    }
+
+    #[test]
+    fn an_empty_configuration_scans_nothing_and_an_empty_index_misses_everything() {
+        assert!(split_index(&index(&[110]), &[]).scanned.is_empty(), "nothing configured");
+        let assigned = assignments(&[HouseSet::new("pvp", 1, 2, 3)]);
+        let split = split_index(&[], &assigned);
+        assert_eq!(split.missing.len(), 3, "all three are missing");
+        assert!(split.unconfigured.is_empty(), "nothing unconfigured");
+    }
 }

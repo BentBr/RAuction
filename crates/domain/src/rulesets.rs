@@ -80,6 +80,13 @@ impl HouseSet {
         }
     }
 
+    /// A set from its key and house IDs in the order alliance, horde, neutral.
+    #[must_use]
+    pub fn from_ids(key: &str, houses: [i32; 3]) -> Self {
+        let [alliance, horde, neutral] = houses;
+        Self::new(key, alliance, horde, neutral)
+    }
+
     /// The house of `faction`.
     #[must_use]
     pub const fn house(&self, faction: Faction) -> HouseId {

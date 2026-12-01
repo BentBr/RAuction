@@ -10,13 +10,16 @@ mod db;
 mod fake_source;
 #[path = "common/fixtures.rs"]
 mod fixtures;
+#[path = "common/sets.rs"]
+mod sets;
 
 use db::TestDb;
 use fake_source::FakeSource;
 use fixtures::{COMMODITIES, ITEMS, fresh, fresh_commodities, fresh_with, not_modified};
-use rauction_domain::{FixedClock, HouseId, SourceError};
+use rauction_domain::{Faction, FixedClock, HouseId, HouseSet, SourceError};
 use rauction_persistence::{Db, markets};
 use rauction_scanner::{ScanReport, scan_once};
+use sets::sets_for;
 use sqlx::PgPool;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
@@ -54,7 +57,7 @@ async fn first_round() -> (TestDb, Db, FakeSource, FixedClock) {
     let source = FakeSource::new(&[110, 125]);
     source.script_fresh_all(&[110, 125], M0);
     let clock = FixedClock::new(T0);
-    let first = scan_once(&db, &source, &clock).await;
+    let first = scan_once(&db, &source, &clock, &sets_for(&[110, 125])).await;
     assert_eq!(first, report(4, 0, 0, 0), "first round stores everything");
     (test_db, db, source, clock)
 }
@@ -76,7 +79,7 @@ async fn an_unchanged_round_moves_only_the_checked_time() {
     source.clear_calls();
     source.script_all(&[110, 125], &not_modified());
 
-    let second = scan_once(&db, &source, &clock).await;
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110, 125])).await;
 
     assert_eq!(second, report(0, 4, 0, 0), "everything unchanged");
     assert_eq!(scans(&test_db.pool, "ok").await, 4, "no new scan rows");
@@ -102,7 +105,7 @@ async fn one_failing_endpoint_is_recorded_and_the_others_still_store() {
     source.script(125, ITEMS, fresh(m1));
     source.script(125, COMMODITIES, fresh_commodities(m1));
 
-    let second = scan_once(&db, &source, &clock).await;
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110, 125])).await;
 
     assert_eq!(second, report(3, 0, 1, 0), "one failed, three stored");
     let failed = sqlx::query!("SELECT house_id, kind, error FROM scans WHERE status = 'failed'")
@@ -133,7 +136,7 @@ async fn a_house_that_disappears_is_not_scanned_but_stays_in_markets() {
     source.set_houses(&[110]);
     source.script_all(&[110], &not_modified());
 
-    let second = scan_once(&db, &source, &clock).await;
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110, 125])).await;
 
     assert_eq!(second, report(0, 2, 0, 0), "only house 110 is checked");
     assert!(source.calls().iter().all(|c| c.house == HouseId(110)), "125 was not asked for");
@@ -149,7 +152,7 @@ async fn an_unreachable_house_index_falls_back_to_the_stored_markets() {
     source.fail_houses(SourceError::Status(500));
     source.script_all(&[110, 125], &not_modified());
 
-    let second = scan_once(&db, &source, &clock).await;
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110, 125])).await;
 
     assert_eq!(second, report(0, 4, 0, 0), "known houses are still checked");
     test_db.teardown().await;
@@ -163,7 +166,7 @@ async fn not_modified_without_a_stored_snapshot_is_a_failure() {
     source.script(110, ITEMS, not_modified());
     source.script(110, COMMODITIES, fresh_commodities(M0));
 
-    let first = scan_once(&db, &source, &FixedClock::new(T0)).await;
+    let first = scan_once(&db, &source, &FixedClock::new(T0), &sets_for(&[110])).await;
 
     assert_eq!(first, report(1, 0, 1, 0), "the 304 is not treated as unchanged");
     let error = sqlx::query_scalar!("SELECT error FROM scans WHERE status = 'failed'")
@@ -182,7 +185,7 @@ async fn a_snapshot_stored_twice_or_older_counts_as_unchanged() {
     source.script(110, COMMODITIES, fresh_commodities(M0 - Duration::hours(1)));
     source.script_all(&[125], &not_modified());
 
-    let second = scan_once(&db, &source, &clock).await;
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110, 125])).await;
 
     assert_eq!(second, report(0, 4, 0, 0), "duplicate and stale are unchanged");
     assert_eq!(scans(&test_db.pool, "ok").await, 4, "nothing stored twice");
@@ -202,12 +205,12 @@ async fn a_snapshot_under_half_the_previous_one_is_rejected_and_counted() {
     source.script(110, ITEMS, fresh_with(M0, 1200));
     source.script(110, COMMODITIES, fresh_commodities(M0));
     let clock = FixedClock::new(T0);
-    scan_once(&db, &source, &clock).await;
+    scan_once(&db, &source, &clock, &sets_for(&[110])).await;
     let m1 = M0 + Duration::hours(1);
     source.script(110, ITEMS, fresh_with(m1, 100));
     source.script(110, COMMODITIES, not_modified());
 
-    let second = scan_once(&db, &source, &clock).await;
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110])).await;
 
     assert_eq!(second, report(0, 1, 0, 1), "one rejected, the commodities unchanged");
     assert_eq!(scans(&test_db.pool, "rejected").await, 1, "a rejected scan row");
@@ -225,9 +228,101 @@ async fn an_auth_failure_is_recorded_and_the_loop_goes_on() {
     source.script(125, ITEMS, fresh(M0));
     source.script(125, COMMODITIES, Err(SourceError::Decode("bad json".to_owned())));
 
-    let first = scan_once(&db, &source, &FixedClock::new(T0)).await;
+    let first = scan_once(&db, &source, &FixedClock::new(T0), &sets_for(&[110, 125])).await;
 
     assert_eq!(first, report(1, 0, 3, 0), "three failures, one stored");
     assert_eq!(scans(&test_db.pool, "failed").await, 3, "all three recorded");
+    test_db.teardown().await;
+}
+
+fn pvp() -> Vec<HouseSet> {
+    vec![HouseSet::new("pvp", 110, 113, 116)]
+}
+
+#[tokio::test]
+async fn only_the_configured_houses_are_requested_and_stored() {
+    let test_db = TestDb::new().await;
+    let db = Db::from(test_db.pool.clone());
+    let source = FakeSource::new(&[110, 113, 116, 112, 115, 118]);
+    source.script_fresh_all(&[110, 113, 116], M0);
+
+    let first = scan_once(&db, &source, &FixedClock::new(T0), &pvp()).await;
+
+    assert_eq!(first, report(6, 0, 0, 0), "both kinds of the three configured houses");
+    let mut asked: Vec<i32> = source.calls().iter().map(|c| c.house.0).collect();
+    asked.sort_unstable();
+    asked.dedup();
+    assert_eq!(asked, vec![110, 113, 116], "112, 115 and 118 are never requested");
+    let stored: Vec<i32> = markets::list(&db).await.unwrap().iter().map(|m| m.house_id.0).collect();
+    assert_eq!(stored, vec![110, 113, 116], "no market for a house no set names");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_configured_house_missing_from_the_index_is_skipped_without_a_failure() {
+    let test_db = TestDb::new().await;
+    let db = Db::from(test_db.pool.clone());
+    let source = FakeSource::new(&[110, 113]);
+    source.script_fresh_all(&[110, 113], M0);
+
+    let first = scan_once(&db, &source, &FixedClock::new(T0), &pvp()).await;
+
+    assert_eq!(first, report(4, 0, 0, 0), "the two listed houses are scanned");
+    assert!(source.calls().iter().all(|c| c.house.0 != 116), "116 is not requested");
+    assert_eq!(scans(&test_db.pool, "failed").await, 0, "skipping is not a failure");
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn markets_carry_their_ruleset_and_faction_and_a_removed_house_loses_them() {
+    let test_db = TestDb::new().await;
+    let db = Db::from(test_db.pool.clone());
+    let source = FakeSource::new(&[110, 113, 116]);
+    source.script_fresh_all(&[110, 113, 116], M0);
+    let clock = FixedClock::new(T0);
+    scan_once(&db, &source, &clock, &pvp()).await;
+    let placed = |rows: Vec<rauction_persistence::MarketRow>| -> Vec<(i32, Option<String>, Option<Faction>)> {
+        rows.into_iter().map(|m| (m.house_id.0, m.ruleset, m.faction)).collect()
+    };
+    assert_eq!(
+        placed(markets::list(&db).await.unwrap()),
+        vec![
+            (110, Some("pvp".to_owned()), Some(Faction::Alliance)),
+            (113, Some("pvp".to_owned()), Some(Faction::Horde)),
+            (116, Some("pvp".to_owned()), Some(Faction::Neutral)),
+        ],
+        "after the first round"
+    );
+
+    // The configuration changes: 116 is no longer named, 110 and 113 swap their roles.
+    let changed = vec![HouseSet::new("normal", 113, 110, 119)];
+    clock.set(T0 + Duration::hours(2));
+    source.script_all(&[110, 113], &not_modified());
+    scan_once(&db, &source, &clock, &changed).await;
+
+    assert_eq!(
+        placed(markets::list(&db).await.unwrap()),
+        vec![
+            (110, Some("normal".to_owned()), Some(Faction::Horde)),
+            (113, Some("normal".to_owned()), Some(Faction::Alliance)),
+            (116, None, None),
+        ],
+        "moved, and cleared for the removed house"
+    );
+    test_db.teardown().await;
+}
+
+#[tokio::test]
+async fn without_a_house_index_only_the_configured_stored_markets_are_scanned() {
+    let (test_db, db, source, clock) = first_round().await;
+    clock.set(T0 + Duration::minutes(10));
+    source.clear_calls();
+    source.fail_houses(SourceError::Decode("not the shape we expect".to_owned()));
+    source.script_all(&[110], &not_modified());
+
+    let second = scan_once(&db, &source, &clock, &sets_for(&[110])).await;
+
+    assert_eq!(second, report(0, 2, 0, 0), "only house 110 of the two stored markets");
+    assert!(source.calls().iter().all(|c| c.house.0 == 110), "125 is not named by any set");
     test_db.teardown().await;
 }

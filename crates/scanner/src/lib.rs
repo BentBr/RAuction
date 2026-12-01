@@ -19,5 +19,5 @@ pub use error::ScannerError;
 pub use prune::{PruneLimits, PruneRun, prune, prune_due, prune_loop};
 pub use runner::Scanner;
 pub use scan::{Checked, Endpoint, Outcome, ScanReport, check_endpoint, scan_once};
-pub use settings::{Settings, blizzard_config, schedule};
+pub use settings::{Settings, blizzard_config, house_sets, schedule};
 pub use shutdown::{Shutdown, ShutdownTrigger};

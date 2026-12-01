@@ -17,6 +17,7 @@ Domain rules: `project-concepts`; lints and tests: `rust-foundations`.
 - All behaviour runs through the domain traits (`AuctionSource`, `CatalogueSource`) and an injected
   `Clock`, so tests use a scripted source and `FixedClock`. The wall clock and `std::env` are read only
   in `main` wiring and in `rauction-config`.
+- Only the houses `BNET_HOUSE_SETS` names are scanned (`Scanner::new` and `scan_once` take the `HouseSet`s; `settings::house_sets` maps the configuration). At start and on every house-index refresh the configured houses the index lists are upserted and given their ruleset and faction (`markets::assign_sets`, which clears every other market). A house of the index that no set names is logged once at start (info) and never requested; a configured house the index lacks is logged (warn) and skipped. Without an index the stored markets the configuration names stand in.
 - Scanning is house by house and kind by kind, never in parallel against Blizzard. One failed
   endpoint is recorded as a `failed` scan and the others go on; a 304 only moves the checked time.
 - The catalogue sync and the prune each run in their own task, so neither delays a scan. The catalogue

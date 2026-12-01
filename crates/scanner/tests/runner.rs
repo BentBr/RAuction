@@ -6,6 +6,8 @@ mod db;
 mod fake_source;
 #[path = "common/fixtures.rs"]
 mod fixtures;
+#[path = "common/sets.rs"]
+mod sets;
 
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
@@ -13,9 +15,10 @@ use std::time::Duration as StdDuration;
 use db::TestDb;
 use fake_source::FakeSource;
 use fixtures::{COMMODITIES, ITEMS, fresh_commodities, fresh_with, not_modified};
-use rauction_domain::{AuctionSource, Clock, FixedClock, HouseId, Schedule, SourceError};
+use rauction_domain::{AuctionSource, Clock, FixedClock, HouseId, HouseSet, Schedule, SourceError};
 use rauction_persistence::Db;
 use rauction_scanner::{ScanReport, Scanner, Shutdown};
+use sets::sets_for;
 use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
@@ -31,6 +34,7 @@ struct Fixture {
     source: Arc<FakeSource>,
     clock: FixedClock,
     scanner: Scanner,
+    sets: Vec<HouseSet>,
     stop: Shutdown,
 }
 
@@ -40,15 +44,16 @@ async fn fixture(houses: &[i32]) -> Fixture {
     let source = Arc::new(FakeSource::new(houses));
     let clock = FixedClock::new(T0);
     let (_trigger, stop) = Shutdown::channel();
-    let scanner = new_scanner(&source, &clock);
-    Fixture { test_db, db, source, clock, scanner, stop }
+    let sets = sets_for(houses);
+    let scanner = new_scanner(&source, &clock, &sets);
+    Fixture { test_db, db, source, clock, scanner, sets, stop }
 }
 
-fn new_scanner(source: &Arc<FakeSource>, clock: &FixedClock) -> Scanner {
+fn new_scanner(source: &Arc<FakeSource>, clock: &FixedClock, sets: &[HouseSet]) -> Scanner {
     let concrete: Arc<FakeSource> = Arc::clone(source);
     let dynamic: Arc<dyn AuctionSource> = concrete;
     let clock: Arc<dyn Clock> = Arc::new(clock.clone());
-    Scanner::new(dynamic, clock, SCHEDULE)
+    Scanner::new(dynamic, clock, SCHEDULE, sets.to_vec())
 }
 
 const fn counts(stored: u32, unchanged: u32, failed: u32, rejected: u32) -> ScanReport {
@@ -129,7 +134,7 @@ async fn a_restart_seeds_the_state_from_the_stored_modified_times() {
 
     // Seeded from the stored time: 10:55 is inside the window around 10:58:40, so the
     // first check is one retry period away.
-    let mut restarted = new_scanner(&f.source, &f.clock);
+    let mut restarted = new_scanner(&f.source, &f.clock, &f.sets);
     f.clock.set(datetime!(2026-11-30 10:55 UTC));
     f.source.clear_calls();
     let idle = restarted.run_due(&f.db, &f.stop).await;

@@ -4,10 +4,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
-use rauction_domain::{AuctionSource, Clock, HouseId, Schedule, next_check};
+use rauction_domain::{AuctionSource, Clock, HouseId, HouseSet, Schedule, next_check};
 use rauction_persistence::{Db, markets};
 use time::{Duration, OffsetDateTime};
-use tracing::{debug, error};
+use tracing::{debug, error, info};
 
 use crate::scan::{
     Endpoint, KINDS, Outcome, ScanReport, check_endpoint, known_houses, modified_at,
@@ -29,9 +29,12 @@ pub struct Scanner {
     source: Arc<dyn AuctionSource>,
     clock: Arc<dyn Clock>,
     schedule: Schedule,
+    sets: Vec<HouseSet>,
     houses: Vec<HouseId>,
     /// When the house index is fetched next; `None` before the first fetch.
     houses_due: Option<OffsetDateTime>,
+    /// Whether the houses no set names were logged already.
+    announced: bool,
     states: HashMap<Endpoint, EndpointState>,
 }
 
@@ -47,13 +50,20 @@ impl std::fmt::Debug for Scanner {
 
 impl Scanner {
     #[must_use]
-    pub fn new(source: Arc<dyn AuctionSource>, clock: Arc<dyn Clock>, schedule: Schedule) -> Self {
+    pub fn new(
+        source: Arc<dyn AuctionSource>,
+        clock: Arc<dyn Clock>,
+        schedule: Schedule,
+        sets: Vec<HouseSet>,
+    ) -> Self {
         Self {
             source,
             clock,
             schedule,
+            sets,
             houses: Vec::new(),
             houses_due: None,
+            announced: false,
             states: HashMap::new(),
         }
     }
@@ -125,13 +135,26 @@ impl Scanner {
         next_check(seen, now, &self.schedule)
     }
 
+    /// Log once, at the first index fetch, which houses of the index are not scanned.
+    fn announce_unconfigured(&mut self, unconfigured: &[HouseId]) {
+        if self.announced {
+            return;
+        }
+        self.announced = true;
+        if !unconfigured.is_empty() {
+            let houses: Vec<String> = unconfigured.iter().map(ToString::to_string).collect();
+            info!(houses = %houses.join(","), "houses of the index that no set names are not scanned");
+        }
+    }
+
     /// Bring the endpoint states in line with the house index and the stored
     /// markets: new endpoints are seeded from their stored `Last-Modified`,
     /// endpoints of vanished houses are dropped.
     async fn sync_houses(&mut self, db: &Db) {
         let now = self.clock.now();
         if self.houses_due.is_none_or(|at| at <= now) {
-            let known = known_houses(db, &*self.source).await;
+            let known = known_houses(db, &*self.source, &self.sets).await;
+            self.announce_unconfigured(&known.unconfigured);
             // A failed fetch is retried after one interval, not on the next round.
             let wait = if known.refreshed {
                 HOUSES_REFRESH

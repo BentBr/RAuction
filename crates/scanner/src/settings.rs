@@ -1,8 +1,10 @@
 //! The scanner's settings and their mapping onto the crates it drives.
 
 use rauction_blizzard::BlizzardConfig;
-use rauction_config::{BlizzardSettings, ConfigError, DatabaseSettings, ScanSettings};
-use rauction_domain::Schedule;
+use rauction_config::{
+    BlizzardSettings, ConfigError, DatabaseSettings, InstallationSettings, ScanSettings,
+};
+use rauction_domain::{HouseSet, Schedule};
 
 use crate::error::ScannerError;
 
@@ -11,6 +13,8 @@ use crate::error::ScannerError;
 pub struct Settings {
     pub database: DatabaseSettings,
     pub blizzard: BlizzardSettings,
+    /// The region and the house sets to scan.
+    pub installation: InstallationSettings,
     pub scan: ScanSettings,
 }
 
@@ -21,6 +25,7 @@ impl Settings {
         Ok(Self {
             database: DatabaseSettings::from_env()?,
             blizzard: BlizzardSettings::from_env()?,
+            installation: InstallationSettings::from_env()?,
             scan: ScanSettings::from_env()?,
         })
     }
@@ -40,6 +45,12 @@ pub fn blizzard_config(settings: &BlizzardSettings) -> BlizzardConfig {
         locale: settings.locale.clone(),
         ruleset_id: settings.ruleset_id,
     }
+}
+
+/// The configured house sets, in configuration order.
+#[must_use]
+pub fn house_sets(settings: &InstallationSettings) -> Vec<HouseSet> {
+    settings.house_sets.iter().map(|s| HouseSet::from_ids(&s.key, s.houses())).collect()
 }
 
 /// The scan cadence for these settings.
@@ -91,6 +102,19 @@ mod tests {
             "item fallback namespace"
         );
         assert!(!format!("{config:?}").contains("s3cr3t"), "debug output hides the secret");
+    }
+
+    #[test]
+    fn house_sets_map_in_configuration_order() {
+        let installation =
+            InstallationSettings::from_map(&map(&[("BNET_HOUSE_SETS", "normal:4,5,6;pvp:1,2,3")]))
+                .unwrap();
+
+        let sets = house_sets(&installation);
+
+        let keys: Vec<(&str, i32, i32, i32)> =
+            sets.iter().map(|s| (s.key.as_str(), s.alliance.0, s.horde.0, s.neutral.0)).collect();
+        assert_eq!(keys, vec![("normal", 4, 5, 6), ("pvp", 1, 2, 3)], "alliance, horde, neutral");
     }
 
     #[test]

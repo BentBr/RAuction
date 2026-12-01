@@ -9,8 +9,10 @@
 [![FE coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/BentBr/RAuction/gh-pages/coverage-fe.json)](https://github.com/BentBr/RAuction/actions/workflows/ci.yml)
 
 Auction house scanner for WoW Forever: a Rust backend (scanner, API) with a Vue frontend. It scans
-the auction houses of one region and ruleset through Blizzard's Game Data API, keeps price and
-volume history, and suggests buys.
+the auction houses of one region through Blizzard's Game Data API, keeps price and volume history, and
+suggests buys. Blizzard lists fifteen numbered houses that are really five game rulesets with an Alliance,
+a Horde and a Blackwater (neutral) house each; users pick a ruleset and compare the three factions side by
+side.
 
 **License:** [BUSL-1.1](./LICENSE) · **Plain-English:** [LICENSING.md](./LICENSING.md)
 
@@ -168,7 +170,11 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 `docker compose up -d --build scanner` runs the migrator, then the scanner service (restarts unless
 stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. What it does:
 
-- Scans every auction house, item and commodity auctions separately. Blizzard publishes each about
+- Scans every auction house named in `BNET_HOUSE_SETS` (all rulesets of the region), item and commodity
+  auctions separately. A house of Blizzard's index that no set names is not scanned and is logged once at
+  start; a configured house the index lacks is logged as a warning and skipped. At start and on every
+  refresh of the house index each configured market gets its ruleset and faction (a house removed from
+  the configuration loses them). Blizzard publishes each about
   once an hour, so the scanner checks every `SCAN_INTERVAL_SECONDS` until shortly before the
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap

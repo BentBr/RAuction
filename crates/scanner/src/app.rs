@@ -16,7 +16,7 @@ use crate::error::ScannerError;
 use crate::prune::{PruneLimits, prune_loop};
 use crate::runner::Scanner;
 use crate::scan::ScanReport;
-use crate::settings::{Settings, blizzard_config, schedule};
+use crate::settings::{Settings, blizzard_config, house_sets, schedule};
 use crate::shutdown::{Shutdown, ShutdownTrigger};
 
 /// The catalogue is synced again after this long.
@@ -64,7 +64,8 @@ pub async fn run(settings: Settings) -> Result<(), ScannerError> {
     ));
 
     let source: Arc<dyn AuctionSource> = client;
-    let mut scanner = Scanner::new(source, Arc::clone(&clock), cadence);
+    let mut scanner =
+        Scanner::new(source, Arc::clone(&clock), cadence, house_sets(&settings.installation));
     scan_loop(&db, &mut scanner, &*clock, &round_done, stop).await;
 
     if let Err(e) = catalogue.await {

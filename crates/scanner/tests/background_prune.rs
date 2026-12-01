@@ -8,6 +8,8 @@ mod fake_source;
 #[path = "common/fixtures.rs"]
 #[expect(dead_code, reason = "this test needs only the fresh snapshot fixtures")]
 mod fixtures;
+#[path = "common/sets.rs"]
+mod sets;
 
 use std::sync::Arc;
 use std::time::Duration as StdDuration;
@@ -18,6 +20,7 @@ use rauction_config::ScanSettings;
 use rauction_domain::{AuctionSource, Clock, FixedClock, Schedule};
 use rauction_persistence::Db;
 use rauction_scanner::{PruneLimits, ScanReport, Scanner, Shutdown, prune_loop};
+use sets::sets_for;
 use time::macros::datetime;
 use tokio::sync::watch;
 
@@ -75,7 +78,7 @@ async fn a_round_is_not_delayed_by_a_prune_that_is_paused_between_batches() {
     let clock_dyn: Arc<dyn Clock> = Arc::new(clock);
     let schedule =
         Schedule { period_secs: 3600, window_secs: 600, retry_secs: 60, interval_secs: 600 };
-    let mut scanner = Scanner::new(dynamic, clock_dyn, schedule);
+    let mut scanner = Scanner::new(dynamic, clock_dyn, schedule, sets_for(&[110]));
     let round = tokio::time::timeout(StdDuration::from_secs(5), scanner.run_due(&db, &stop))
         .await
         .expect("the round finishes while the prune is paused");
