@@ -3,13 +3,13 @@ import { useI18n } from 'vue-i18n'
 
 import FactionToggle from '@/components/common/FactionToggle.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
+import type { DealRejection } from '@/api/dealRejection'
 import { FACTIONS } from '@/utils/faction'
 
 import DealSettingsPanel from './DealSettingsPanel.vue'
 
-defineProps<{ serverError: string | null }>()
-
-/** The faction choice and the settings of the suggested buys; `serverError` is the server's complaint about a setting. */
+/** The faction choice and the settings of the suggested buys; `rejection` is the server's complaint about a setting. */
+defineProps<{ rejection: DealRejection | null }>()
 const { t } = useI18n()
 const { faction, setFaction } = useDealFilters()
 </script>
@@ -25,6 +25,6 @@ const { faction, setFaction } = useDealFilters()
             @choose-all="setFaction(null)"
         />
         <p class="text-caption text-medium-emphasis mt-2 mb-3">{{ t('deals.neutralHint') }}</p>
-        <DealSettingsPanel :server-error="serverError" />
+        <DealSettingsPanel :rejection="rejection" />
     </div>
 </template>

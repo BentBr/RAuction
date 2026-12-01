@@ -2,20 +2,23 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { DealRejection } from '@/api/dealRejection'
 import DigitsField from '@/components/common/DigitsField.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
 import { DEAL_FIELD_SPECS, DEAL_FIELDS, hasDealSettings, MAX_FIELD_LENGTH } from '@/utils/dealSettings'
 
 /**
  * The optional thresholds of the suggested buys; open when any is set and while a setting is wrong
- * (here, or according to the server's answer in `serverError`). An empty field uses the server default.
+ * (here, or according to the server's answer in `rejection`). An empty field uses the server default.
+ * A setting the server rejected shows its range at that field; the server's text is for a rejection
+ * that names no setting of this panel.
  */
-const props = defineProps<{ serverError: string | null }>()
+const props = defineProps<{ rejection: DealRejection | null }>()
 const { t } = useI18n()
 const { settings, errors, setField, resetSettings } = useDealFilters()
 
 const chosen = ref<string[]>(hasDealSettings(settings.value) ? ['settings'] : [])
-const forcedOpen = computed(() => Object.keys(errors.value).length > 0 || props.serverError !== null)
+const forcedOpen = computed(() => Object.keys(errors.value).length > 0 || props.rejection !== null)
 const open = computed({
     get: () => (forcedOpen.value ? ['settings'] : chosen.value),
     set: (next: string[]) => {
@@ -26,6 +29,7 @@ const fields = computed(() =>
     DEAL_FIELDS.map((field) => {
         const kind = errors.value[field]
         const { min, max } = DEAL_FIELD_SPECS[field]
+        const rejected = props.rejection !== null && 'field' in props.rejection && props.rejection.field === field
         return {
             field,
             error:
@@ -33,7 +37,9 @@ const fields = computed(() =>
                     ? [t('deals.settings.rangeError', { min, max })]
                     : kind === 'order'
                       ? [t('deals.settings.orderError')]
-                      : [],
+                      : rejected
+                        ? [t('deals.settings.rejectedRange', { min, max })]
+                        : [],
         }
     }),
 )
@@ -59,11 +65,11 @@ const fields = computed(() =>
                         @update:model-value="setField(field, $event)"
                     />
                     <v-alert
-                        v-if="serverError"
+                        v-if="rejection !== null && 'text' in rejection"
                         type="error"
                         density="compact"
                         class="deal-settings__server"
-                        :text="serverError"
+                        :text="rejection.text"
                     />
                     <v-btn variant="text" :disabled="!hasDealSettings(settings)" @click="resetSettings()">
                         {{ t('deals.settings.reset') }}

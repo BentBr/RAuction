@@ -264,18 +264,48 @@ describe('DealsView filters', () => {
         expect(dealCalls()).toHaveLength(0)
     })
 
-    it('shows the server complaint about a setting at the open settings panel', async () => {
+    function rejectWith(param: string | undefined, message = 'rejected by the server'): void {
         get.mockImplementation((path: string) =>
             path === '/api/v1/rulesets/{key}/deals'
                 ? Promise.reject(
-                      new ApiError(400, { code: 'invalid_parameter', message: 'min_days must not exceed the window' }),
+                      new ApiError(400, {
+                          code: 'invalid_parameter',
+                          message,
+                          ...(param === undefined ? {} : { param }),
+                      }),
                   )
                 : Promise.resolve({ data: { data: [] } }),
         )
-        const { wrapper } = await mountDeals('/deals?min_days=9')
+    }
+
+    it('shows a range text at the field the server names and not the server text', async () => {
+        rejectWith('min_discount_bps', 'must be between 0 and 10000')
+        const { wrapper } = await mountDeals('/deals?min_discount=30')
         expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
-        expect(wrapper.get('.deal-settings__server').text()).toContain('min_days must not exceed the window')
-        expect(wrapper.text()).not.toContain('The request was rejected')
+        expect(wrapper.text()).toContain('Must be between 0 and 100.')
+        expect(wrapper.text()).not.toContain('10000')
+        expect(wrapper.find('.deal-settings__server').exists()).toBe(false)
+        expect(wrapper.find('table').exists()).toBe(false)
+    })
+
+    it('shows the range of the named field only at that field', async () => {
+        rejectWith('window_days')
+        const { wrapper } = await mountDeals('/deals?window_days=9')
+        expect(wrapper.text()).toContain('Must be between 1 and 30.')
+        expect(wrapper.text()).not.toContain('Must be between 0 and 100.')
+    })
+
+    it('falls back to the server text when the named parameter is no setting', async () => {
+        rejectWith('page', 'page must be at least 1')
+        const { wrapper } = await mountDeals('/deals?page=2')
+        expect(wrapper.get('.deal-settings__server').text()).toContain('page must be at least 1')
+    })
+
+    it('does not put a rejection without a parameter into the settings panel', async () => {
+        rejectWith(undefined)
+        const { wrapper } = await mountDeals('/deals?min_days=9')
+        expect(wrapper.find('.deal-settings__server').exists()).toBe(false)
+        expect(wrapper.text()).toContain('The request was rejected')
         expect(wrapper.find('table').exists()).toBe(false)
     })
 

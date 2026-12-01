@@ -2,9 +2,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { ApiError } from '@/api/errors'
 import { useRulesetDeals } from '@/api/hooks/rulesetDeals'
 import { toDealQuery } from '@/api/dealQuery'
+import { dealRejection } from '@/api/dealRejection'
 import QueryState from '@/components/common/QueryState.vue'
 import RulesetGate from '@/components/common/RulesetGate.vue'
 import DealFilters from '@/components/deals/DealFilters.vue'
@@ -22,11 +22,8 @@ const query = computed(() => toDealQuery(faction.value, settings.value, page.val
 const deals = useRulesetDeals(() => store.rulesetKey, query)
 const { data } = deals
 
-// The server knows the limits of the settings; its message about a rejected one belongs to the settings.
-const settingsError = computed(() => {
-    const error = deals.error.value
-    return error instanceof ApiError && error.status === 400 ? error.message : null
-})
+// The server knows the limits of the settings; its complaint about one belongs to that setting.
+const rejection = computed(() => dealRejection(deals.error.value))
 const invalidSettings = computed(() => query.value === null)
 </script>
 
@@ -35,10 +32,10 @@ const invalidSettings = computed(() => query.value === null)
         <h1 class="text-h6">{{ t('deals.title') }}</h1>
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
         <RulesetGate>
-            <DealFilters :server-error="settingsError" />
+            <DealFilters :rejection="rejection" />
             <v-alert v-if="invalidSettings" type="warning" density="compact" :text="t('deals.fixSettings')" />
             <QueryState
-                v-else-if="settingsError === null"
+                v-else-if="rejection === null"
                 :error="deals.error.value"
                 :pending="deals.isPending.value && query !== null"
                 :fetching="deals.isFetching.value"

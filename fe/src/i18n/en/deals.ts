@@ -18,6 +18,7 @@ export default {
             windowDays: 'Look-back days',
             minDays: 'Minimum days with data',
             rangeError: 'Enter a whole number from {min} to {max}.',
+            rejectedRange: 'Must be between {min} and {max}.',
             orderError: 'The minimum days with data must not exceed the look-back days.',
         },
         columns: {
