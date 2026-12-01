@@ -25,6 +25,8 @@ if ! [[ "$build" =~ ^[0-9]+(\.[0-9]+){3}$ ]]; then
 fi
 
 mkdir -p crates/domain/data
+# The converter mounts the output file itself, so it has to exist.
+touch crates/domain/data/variant_names.tsv
 downloads="$(mktemp -d)"
 trap 'rm -rf "$downloads"' EXIT
 user="$(id -u):$(id -g)"
