@@ -1,6 +1,6 @@
 {
     "$schema": "https://unpkg.com/knip@6/schema.json",
-    "entry": ["src/router/index.ts", "src/components/common/*.vue"],
+    "entry": ["src/router/index.ts"],
     "project": ["src/**/*.{ts,vue}", "tests/**/*.ts"],
     "paths": { "@/*": ["./src/*"] },
     "rules": {
