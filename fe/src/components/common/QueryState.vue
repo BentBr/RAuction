@@ -2,6 +2,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { isRetryable } from '@/api/errors'
+
 import ApiErrorAlert from './ApiErrorAlert.vue'
 
 /**
@@ -33,7 +35,7 @@ const failed = computed(() => props.error !== undefined && props.error !== null)
     <template v-else>
         <v-alert v-if="failed" type="warning" density="compact" class="mb-2" :text="t('errors.stale')">
             <template #append>
-                <v-btn @click="emit('retry')">{{ t('errors.retry') }}</v-btn>
+                <v-btn v-if="isRetryable(error)" @click="emit('retry')">{{ t('errors.retry') }}</v-btn>
             </template>
         </v-alert>
         <v-progress-linear v-if="pending || fetching" indeterminate height="2" color="primary" />

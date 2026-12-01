@@ -93,4 +93,33 @@ describe('QueryState', () => {
         const wrapper = await render({})
         expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     })
+
+    describe('retry', () => {
+        const buttons = (wrapper: Awaited<ReturnType<typeof render>>) => wrapper.findAll('[role="alert"] button')
+
+        it.each([
+            [503, 'unavailable', true],
+            [500, 'internal', true],
+            [400, 'invalid_parameter', false],
+            [404, 'not_found', false],
+        ] as const)('for a %i answer offers a retry: %s', async (status, code, offered) => {
+            const wrapper = await render({ error: new ApiError(status, { code, message: 'x' }) })
+            expect(buttons(wrapper)).toHaveLength(offered ? 1 : 0)
+            expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+        })
+
+        it('offers a retry for an error that is not an API answer', async () => {
+            const wrapper = await render({ error: new TypeError('network') })
+            expect(buttons(wrapper)).toHaveLength(1)
+        })
+
+        it('offers no retry on the stale warning of a rejected request', async () => {
+            const wrapper = await render({
+                error: new ApiError(400, { code: 'invalid_parameter', message: 'x' }),
+                hasData: true,
+            })
+            expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+            expect(buttons(wrapper)).toHaveLength(0)
+        })
+    })
 })

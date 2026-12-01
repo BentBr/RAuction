@@ -49,12 +49,22 @@ describe('TimeText', () => {
 })
 
 describe('ApiErrorAlert', () => {
-    it('translates the error code and offers a retry', async () => {
-        const error = new ApiError(404, { code: 'not_found', message: 'no such market' })
+    it('translates the error code and offers a retry for an unavailable service', async () => {
+        const error = new ApiError(503, { code: 'unavailable', message: 'down' })
         const { wrapper } = await mountApp(ApiErrorAlert, { props: { error } })
-        expect(wrapper.text()).toContain('Not found.')
+        expect(wrapper.text()).toContain('The service is unavailable')
         await wrapper.get('button').trigger('click')
         expect(wrapper.emitted('retry')).toHaveLength(1)
+    })
+
+    it.each([
+        [404, 'not_found', 'Not found.'],
+        [400, 'invalid_parameter', 'a parameter is out of range'],
+    ] as const)('offers no retry for a %i answer, which a retry cannot fix', async (status, code, text) => {
+        const error = new ApiError(status, { code, message: 'x' })
+        const { wrapper } = await mountApp(ApiErrorAlert, { props: { error } })
+        expect(wrapper.text()).toContain(text)
+        expect(wrapper.find('button').exists()).toBe(false)
     })
 
     it('has a generic text for a network failure', async () => {
