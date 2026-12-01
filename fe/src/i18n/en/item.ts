@@ -10,7 +10,6 @@ export default {
         unitsListed: '{count} units listed',
         soldPerDay: 'About {count} sold per day (estimated)',
         variant: 'Variant',
-        standard: 'Standard',
         history: {
             title: 'Price history',
             range: 'Time range',

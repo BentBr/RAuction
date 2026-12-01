@@ -1,6 +1,71 @@
+import type { VariantLabel } from '@/api/types'
+
 interface VariantFigures {
     variant: string
     min_price: number | null
+}
+
+/** A variant's label as the API sends it; `null` when the key is unknown. */
+export type MaybeVariantLabel = VariantLabel | null
+
+/** What `variantText` needs of the translator: a message by key and whether a key exists. */
+export interface VariantTranslator {
+    t: (key: string, named?: Record<string, unknown>) => string
+    has: (key: string) => boolean
+}
+
+function statText(stat: string, { t, has }: VariantTranslator): string {
+    const key = `variant.stats.${stat}`
+    if (has(key)) return t(key)
+    const words = stat.replaceAll('_', ' ')
+    return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/**
+ * How a variant reads: "Standard" for the plain item, "of the Monkey (Agility, Stamina) · level 16"
+ * for a named one (the stats and the level only when known), "Level 16" when only the level is
+ * known and the raw key when nothing is.
+ */
+export function variantText(key: string, label: MaybeVariantLabel, translator: VariantTranslator): string {
+    const { t } = translator
+    if (key === '') return t('variant.standard')
+    if (label === null) return key
+    const { name, stats, level } = label
+    if (name === null) return level === null ? key : t('variant.levelOnly', { level })
+    const joined = stats.map((stat) => statText(stat, translator)).join(t('variant.listSeparator'))
+    const head = stats.length === 0 ? name : t('variant.named', { name, stats: joined })
+    return level === null ? head : `${head}${t('variant.partSeparator')}${t('variant.level', { level })}`
+}
+
+/** The label of each variant over the factions (the first one known wins), keyed by variant. */
+export function variantLabels(
+    lists: readonly (readonly { variant: string; variant_label: MaybeVariantLabel }[])[],
+): Map<string, MaybeVariantLabel> {
+    const labels = new Map<string, MaybeVariantLabel>()
+    for (const { variant, variant_label } of lists.flat()) {
+        if (labels.get(variant) == null) labels.set(variant, variant_label)
+    }
+    return labels
+}
+
+function rank(key: string, label: MaybeVariantLabel): number {
+    if (key === '') return 0
+    if (label?.name != null) return 1
+    return label?.level != null ? 2 : 3
+}
+
+/** The variants as a list reads best: the plain item, named ones by name and level, level-only ones, bare keys. */
+export function sortVariantOptions(keys: readonly string[], labels: ReadonlyMap<string, MaybeVariantLabel>): string[] {
+    return [...keys].sort((a, b) => {
+        const labelA = labels.get(a) ?? null
+        const labelB = labels.get(b) ?? null
+        return (
+            rank(a, labelA) - rank(b, labelB) ||
+            (labelA?.name ?? '').localeCompare(labelB?.name ?? '') ||
+            (labelA?.level ?? 0) - (labelB?.level ?? 0) ||
+            a.localeCompare(b)
+        )
+    })
 }
 
 /**
