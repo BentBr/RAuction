@@ -58,7 +58,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
 Handler tests (`crates/api/tests`) run on a per-test Postgres database with a `FixedClock`, seeded
 through the persistence test fixtures (`#[path]` includes of `crates/persistence/tests/common`; the
 test file declares them at its root because the fixtures reach `crate::common`). `tests/support`
-builds the `AppState` (`support/http.rs` sends requests and returns status and JSON, `support/seed.rs`
+builds the `AppState` over the harness's read-only handle (`TestDb::read_only`; fixtures seed through the writable `TestDb::pool`), so the suite proves the routes work read-only (`support/http.rs` sends requests and returns status and JSON, `support/seed.rs`
 registers markets; a test file includes only the parts it uses, because unused helpers fail the
 clippy gate). No SQL under `crates/api`: statements a test needs live in the persistence fixtures.
 `tests/unavailable.rs` holds a table lock and a short statement timeout to prove the 503; `tests/cors.rs`
