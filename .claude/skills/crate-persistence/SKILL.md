@@ -57,12 +57,12 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
 - `tooltips::{upsert_tooltip, items_needing_tooltip, tooltip}` over `item_tooltips` (migrations 0014 to 0016: `item_id` primary
   key with a foreign key to `items` and `ON DELETE CASCADE`, `source` `forever` or `classic`, `body` jsonb, `fetched_at`,
   `shape` the shape version `TOOLTIP_SHAPE` the body was written in (0 for rows from before the column), and
-  `downgrade_to` / `downgrade_seen_at`, a worse result held back once; a row without a body, and then without a source,
+  `downgrade_to` / `downgrade_seen_at`, a worse result held back, with the time it was first seen; a row without a body, and then without a source,
   records "looked up, nothing there"). The body is our own `rauction_domain::Tooltip` as JSON, never Blizzard's
   document; a stored body that does not decode is `PersistenceError::Json`. `upsert_tooltip(pool, item,
   Some(&tooltip) or None, now)` writes the row in one transaction through `rauction_domain::judge`: a result at least as
   good as the stored one replaces it, a worse one (Classic over Forever, nothing over either) leaves the stored body and
-  only sets `downgrade_to` / `downgrade_seen_at`, and the same worse result at a later check replaces it; a body of an
+  only sets `downgrade_to` / `downgrade_seen_at` (the first sighting; the same result again leaves it), and the same worse result replaces it once `LOOKUP_RETRY_DAYS` have passed since that time, whichever pass sees it; a different worse result starts the wait over, so alternating results never replace it; a body of an
   older shape or one that does not decode counts as nothing and is always replaced. `tooltip(pool, item)` returns `None` for
   an outdated or undecodable body (with a warning), so a read never fails on a stored shape. `items_needing_tooltip(pool, &TooltipBounds { retry_before,
   classic_before, forever_before }, limit)` returns named items (placeholders excluded) with an active listing or an
@@ -73,6 +73,10 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   prune has nothing to do. `read::item_tooltip(db, item)` joins the catalogue identity (placeholder class -1 reads as
   none) with the stored tooltip into `ItemTooltipView`; the item is known with a catalogue row, any listing of any
   house or any daily row, else `None`.
+- `lookup_failures::{record_failed, clear_failed, LookupKind}` (table `lookup_failures`, migration 0017, one row per item and
+  pass `name`, `recheck`, `icon`, `tooltip`, no foreign key): `items_to_resolve`, `items_due_for_name_check`,
+  `items_missing_icon` and `items_needing_tooltip` list items without a failure first and the longest-failed last
+  (`ORDER BY failed_at NULLS FIRST`, then their usual order); a success deletes the row.
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
   a table delivered a full batch. A row exactly on the boundary stays; active listings are never pruned.

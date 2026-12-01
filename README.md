@@ -229,10 +229,16 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   tooltips"). A name lookup stores the tooltip of the document it fetched, so that item costs no second
   request; an item no namespace knows (a placeholder) gets a recorded miss from the same lookup. A re-check
   never downgrades on one bad answer: when it finds nothing, or only a Classic tooltip for an item with a
-  Forever one, the stored tooltip stays and the worse result replaces it only when it comes again at the
-  next check after the 7 day retry period. A failed request stores nothing and is retried at the next sync;
-  the tooltip, name and icon passes end for the sync after 5 failed requests in a row (429 or 5xx; "not found"
-  is an answer and resets the count). One `item tooltip pass finished` log line gives `looked_up`,
+  Forever one, the stored tooltip stays. The worse result is remembered with the time it was first seen and
+  replaces the stored tooltip only when the same result is seen again at least the 7 day retry period after
+  that first sighting, whichever pass sees it (the re-check of the name or the tooltip pass); a different worse
+  result starts the wait over, so results that alternate never replace the stored tooltip. A failed request
+  stores nothing; the item is recorded as failed (table `lookup_failures`, per pass) and the next candidate
+  list asks never-tried items first and the longest-failed last, so a few items that always fail cannot keep
+  the ones behind them from being served. The tooltip, name and icon passes end for the sync after 5 failed
+  requests in a row that say the service is unavailable or throttling (connection or timeout errors, HTTP 429
+  and 5xx); an error of one item (a body that does not decode, another 4xx), "not found" and any answer
+  skip the item without counting and reset the count. One `item tooltip pass finished` log line gives `looked_up`,
   `stored`, `missed`, `failed` and `stopped_by_failures`.
 - Prunes old rows (`RETENTION_*`) once per UTC day in its own task, in bounded batches with pauses, after the first scan round; it never delays a scan.
 - `docker compose stop scanner` (SIGTERM) finishes the house in progress and exits 0.
@@ -264,7 +270,7 @@ the value), `not_found` (404), `unavailable` (503: the database cannot be reache
 | `/rulesets/{key}/deals` | The suggested buys of the three markets merged and ranked, each with its `faction` and `house_id`; optional `faction` filter, thresholds as the market deals, each house scored with its own cut; reuses the per-market cache. The response has a `settings` object next to `data` and `meta`: `{ applied, defaults }`, each with `min_discount_bps`, `min_sold_per_day`, `max_share_bps`, `window_days`, `min_days` (integers; the cut is not a request setting) |
 | `/markets` | Per market: name, `ruleset` and `faction` (null for a house no configured set names), and for each kind (items, commodities) the listing count, `last_checked_at`, `last_modified_at` and `next_expected_at` (as in `/rulesets`), plus `empty` (no listings) |
 | `/categories` | Item classes with their subclasses |
-| `/items/{item_id}/tooltip` | The item (`name`, `quality`, `level`, `required_level`, `icon_url`, `class_id`, `subclass_id`) with its in-game style `tooltip` (see "Item tooltips"), its `source` (`forever` or `classic`) and `fetched_at`. 200 with `tooltip`, `source` and `fetched_at` null for a known item that has not been fetched yet (also one whose stored tooltip is of an outdated shape, which the next catalogue sync fetches again); an item the sources have no tooltip for, a placeholder included, has `tooltip` and `source` null and the lookup time in `fetched_at`; 404 for an unknown item (a catalogue entry, a listing in any market or a daily row), 400 for a malformed ID. A 200 carries `Cache-Control: public, max-age=3600` |
+| `/items/{item_id}/tooltip` | The item (`name`, `quality`, `level`, `required_level`, `icon_url`, `class_id`, `subclass_id`) with its in-game style `tooltip` (see "Item tooltips"), its `source` (`forever` or `classic`) and `fetched_at`. 200 with `tooltip`, `source` and `fetched_at` null for a known item that has not been fetched yet (also one whose stored tooltip is of an outdated shape, which the next catalogue sync fetches again, or whose body does not decode, which is fetched again at its normal re-check); an item the sources have no tooltip for, a placeholder included, has `tooltip` and `source` null and the lookup time in `fetched_at`; 404 for an unknown item (a catalogue entry, a listing in any market or a daily row), 400 for a malformed ID. A 200 carries `Cache-Control: public, max-age=3600` |
 | `/markets/{house_id}/items` | One row per item of one market (the ruleset item list compares the three factions); a row names its cheapest variant (`cheapest_variant`) and carries that variant's `cheapest_variant_label`. Query: `search`, `class`, `subclass`, `quality`, `level_min`, `level_max`, `price_min`, `price_max`, `listed_only` (default true), `sort` (`name`, `price`, `quantity`, `sold_per_day`), `desc`, `page`, `size` |
 | `/markets/{house_id}/items/{item_id}` | The item (lowest price, quantity and estimated sold per day over all variants) and its `variants`; 404 for an unknown item |
 | `/markets/{house_id}/items/{item_id}/listings` | Active listings, cheapest first. Query: `variant`, `page`, `size` |
@@ -328,7 +334,9 @@ capped at 500 characters. The scanner stores it (table `item_tooltips`, our own 
 deleted with its item) when it syncs the catalogue. Each row carries the shape version of the stored JSON
 (`TOOLTIP_SHAPE` in `rauction-domain`, raised whenever the type changes): a row of an older shape, or a
 body that does not decode, is not served (the route answers as for an item not fetched yet and logs a
-warning) and the next catalogue sync fetches it again. Numbers come from the
+warning). A row of an older shape, and a body that is not an object of its own source, is fetched again by the
+next catalogue sync; a body of the current shape that does not decode is fetched again only when its normal
+re-check is due (`ITEM_FALLBACK_RECHECK_DAYS` or `ITEM_TOOLTIP_RECHECK_DAYS`). Numbers come from the
 Forever data where it has the item; otherwise from the Classic fallback namespace (`source` says
 which), and the two can disagree, so a Classic tooltip may differ from the live game. A Forever
 document always wins over a Classic one when both exist. Random enchantment and suffix amounts

@@ -226,7 +226,10 @@ async fn a_stored_body_that_no_longer_decodes_is_served_as_no_tooltip_not_as_an_
     let data = &ok(&state, "/api/v1/items/2/tooltip").await["data"];
 
     assert!(data["tooltip"].is_null() && data["source"].is_null(), "no tooltip");
-    assert!(data["fetched_at"].is_null(), "reads as not fetched, so the next pass fetches it");
+    assert!(
+        data["fetched_at"].is_null(),
+        "reads as not fetched (it is fetched again at its normal re-check)"
+    );
     assert_eq!(data["name"], "Plain Thing", "the item is still described");
     db.teardown().await;
 }

@@ -46,10 +46,9 @@ that are listed or seen in the discovery window and have no row, a miss older th
 a Classic tooltip older than `ITEM_FALLBACK_RECHECK_DAYS`, or a Forever tooltip older than
 `ITEM_TOOLTIP_RECHECK_DAYS`. A found tooltip is stored, a lookup that finds none stores a miss (a row without a
 body), a failed request stores nothing and the item is skipped for the rest of the pass and retried at the next
-sync, an authentication failure ends the sync, and five failed requests in a row (`MAX_CONSECUTIVE_FAILURES`; a 404 is an
-answer and resets the count) end the pass for this sync; the name and icon passes follow the same rule. Results go through
+sync, an authentication failure ends the sync, and five failed requests in a row that say the service is unavailable or throttling (`MAX_CONSECUTIVE_FAILURES`, `SourceError::is_throttling`: connection or timeout errors, 429, 5xx) end the pass for this sync; an error of one item (decode error, another 4xx), a 404 and any answer reset the count without counting. The name, re-check, icon and tooltip passes follow the same rule (`Attempts` in `item_lookup.rs`) and record every failed lookup per item and pass (`lookup_failures`), so the next candidate list asks failed items last and never-tried ones first. Results go through
 `upsert_tooltip`, so a re-check that finds nothing or only Classic keeps a stored better tooltip until the same result
-repeats after the retry period. A placeholder (no namespace knows the item) gets a recorded miss from the name pass,
+repeats at least the retry period after it was first seen (whichever pass sees it). A placeholder (no namespace knows the item) gets a recorded miss from the name pass,
 so the API can tell it from "not fetched yet". A stop request ends the pass at the next item. The name passes
 store the tooltip of the document they fetch, so an item they resolved is not asked for again. One
 `item tooltip pass finished` line gives `looked_up`, `stored`, `missed`, `failed` and `stopped_by_failures`. `sync_catalogue` takes the
