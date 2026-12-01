@@ -3,7 +3,9 @@ import type { ThemeDefinition } from 'vuetify'
 /**
  * Every colour of the app is defined here, once. Components reference theme colours (Vuetify
  * props or `rgb(var(--v-theme-<name>))`), never literals. `quality-*` are the WoW item quality
- * colours (lifted on the dark surface for legibility); `money-*` colour the coin units.
+ * colours (lifted on the dark surface for legibility); `money-*` colour the coin units;
+ * `faction-*` are the Alliance blue, Horde red and Blackwater amber, tuned per theme so the text
+ * stays readable on its surface.
  */
 const dark: ThemeDefinition = {
     dark: true,
@@ -32,6 +34,9 @@ const dark: ThemeDefinition = {
         'money-gold': '#ffd24a',
         'money-silver': '#c9d1dc',
         'money-copper': '#d98c5f',
+        'faction-alliance': '#5b9cf5',
+        'faction-horde': '#ef6b5f',
+        'faction-neutral': '#e6b34a',
     },
     variables: {
         'border-color': '#ffffff',
@@ -42,7 +47,40 @@ const dark: ThemeDefinition = {
     },
 }
 
+const light: ThemeDefinition = {
+    dark: false,
+    colors: {
+        background: '#f4f5f7',
+        surface: '#ffffff',
+        'surface-bright': '#ffffff',
+        'surface-light': '#eceef2',
+        'surface-variant': '#dfe3e9',
+        'on-surface-variant': '#4a5361',
+        primary: '#8a6400',
+        'on-primary': '#ffffff',
+        secondary: '#566176',
+        error: '#b3261e',
+        info: '#16609e',
+        success: '#1d7a46',
+        warning: '#8a5a00',
+        'quality-poor': '#6b6b6b',
+        'quality-common': '#3a3a3a',
+        'quality-uncommon': '#1a7f00',
+        'quality-rare': '#0b5cc9',
+        'quality-epic': '#7a2fc0',
+        'quality-legendary': '#b35a00',
+        'quality-artifact': '#8a6d1a',
+        'quality-heirloom': '#00799c',
+        'money-gold': '#8a6400',
+        'money-silver': '#4f5966',
+        'money-copper': '#9a5530',
+        'faction-alliance': '#1b5fc2',
+        'faction-horde': '#b3261e',
+        'faction-neutral': '#8a5a00',
+    },
+}
+
 export const vuetifyTheme = {
     defaultTheme: 'dark',
-    themes: { dark },
+    themes: { dark, light },
 }

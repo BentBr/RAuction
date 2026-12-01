@@ -1,7 +1,7 @@
 export default {
     scans: {
         title: 'Scans',
-        subtitle: 'Every stored scan of the market, newest first.',
+        subtitle: 'Every stored scan of one auction house of the ruleset, newest first.',
         started: 'Started',
         kind: 'Kind',
         status: 'Status',
@@ -9,7 +9,8 @@ export default {
         skipped: 'Skipped',
         published: 'Published by source',
         error: 'Error',
-        empty: 'No scans stored for this market yet.',
+        faction: 'Auction house',
+        empty: 'No scans stored for this auction house yet.',
         kinds: {
             items: 'Items',
             commodities: 'Commodities',

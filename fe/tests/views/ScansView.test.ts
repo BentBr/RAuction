@@ -4,22 +4,34 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
 import type { Scan } from '@/api/types'
-import { useMarketStore } from '@/stores/market'
+import { useRulesetStore } from '@/stores/ruleset'
 import ScansView from '@/views/ScansView.vue'
 
-import { scan } from '../helpers/fixtures'
+import { respondByPath } from '../helpers/api'
+import { ruleset, rulesetMarket, scan } from '../helpers/fixtures'
 import { mountApp } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
+const SCANS = '/api/v1/markets/{house_id}/scans'
+const pvp = ruleset('pvp', { name: 'PvP' })
+
 function respondWith(scans: Scan[], total = scans.length): void {
-    get.mockResolvedValue({ data: { data: scans, meta: { page: 1, size: 50, total } }, response: new Response() })
+    respondByPath(get, { rulesets: [pvp], scans, scansTotal: total })
+}
+
+function scanCalls(): unknown[][] {
+    return get.mock.calls.filter(([path]) => path === SCANS)
+}
+
+function scanParams(house: number, page = 1, size = 50) {
+    return { params: { path: { house_id: house }, query: { page, size } } }
 }
 
 async function mountScans(route = '/scans') {
+    localStorage.setItem('rauction.ruleset', 'pvp')
     const result = await mountApp(ScansView, { route })
-    useMarketStore().setHouse(2)
     await flushPromises()
     return result
 }
@@ -29,13 +41,11 @@ describe('ScansView', () => {
         get.mockReset()
     })
 
-    it('renders one row per scan and requests the selected market', async () => {
+    it('renders one row per scan of the default faction house', async () => {
         respondWith([scan(1), scan(2, { kind: 'commodities' }), scan(3)])
         const { wrapper } = await mountScans()
         expect(wrapper.findAll('tbody tr')).toHaveLength(3)
-        expect(get).toHaveBeenCalledWith('/api/v1/markets/{house_id}/scans', {
-            params: { path: { house_id: 2 }, query: { page: 1, size: 50 } },
-        })
+        expect(get).toHaveBeenCalledWith(SCANS, scanParams(110))
     })
 
     it('shows the failed chip and the error text of a failed scan', async () => {
@@ -52,27 +62,39 @@ describe('ScansView', () => {
         expect(wrapper.text()).toContain('bundles')
     })
 
-    it('shows an error alert when the request fails', async () => {
-        get.mockRejectedValue(new ApiError(503, { code: 'unavailable', message: 'down' }))
+    it('shows an error alert when the scans request fails', async () => {
+        respondByPath(get, { rulesets: [pvp] })
+        get.mockImplementation((path: string) =>
+            path === SCANS
+                ? Promise.reject(new ApiError(503, { code: 'unavailable', message: 'down' }))
+                : Promise.resolve({ data: { data: [pvp], meta: { page: 1, size: 100, total: 1 } } }),
+        )
         const { wrapper } = await mountScans()
         expect(wrapper.find('[role="alert"]').exists()).toBe(true)
         expect(wrapper.text()).toContain('The service is unavailable')
+        expect(wrapper.text()).not.toContain('No scans stored')
+    })
+
+    it('shows the rulesets error and retries the rulesets', async () => {
+        get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
+        respondWith([scan(1)])
+        const { wrapper } = await mountScans()
+        expect(wrapper.text()).toContain('The service is unavailable')
+        await wrapper.get('[role="alert"] button').trigger('click')
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(1)
     })
 
     it('reads the page and size from the URL', async () => {
         respondWith([scan(1)], 120)
         await mountScans('/scans?page=2&size=25')
-        expect(get).toHaveBeenCalledWith('/api/v1/markets/{house_id}/scans', {
-            params: { path: { house_id: 2 }, query: { page: 2, size: 25 } },
-        })
+        expect(get).toHaveBeenCalledWith(SCANS, scanParams(110, 2, 25))
     })
 
     it('falls back to the defaults for junk in the URL', async () => {
         respondWith([scan(1)])
-        await mountScans('/scans?page=-3&size=999')
-        expect(get).toHaveBeenCalledWith('/api/v1/markets/{house_id}/scans', {
-            params: { path: { house_id: 2 }, query: { page: 1, size: 50 } },
-        })
+        await mountScans('/scans?page=-3&size=999&faction=orcs')
+        expect(get).toHaveBeenCalledWith(SCANS, scanParams(110))
     })
 
     it('explains the status of a scan in text, not only on hover', async () => {
@@ -88,22 +110,35 @@ describe('ScansView', () => {
         expect(wrapper.find('table').exists()).toBe(false)
     })
 
-    it('does not show the empty text next to an error', async () => {
-        get.mockRejectedValue(new ApiError(503, { code: 'unavailable', message: 'down' }))
-        const { wrapper } = await mountScans()
-        expect(wrapper.text()).not.toContain('No scans stored')
-    })
-
-    it('retries the request from the error alert', async () => {
-        get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
-        respondWith([scan(1), scan(2)])
+    it('retries the scans from the error alert', async () => {
+        let failures = 1
+        get.mockImplementation((path: string) => {
+            if (path === SCANS && failures-- > 0) {
+                return Promise.reject(new ApiError(503, { code: 'unavailable', message: 'down' }))
+            }
+            if (path === SCANS) {
+                return Promise.resolve({ data: { data: [scan(1), scan(2)], meta: { page: 1, size: 50, total: 2 } } })
+            }
+            return Promise.resolve({ data: { data: [pvp], meta: { page: 1, size: 100, total: 1 } } })
+        })
         const { wrapper } = await mountScans()
         expect(wrapper.find('[role="alert"]').exists()).toBe(true)
         await wrapper.get('[role="alert"] button').trigger('click')
         await flushPromises()
-        expect(get).toHaveBeenCalledTimes(2)
+        expect(scanCalls()).toHaveLength(2)
         expect(wrapper.findAll('tbody tr')).toHaveLength(2)
         expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+
+    it('keeps the rows and warns when a refetch fails', async () => {
+        respondWith([scan(1), scan(2)], 120)
+        const { wrapper, queryClient } = await mountScans()
+        get.mockRejectedValue(new ApiError(503, { code: 'unavailable', message: 'down' }))
+        await queryClient.invalidateQueries({ queryKey: ['scans'] })
+        await vi.waitFor(() => {
+            expect(wrapper.text()).toContain('Could not refresh. Showing the last loaded data.')
+        })
+        expect(wrapper.findAll('tbody tr')).toHaveLength(2)
     })
 
     it('writes the page to the URL and fetches it', async () => {
@@ -114,9 +149,7 @@ describe('ScansView', () => {
             expect(router.currentRoute.value.query).toEqual({ page: '2' })
         })
         await flushPromises()
-        expect(get).toHaveBeenLastCalledWith('/api/v1/markets/{house_id}/scans', {
-            params: { path: { house_id: 2 }, query: { page: 2, size: 50 } },
-        })
+        expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(110, 2))
     })
 
     it('writes the page size to the URL, starts at page 1 and fetches', async () => {
@@ -127,24 +160,7 @@ describe('ScansView', () => {
             expect(router.currentRoute.value.query).toEqual({ size: '25' })
         })
         await flushPromises()
-        expect(get).toHaveBeenLastCalledWith('/api/v1/markets/{house_id}/scans', {
-            params: { path: { house_id: 2 }, query: { page: 1, size: 25 } },
-        })
-    })
-
-    it('does not show the rows of the previous market after switching markets', async () => {
-        respondWith([scan(1), scan(2), scan(3)])
-        const { wrapper } = await mountScans()
-        expect(wrapper.findAll('tbody tr')).toHaveLength(3)
-        let release: (value: unknown) => void = () => {}
-        get.mockReturnValue(new Promise((resolve) => (release = resolve)))
-        useMarketStore().setHouse(5)
-        await flushPromises()
-        expect(wrapper.findAll('tbody tr')).toHaveLength(0)
-        expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
-        release({ data: { data: [scan(9)], meta: { page: 1, size: 50, total: 1 } } })
-        await flushPromises()
-        expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+        expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(110, 1, 25))
     })
 
     it('keeps the rows on screen while paging', async () => {
@@ -153,16 +169,126 @@ describe('ScansView', () => {
         get.mockReturnValue(new Promise(() => {}))
         await wrapper.get('button[aria-label="Next page"]').trigger('click')
         await vi.waitFor(() => {
-            expect(get).toHaveBeenCalledTimes(2)
+            expect(scanCalls()).toHaveLength(2)
         })
         expect(wrapper.findAll('tbody tr')).toHaveLength(2)
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     })
 
-    it('asks to select a market when none is selected', async () => {
+    it('asks to select a ruleset when none is selected', async () => {
+        respondByPath(get, { rulesets: [] })
         const { wrapper } = await mountApp(ScansView, { route: '/scans' })
         await flushPromises()
-        expect(get).not.toHaveBeenCalled()
-        expect(wrapper.text()).toContain('Select a market')
+        expect(scanCalls()).toHaveLength(0)
+        expect(wrapper.text()).toContain('Select a ruleset')
+    })
+
+    it('asks to select a ruleset when the stored one is not listed', async () => {
+        respondWith([scan(1)])
+        localStorage.setItem('rauction.ruleset', 'gone')
+        const { wrapper } = await mountApp(ScansView, { route: '/scans' })
+        await flushPromises()
+        expect(scanCalls()).toHaveLength(0)
+        expect(wrapper.text()).toContain('Select a ruleset')
+    })
+})
+
+describe('ScansView faction toggle', () => {
+    beforeEach(() => {
+        get.mockReset()
+    })
+
+    function buttons(wrapper: Awaited<ReturnType<typeof mountScans>>['wrapper']) {
+        return wrapper.findAll('.faction-toggle button')
+    }
+
+    it('offers the three factions with the default pressed', async () => {
+        respondWith([scan(1)])
+        const { wrapper } = await mountScans()
+        const toggle = buttons(wrapper)
+        expect(toggle.map((button) => button.text())).toEqual(['Alliance', 'Horde', 'Blackwater'])
+        expect(toggle.map((button) => button.classes().includes('v-btn--active'))).toEqual([true, false, false])
+    })
+
+    it('defaults to the first faction whose house has listings', async () => {
+        const markets = [
+            rulesetMarket('alliance', { empty: true }),
+            rulesetMarket('horde', { houseId: 113 }),
+            rulesetMarket('neutral', { houseId: 116 }),
+        ]
+        respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
+        await mountScans()
+        expect(get).toHaveBeenCalledWith(SCANS, scanParams(113))
+    })
+
+    it('lists the scans of the faction in the URL', async () => {
+        respondWith([scan(1)])
+        await mountScans('/scans?faction=neutral')
+        expect(get).toHaveBeenCalledWith(SCANS, scanParams(116))
+    })
+
+    it('writes the chosen faction to the URL, resets the page and fetches that house', async () => {
+        respondWith([scan(1)], 120)
+        const { wrapper, router } = await mountScans('/scans?page=2')
+        await buttons(wrapper)[1]?.trigger('click')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ faction: 'horde' })
+        })
+        await flushPromises()
+        expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(113))
+    })
+
+    it('drops the faction from the URL when the default is chosen again', async () => {
+        respondWith([scan(1)])
+        const { wrapper, router } = await mountScans('/scans?faction=horde')
+        await buttons(wrapper)[0]?.trigger('click')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({})
+        })
+    })
+
+    it('disables a faction whose house is not stored and ignores it in the URL', async () => {
+        const markets = [rulesetMarket('alliance'), rulesetMarket('neutral')]
+        respondByPath(get, { rulesets: [ruleset('pvp', { markets })], scans: [scan(1)] })
+        const { wrapper } = await mountScans('/scans?faction=horde')
+        expect(buttons(wrapper).map((button) => button.attributes('disabled') !== undefined)).toEqual([
+            false,
+            true,
+            false,
+        ])
+        expect(get).toHaveBeenCalledWith(SCANS, scanParams(110))
+    })
+
+    it('does not show the rows of the previous faction after switching', async () => {
+        respondWith([scan(1), scan(2), scan(3)])
+        const { wrapper } = await mountScans()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+        let release: (value: unknown) => void = () => {}
+        get.mockReturnValue(new Promise((resolve) => (release = resolve)))
+        await buttons(wrapper)[1]?.trigger('click')
+        await vi.waitFor(() => {
+            expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(113))
+        })
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(0)
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
+        release({ data: { data: [scan(9)], meta: { page: 1, size: 50, total: 1 } } })
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    })
+
+    it('follows the selected ruleset', async () => {
+        const normal = ruleset('normal', {
+            markets: [
+                rulesetMarket('alliance', { houseId: 111 }),
+                rulesetMarket('horde', { houseId: 114 }),
+                rulesetMarket('neutral', { houseId: 117 }),
+            ],
+        })
+        respondByPath(get, { rulesets: [pvp, normal], scans: [scan(1)] })
+        const { pinia } = await mountScans()
+        useRulesetStore(pinia).setRuleset('normal')
+        await flushPromises()
+        expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(111))
     })
 })

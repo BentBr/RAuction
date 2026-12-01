@@ -2,7 +2,11 @@ import type { components } from './schema'
 
 type Schemas = components['schemas']
 
-export type Market = Schemas['MarketDto']
+export type Ruleset = Schemas['RulesetDto']
+export type RulesetMarket = Schemas['RulesetMarketDto']
+export type Faction = Schemas['FactionDto']
+export type HealthBody = Schemas['HealthBody']
+export type Health = Schemas['HealthDto']
 export type Scan = Schemas['ScanDto']
 export type PageMeta = Schemas['PageMeta']
 export type ErrorBody = Schemas['ErrorBody']

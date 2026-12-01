@@ -1,15 +1,34 @@
-import type { Market, Scan } from '@/api/types'
+import type { Faction, Ruleset, RulesetMarket, Scan } from '@/api/types'
 
-/** A market (auction house) with listings, or an empty one. */
-export function market(houseId: number, options: { name?: string; empty?: boolean } = {}): Market {
-    const count = options.empty === true ? 0 : 1500
-    const status = { listing_count: count, last_checked_at: null, last_modified_at: null }
+const HOUSE_IDS: Record<Faction, number> = { alliance: 110, horde: 113, neutral: 116 }
+
+/** One house of a ruleset; `empty` zeroes the listing counts. */
+export function rulesetMarket(
+    faction: Faction,
+    options: { houseId?: number; empty?: boolean; items?: number; commodities?: number } = {},
+): RulesetMarket {
+    const empty = options.empty ?? false
+    const kind = (count: number) => ({
+        listing_count: empty ? 0 : count,
+        last_checked_at: null,
+        last_modified_at: null,
+    })
     return {
-        house_id: houseId,
-        name: options.name ?? `House ${String(houseId)}`,
-        empty: options.empty ?? false,
-        items: { ...status },
-        commodities: { ...status },
+        house_id: options.houseId ?? HOUSE_IDS[faction],
+        faction,
+        name: faction === 'neutral' ? 'Blackwater' : faction === 'horde' ? 'Horde' : 'Alliance',
+        empty,
+        items: kind(options.items ?? 1000),
+        commodities: kind(options.commodities ?? 500),
+    }
+}
+
+/** A ruleset with its three houses unless `markets` says otherwise. */
+export function ruleset(key: string, options: { name?: string; markets?: RulesetMarket[] } = {}): Ruleset {
+    return {
+        key,
+        name: options.name ?? key.toUpperCase(),
+        markets: options.markets ?? [rulesetMarket('alliance'), rulesetMarket('horde'), rulesetMarket('neutral')],
     }
 }
 

@@ -3,7 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
 
-import MarketPicker from './MarketPicker.vue'
+import RulesetPicker from './RulesetPicker.vue'
 
 const { t } = useI18n()
 useDocumentTitle()
@@ -21,7 +21,7 @@ const links = [
         <v-app-bar flat border="b" density="compact">
             <v-app-bar-title class="app-title">{{ t('app.name') }}</v-app-bar-title>
             <template #append>
-                <MarketPicker />
+                <RulesetPicker />
             </template>
             <template #extension>
                 <nav class="app-nav" :aria-label="t('nav.label')">
