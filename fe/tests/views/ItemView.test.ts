@@ -161,6 +161,21 @@ describe('ItemView variants', () => {
         expect(neutral?.text()).toContain('About 0 sold per day (estimated)')
     })
 
+    it('writes variant and range of the next item when the same page instance shows it', async () => {
+        respond({ item: withVariants })
+        const { wrapper, router } = await mountItem('/items/1')
+        await router.push('/items/2')
+        await flushPromises()
+        wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } }).vm.$emit('update:modelValue', 'b:5')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ variant: 'b:5' })
+        })
+        await wrapper.findAll('[aria-label="Time range"] button')[2]?.trigger('click')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.fullPath).toBe('/items/2?variant=b:5&range=month')
+        })
+    })
+
     it('applies the variant from the URL to the history and the listings', async () => {
         respond({ item: withVariants })
         await mountItem('/items/42?variant=b%3A5')

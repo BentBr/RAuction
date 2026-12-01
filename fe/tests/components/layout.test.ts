@@ -196,6 +196,30 @@ describe('AppShell ruleset change', () => {
         })
     })
 
+    it('clears the old ruleset keys after the user moved to another page', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper, router } = await mountApp(AppShell, { route: '/deals' })
+        await flushPromises()
+        await router.push('/items?page=2&faction=horde')
+        await flushPromises()
+        choose(wrapper, 'normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({})
+        })
+    })
+
+    it('clears the old ruleset keys on a change of the stored ruleset after the user moved to another page', async () => {
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { router, pinia } = await mountApp(AppShell, { route: '/deals' })
+        await flushPromises()
+        await router.push('/scans?page=3&variant=b%3A5&size=25')
+        await flushPromises()
+        useRulesetStore(pinia).setRuleset('normal')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+        })
+    })
+
     it('never asks for the new ruleset with the old page number', async () => {
         localStorage.setItem('rauction.ruleset', 'pvp')
         const { wrapper, router } = await mountApp(AppShell, { route: '/items?page=2' })

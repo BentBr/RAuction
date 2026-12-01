@@ -149,3 +149,32 @@ describe('useDebouncedText', () => {
         expect(commit).toHaveBeenCalledWith('')
     })
 })
+
+describe('useDebouncedCall on another page', () => {
+    it('drops a call whose page changed while it was pending, on its timer and on flush', () => {
+        let page = '/items/1'
+        const action = vi.fn()
+        const scope = effectScope()
+        const { schedule, flush } = scope.run(() => useDebouncedCall(action, 300, () => page)) ?? {
+            schedule: vi.fn(),
+            flush: vi.fn(),
+        }
+        schedule('a')
+        page = '/items/2'
+        vi.advanceTimersByTime(1000)
+        schedule('b')
+        page = '/items/3'
+        flush()
+        scope.stop()
+        expect(action).not.toHaveBeenCalled()
+    })
+
+    it('runs a call on the page it was scheduled on', () => {
+        const action = vi.fn()
+        const scope = effectScope()
+        const { schedule } = scope.run(() => useDebouncedCall(action, 300, () => '/items/1')) ?? { schedule: vi.fn() }
+        schedule('a')
+        vi.advanceTimersByTime(300)
+        expect(action).toHaveBeenCalledWith('a')
+    })
+})

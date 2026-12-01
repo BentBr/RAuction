@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedCall } from '@/composables/useDebouncedCall'
 import { formatMoney, type MoneyUnit, toCopper } from '@/utils/money'
 
@@ -51,13 +52,17 @@ const messages = computed(() => [
 /** The last amount reported, until the model echoes it back. */
 let reported: { amount: number | null } | null = null
 
-const { schedule, flush, cancel } = useDebouncedCall(() => {
-    if (notWhole.value) return
-    const amount = combine(fields.value)
-    if (amount === props.modelValue) return
-    reported = { amount }
-    emit('update:modelValue', amount)
-})
+const { schedule, flush, cancel } = useDebouncedCall(
+    () => {
+        if (notWhole.value) return
+        const amount = combine(fields.value)
+        if (amount === props.modelValue) return
+        reported = { amount }
+        emit('update:modelValue', amount)
+    },
+    300,
+    useRouteKey(),
+)
 
 // An outside change (a reset, a link, the back button) replaces what was typed and drops a pending
 // report; the echo of our own report does not.

@@ -1,3 +1,4 @@
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import DigitsField from '@/components/common/DigitsField.vue'
@@ -45,9 +46,15 @@ describe('DigitsField', () => {
 
     it('reports a pending value when it is removed from the page', async () => {
         const onUpdate = vi.fn()
-        const { wrapper, input } = await mountField('', { 'onUpdate:modelValue': onUpdate })
-        await input.setValue('9')
-        wrapper.unmount()
+        const shown = ref(true)
+        const host = defineComponent({
+            render: () =>
+                shown.value ? h(DigitsField, { modelValue: '', maxLength: 3, 'onUpdate:modelValue': onUpdate }) : null,
+        })
+        const { wrapper } = await mountApp(host)
+        await wrapper.get('input').setValue('9')
+        shown.value = false
+        await nextTick()
         expect(onUpdate).toHaveBeenCalledWith('9')
     })
 

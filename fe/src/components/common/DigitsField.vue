@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { nextTick } from 'vue'
 
+import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedText } from '@/composables/useDebouncedText'
 import { sanitizeDigits } from '@/utils/digits'
 
@@ -19,6 +20,8 @@ const { text, flush } = useDebouncedText(
         emit('update:modelValue', value)
     },
     (typed) => sanitizeDigits(typed, props.maxLength, props.max),
+    300,
+    useRouteKey(),
 )
 
 function onInput(raw: string | null): void {

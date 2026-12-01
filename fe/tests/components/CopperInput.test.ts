@@ -1,3 +1,4 @@
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CopperInput from '@/components/common/CopperInput.vue'
@@ -134,11 +135,17 @@ describe('CopperInput', () => {
 
     it('reports a pending amount when it is removed from the page', async () => {
         const onUpdate = vi.fn()
-        const { wrapper } = await mountApp(CopperInput, {
-            props: { modelValue: null, label: 'Minimum price', 'onUpdate:modelValue': onUpdate },
+        const shown = ref(true)
+        const host = defineComponent({
+            render: () =>
+                shown.value
+                    ? h(CopperInput, { modelValue: null, label: 'Minimum price', 'onUpdate:modelValue': onUpdate })
+                    : null,
         })
+        const { wrapper } = await mountApp(host)
         await wrapper.findAll('input')[1]?.setValue('2')
-        wrapper.unmount()
+        shown.value = false
+        await nextTick()
         expect(onUpdate).toHaveBeenCalledWith(200)
     })
 

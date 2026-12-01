@@ -6,6 +6,7 @@ import { useCategories } from '@/api/hooks/categories'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import CopperInput from '@/components/common/CopperInput.vue'
 import DigitsField from '@/components/common/DigitsField.vue'
+import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedText } from '@/composables/useDebouncedText'
 import { useItemFilters } from '@/composables/useItemFilters'
 import {
@@ -27,6 +28,8 @@ const { text: search, flush: flushSearch } = useDebouncedText(
     () => filters.value.search,
     (value) => void update({ search: value }),
     normalizeSearch,
+    300,
+    useRouteKey(),
 )
 
 const classItems = computed(() => (categories.data.value ?? []).map(({ id, name }) => ({ title: name, value: id })))
