@@ -18,12 +18,14 @@ impl Variant {
 
     /// Build the key from bonus lists and `(type, value)` modifier pairs.
     ///
-    /// Both are sorted numerically, so input order is irrelevant. Format:
+    /// Both are sorted numerically, so input order is irrelevant, and a bonus list id given
+    /// more than once counts once. Format:
     /// `b:5,12742`, `m:28=5238`, or both joined with `;` (`b:7;m:9=2,28=1`).
     #[must_use]
     pub fn from_parts(bonus_lists: &[i32], modifiers: &[(i32, i32)]) -> Self {
         let mut bonus = bonus_lists.to_vec();
         bonus.sort_unstable();
+        bonus.dedup();
         let mut mods = modifiers.to_vec();
         mods.sort_unstable();
 
@@ -94,6 +96,19 @@ mod tests {
             Variant::from_parts(&[1, 2, 3], &[(4, 9), (5, 1)]),
             "order independent"
         );
+    }
+
+    #[test]
+    fn duplicate_bonus_ids_count_once() {
+        let deduplicated = Variant::from_parts(&[5, 12742], &[(28, 1)]);
+
+        assert_eq!(
+            Variant::from_parts(&[12742, 5, 5, 12742, 5], &[(28, 1)]),
+            deduplicated,
+            "the same key as from the deduplicated list"
+        );
+        assert_eq!(deduplicated.as_str(), "b:5,12742;m:28=1", "and a plain key");
+        assert_eq!(Variant::from_parts(&[7, 7], &[]).as_str(), "b:7", "only duplicates");
     }
 
     #[test]
