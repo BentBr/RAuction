@@ -7,6 +7,7 @@ import { useDocumentTitle } from '@/composables/useDocumentTitle'
 import { useRulesetQueryReset } from '@/composables/useRulesetQueryReset'
 import { useRulesetUrl } from '@/composables/useRulesetUrl'
 
+import AppFooter from './AppFooter.vue'
 import AppHeader from './AppHeader.vue'
 import RulesetStatus from './RulesetStatus.vue'
 
@@ -33,6 +34,7 @@ function skipToMain(): void {
                 <router-view />
             </v-container>
         </v-main>
+        <AppFooter />
     </v-app>
 </template>
 

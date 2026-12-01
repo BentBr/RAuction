@@ -1,0 +1,71 @@
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n'
+
+// Small brand icons next to the names of the stack. The assets are imported so the build hashes their URLs.
+//   Ferris: CC0, from rustacean.net (the unofficial Rust mascot).
+//   Vue.js: the two-triangle logo, redrawn from the brand guide.
+import ferrisIcon from '@/assets/brand/ferris.svg'
+import vueIcon from '@/assets/brand/vue.svg'
+
+/** The footer of every page: copyright with the company link, and what the app is built with. */
+const { t } = useI18n()
+const year = new Date().getFullYear()
+</script>
+
+<template>
+    <footer class="app-footer text-medium-emphasis">
+        <div class="app-footer__inner">
+            <span class="app-footer__copyright"
+                >{{ t('footer.copyright', { year }) }}
+                <a class="app-footer__company" href="https://slothlike.eu" target="_blank" rel="noopener">Slothlike</a>.
+                {{ t('footer.rights') }}</span
+            >
+            <span class="app-footer__stack">
+                {{ t('footer.builtWith') }}
+                <img :src="ferrisIcon" class="app-footer__icon" alt="" />
+                Rust {{ t('footer.and') }}
+                <img :src="vueIcon" class="app-footer__icon" alt="" />
+                Vue.js
+            </span>
+        </div>
+    </footer>
+</template>
+
+<style scoped>
+.app-footer {
+    border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    padding: 20px 16px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+.app-footer__inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    max-width: 1600px;
+    margin-inline: auto;
+}
+.app-footer__company {
+    color: inherit;
+    text-decoration: none;
+    border-bottom: 1px dashed transparent;
+}
+.app-footer__company:hover,
+.app-footer__company:focus-visible {
+    color: rgb(var(--v-theme-primary));
+    border-bottom-color: currentColor;
+}
+.app-footer__stack {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.app-footer__icon {
+    height: 1.2em;
+    width: auto;
+    flex: none;
+}
+</style>

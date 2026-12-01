@@ -5,6 +5,7 @@ import deals from './deals'
 import dealsIntro from './dealsIntro'
 import errors from './errors'
 import faction from './faction'
+import footer from './footer'
 import health from './health'
 import item from './item'
 import items from './items'
@@ -24,6 +25,7 @@ export default {
     ...dealsIntro,
     ...errors,
     ...faction,
+    ...footer,
     ...health,
     ...item,
     ...items,
