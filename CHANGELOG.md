@@ -1,0 +1,16 @@
+# Changelog
+
+## [0.1.1](https://github.com/BentBr/RAuction/compare/rauction-v0.1.0...rauction-v0.1.1) (2026-12-01)
+
+
+### Features
+
+* auction house scanner, api and frontend ([8537237](https://github.com/BentBr/RAuction/commit/853723766e8b4d6b04cddd8fa909f6ad4f215a0bd19504ce3bf81181b77cd3c7))
+
+
+### Bug Fixes
+
+* **ci:** create the badge branch in the object format of the repository ([#2](https://github.com/BentBr/RAuction/issues/2)) ([f713f3d](https://github.com/BentBr/RAuction/commit/f713f3d18ca4ac4a0bf79f549c1099d266c2422ac79d8d08199666bc75d5fb72))
+* **config:** redact database url in debug output and run cargo through compose ([2d434de](https://github.com/BentBr/RAuction/commit/2d434de4789ec7d69beb76f622e1e7d589b40335e8737d7c58273da111c4b761))
+* **hooks:** remove bypass switches ([6d47c19](https://github.com/BentBr/RAuction/commit/6d47c19a404a6ae0bff1c9002a85e0178d6f880cae4235919b501f0cb17d31f2))
+* **release:** reach the lockfile package names through their tagged value ([#4](https://github.com/BentBr/RAuction/issues/4)) ([90cab45](https://github.com/BentBr/RAuction/commit/90cab45a3a355034e11e43325eb8a0672ad7f782fec49d5add0f335a9c125467))
