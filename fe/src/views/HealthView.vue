@@ -32,11 +32,15 @@ const overall = computed(() => {
     if (error.value) return { color: 'error', text: t('health.status.unreachable') }
     const status = data.value?.health.status
     if (status === undefined) return null
-    return { color: status === 'ok' ? 'success' : 'warning', text: t(`health.status.${status}`) }
+    if (status === 'ok') return { color: 'success', text: t('health.status.ok') }
+    if (status === 'degraded') return { color: 'warning', text: t('health.status.degraded') }
+    // A status this page does not know is shown neutrally, never as a raw message key.
+    return { color: 'secondary', text: t('health.status.unknown') }
 })
 
-function ageSentence(seconds: number | null, known: string, none: string): string {
-    return seconds === null ? t(none) : t(known, { age: formatAge(seconds) })
+/** An age that is missing (`null`, or absent from the response) reads as "none yet". */
+function ageSentence(seconds: number | null | undefined, known: string, none: string): string {
+    return typeof seconds === 'number' ? t(known, { age: formatAge(seconds) }) : t(none)
 }
 
 const chips = computed<HealthChip[]>(() => {

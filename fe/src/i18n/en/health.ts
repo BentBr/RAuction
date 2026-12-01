@@ -6,6 +6,7 @@ export default {
             ok: 'All systems operational',
             degraded: 'Degraded',
             unreachable: 'API unreachable',
+            unknown: 'Unknown',
         },
         database: 'Database',
         databaseDown: 'down',

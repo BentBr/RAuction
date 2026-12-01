@@ -96,6 +96,24 @@ describe('HealthView', () => {
         expect(wrapper.find('[role="tooltip"]').exists()).toBe(false)
     })
 
+    it('says there was no check or scan yet for ages the response leaves out', async () => {
+        respondWith({
+            last_check_age_seconds: undefined as unknown as number,
+            last_scan_age_seconds: undefined as unknown as number,
+        })
+        const { wrapper } = await mountHealth()
+        expect(wrapper.text()).toContain('No check yet.')
+        expect(wrapper.text()).toContain('No scan yet.')
+        expect(wrapper.text()).not.toMatch(/NaN|undefined/)
+    })
+
+    it('shows a status it does not know as a neutral Unknown chip, not as a message key', async () => {
+        respondWith({ status: 'paused' as unknown as 'ok' })
+        const { wrapper } = await mountHealth()
+        expect(wrapper.get('.health-status').text()).toBe('Unknown')
+        expect(wrapper.text()).not.toContain('health.status')
+    })
+
     it('announces the overall status politely', async () => {
         respondWith()
         const { wrapper } = await mountHealth()
