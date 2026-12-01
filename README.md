@@ -120,7 +120,7 @@ docker compose -f compose.prod.yaml pull
 docker compose -f compose.prod.yaml up -d
 ```
 
-Every service logs through Docker's `json-file` driver rotated at 10 MB and 3 files, and Postgres gets 256 MB of shared memory (`shm_size`). Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
+Every service logs through Docker's `json-file` driver rotated at 10 MB and 3 files, and Postgres gets 512 MB of shared memory (`shm_size`, `POSTGRES_SHM_SIZE`) and settings sized for a small host (the `POSTGRES_*` rows under "Configuration"). Postgres data lives in the `pgdata` volume and survives updates. `docker compose -f compose.prod.yaml
 stop scanner` lets the current house finish before it exits. Check the file with
 `POSTGRES_PASSWORD=x BNET_CLIENT_ID=x BNET_CLIENT_SECRET=x docker compose -f compose.prod.yaml config -q`
 (dummy values; CI runs the same check).
@@ -192,6 +192,14 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `FE_PNPM_STORE` | named volume `fe-pnpm` | Absolute host directory the compose `node` tooling service mounts as its pnpm store and corepack home instead of the named volume; CI sets it to a directory it caches. Leave it unset locally |
 | `HTTP_BIND` | `127.0.0.1` | Address the production frontend port is bound to (`compose.prod.yaml` only); `0.0.0.0` opens it to the network, the default suits a reverse proxy on the same host |
 | `RAUCTION_VERSION` | `latest` | Image tag of the published images (`compose.prod.yaml` only), for example `0.1.0` |
+| `POSTGRES_SHARED_BUFFERS` | `384MB` | Postgres `shared_buffers` (`compose.prod.yaml` only). The production defaults below suit a host with about 1.5 GB of memory to spare |
+| `POSTGRES_SHM_SIZE` | `512mb` | Shared memory of the Postgres container (`compose.prod.yaml` only); keep it at least `POSTGRES_SHARED_BUFFERS` |
+| `POSTGRES_EFFECTIVE_CACHE_SIZE` | `1GB` | Postgres `effective_cache_size` (`compose.prod.yaml` only): the memory the planner may assume for caching |
+| `POSTGRES_MAINTENANCE_WORK_MEM` | `128MB` | Postgres `maintenance_work_mem` (`compose.prod.yaml` only): vacuum and index builds |
+| `POSTGRES_WAL_COMPRESSION` | `on` | Postgres `wal_compression` (`compose.prod.yaml` only) |
+| `POSTGRES_MAX_WAL_SIZE` | `2GB` | Postgres `max_wal_size` (`compose.prod.yaml` only): a full scan round fits between two checkpoints |
+| `POSTGRES_CHECKPOINT_TIMEOUT` | `15min` | Postgres `checkpoint_timeout` (`compose.prod.yaml` only) |
+| `POSTGRES_CHECKPOINT_COMPLETION_TARGET` | `0.9` | Postgres `checkpoint_completion_target` (`compose.prod.yaml` only) |
 
 ## Scanner
 
