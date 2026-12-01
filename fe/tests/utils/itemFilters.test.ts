@@ -215,13 +215,29 @@ describe('faction selection', () => {
             desc: false,
         })
         expect(parseItemFilters({ factions: 'horde', sort: 'price_horde' }).sort).toBe('price_horde')
-        expect(parseItemFilters({ factions: 'horde', sort: 'spread' }).sort).toBe('spread')
+        expect(parseItemFilters({ factions: 'horde,neutral', sort: 'spread' }).sort).toBe('spread')
     })
 
     it('sends the subset to the API only when it is not all three', () => {
         expect(toApiQuery(DEFAULT_FILTERS, 1, 50)).not.toHaveProperty('factions')
         expect(toApiQuery({ ...DEFAULT_FILTERS, factions: ['horde', 'neutral'] }, 1, 50)).toMatchObject({
             factions: 'horde,neutral',
+        })
+    })
+
+    it('drops the spread sort when one house is selected', () => {
+        expect(parseItemFilters({ factions: 'horde', sort: 'spread', desc: 'true' })).toMatchObject({
+            sort: null,
+            desc: false,
+        })
+        expect(parseItemFilters({ factions: 'horde,neutral', sort: 'spread' }).sort).toBe('spread')
+    })
+
+    it('does not write a sort the selection cannot apply', () => {
+        const query = filtersToQuery({ ...DEFAULT_FILTERS, factions: ['horde'], sort: 'price_alliance', desc: true })
+        expect(query).toEqual({ factions: 'horde' })
+        expect(filtersToQuery({ ...DEFAULT_FILTERS, factions: ['horde'], sort: 'spread' })).toEqual({
+            factions: 'horde',
         })
     })
 })

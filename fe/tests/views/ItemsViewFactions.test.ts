@@ -121,4 +121,30 @@ describe('ItemsView faction selection', () => {
         const { wrapper } = await mountItemsPage('/items?factions=neutral')
         expect(wrapper.text()).toContain('Reset filters')
     })
+
+    it('removes the sort from the URL when its house is deselected', async () => {
+        const { wrapper, router } = await mountItemsPage('/items?sort=price_alliance&desc=true')
+        await toggle(wrapper, 'Alliance').trigger('click')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ factions: 'horde,neutral' })
+        })
+        await flushPromises()
+        expect(lastItemQuery(get)).not.toHaveProperty('sort')
+    })
+
+    it('removes the spread sort from the URL when only one house is left', async () => {
+        const { wrapper, router } = await mountItemsPage('/items?factions=horde,neutral&sort=spread')
+        await toggle(wrapper, 'Blackwater').trigger('click')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ factions: 'horde' })
+        })
+    })
+
+    it('keeps a sort on a house that stays selected', async () => {
+        const { wrapper, router } = await mountItemsPage('/items?sort=price_horde')
+        await toggle(wrapper, 'Alliance').trigger('click')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ factions: 'horde,neutral', sort: 'price_horde' })
+        })
+    })
 })

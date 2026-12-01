@@ -79,6 +79,17 @@ export const DEFAULT_FILTERS: ItemFilters = {
     desc: false,
 }
 
+/**
+ * Whether a sort can apply to the selected houses: the price of a house that is not selected is not
+ * shown, and with one house the spread (a difference between houses) is empty everywhere. The
+ * default sort applies instead.
+ */
+export function sortAvailable(sort: SortColumn | null, factions: readonly FactionKey[]): boolean {
+    if (sort === null) return true
+    if (sort === 'spread') return factions.length > 1
+    return !FACTIONS.some((faction) => FACTION_SORT[faction] === sort && !factions.includes(faction))
+}
+
 /** A search text as it is sent: trimmed and cut to the longest length the API accepts. */
 export function normalizeSearch(value: string): string {
     return value.trim().slice(0, MAX_SEARCH_LENGTH).trim()
@@ -91,9 +102,7 @@ export function parseItemFilters(query: QueryLike): ItemFilters {
     const classId = parseOptionalInt(query['class'], { min: 0 })
     const factions = parseFactionList(query['factions'])
     const parsedSort = parseChoiceParam(query['sort'], SORT_COLUMNS)
-    // The price of a house that is not selected is not shown and not sortable: the default sort applies.
-    const hidden = FACTIONS.filter((faction) => !factions.includes(faction)).map((faction) => FACTION_SORT[faction])
-    const sort = hidden.some((column) => column === parsedSort) ? null : parsedSort
+    const sort = sortAvailable(parsedSort, factions) ? parsedSort : null
     return {
         search,
         classId,
@@ -126,8 +135,9 @@ export function filtersToQuery(filters: ItemFilters): Record<string, string> {
     put('price_max', filters.priceMax)
     if (!filters.listedOnly) query['listed_only'] = 'false'
     put('factions', factionListParam(filters.factions))
-    put('sort', filters.sort)
-    if (filters.sort !== null && filters.desc) query['desc'] = 'true'
+    const sort = sortAvailable(filters.sort, filters.factions) ? filters.sort : null
+    put('sort', sort)
+    if (sort !== null && filters.desc) query['desc'] = 'true'
     return query
 }
 
