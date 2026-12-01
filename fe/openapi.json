@@ -2851,6 +2851,29 @@
           "sold_per_day"
         ]
       },
+      "StatDto": {
+        "type": "string",
+        "description": "An item stat of a variant label.",
+        "enum": [
+          "agility",
+          "strength",
+          "intellect",
+          "spirit",
+          "stamina",
+          "defense_rating",
+          "attack_power",
+          "spell_healing",
+          "spell_damage",
+          "mana_regeneration",
+          "spell_power",
+          "health_regeneration",
+          "fire_resistance",
+          "frost_resistance",
+          "shadow_resistance",
+          "nature_resistance",
+          "arcane_resistance"
+        ]
+      },
       "SubclassDto": {
         "type": "object",
         "required": [
@@ -2941,13 +2964,9 @@
           "stats": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/StatDto"
             },
-            "description": "The stats of the suffix, such as `agility` and `stamina`; stats without a verified\nmeaning are left out, so the list can be empty.",
-            "example": [
-              "agility",
-              "stamina"
-            ]
+            "description": "The stats of the suffix; stats without a verified meaning are left out, so the list can\nbe empty."
           }
         }
       }

@@ -20,4 +20,4 @@ pub use rulesets::{
     RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto,
 };
 pub use scans::{ScanDto, ScanErrorKind};
-pub use variant_label::VariantLabelDto;
+pub use variant_label::{StatDto, VariantLabelDto};

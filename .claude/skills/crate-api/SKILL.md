@@ -44,7 +44,7 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
   sorts, while the three faction objects keep their real figures (`RulesetItemQuery.factions` in persistence).
 - Health: `GET /health` is always 200 while the process runs and reports `status` (`ok` or `degraded`), `db_ok`, `db_latency_us` (probe `read::ping`), `server_duration_us`, `scanner_ok`, `last_check_age_seconds`, `last_scan_age_seconds` (`read::scanner_activity`) and `request_id`. Durations come from the injected `MonotonicClock` (`AppState.monotonic`, `StepMonotonic` in tests: the handler reads it four times, so a step of 250 us gives 250 us for the probe and 750 us in total), ages from the injected `Clock`. The scanner is alive when the newest check is younger than twice `SCAN_INTERVAL_SECONDS` (`ApiSettings.scan_interval_seconds`, `AppState::with_scan_interval_seconds`).
 - Variant labels: every variant key the API returns has a `variant_label` next to it (`VariantDto`, `DealDto`; `null`
-  or `{ name, stats, level }`, always sent, `dto/variant_label.rs` over `rauction_domain::describe`). The raw key stays
+  or `{ name, stats, level }`, always sent, `dto/variant_label.rs` over `rauction_domain::describe`). `stats` is the `StatDto` enum (one value per domain `Stat`, snake_case, an enum in OpenAPI). The raw key stays
   the identifier, also in query parameters. The item list's `cheapest_variant` has `cheapest_variant_label`.
 - A handler returns `Result<ApiResponse<T>, ApiError>`, stays thin, and calls persistence read queries
   and `domain::deals::{score, rank}`. No SQL and no business rules inline.

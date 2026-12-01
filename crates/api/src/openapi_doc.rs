@@ -7,7 +7,7 @@ use crate::dto::{
     CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionDto,
     FactionFiguresDto, HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto,
     KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
-    RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, SubclassDto, VariantDto,
+    RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, StatDto, SubclassDto, VariantDto,
     VariantLabelDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
@@ -54,7 +54,7 @@ use crate::routes::{
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
         HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
-        VariantDto, VariantLabelDto, ListingDto, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
+        VariantDto, VariantLabelDto, StatDto, ListingDto, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
         ScanErrorKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,
@@ -101,6 +101,27 @@ mod tests {
 
     fn document() -> serde_json::Value {
         serde_json::to_value(ApiDoc::openapi()).unwrap()
+    }
+
+    #[test]
+    fn the_stats_of_a_variant_label_are_an_enum_of_exactly_the_named_stats() {
+        let doc = document();
+        let schemas = &doc["components"]["schemas"];
+        let named: Vec<&str> = rauction_domain::Stat::ALL.iter().map(|stat| stat.key()).collect();
+
+        let listed: Vec<&str> = schemas["StatDto"]["enum"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|value| value.as_str().unwrap())
+            .collect();
+
+        assert_eq!(listed, named, "the enum values are the domain stat names, in id order");
+        assert_eq!(
+            schemas["VariantLabelDto"]["properties"]["stats"]["items"]["$ref"],
+            "#/components/schemas/StatDto",
+            "the stats list refers to the enum"
+        );
     }
 
     #[test]
