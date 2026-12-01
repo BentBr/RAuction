@@ -25,6 +25,12 @@ const HTTP_DATE: &[time::format_description::BorrowedFormatItem<'static>] = form
     "[weekday repr:short], [day] [month repr:short] [year] [hour]:[minute]:[second] GMT"
 );
 
+/// The same date as Blizzard sends it, with the day not zero padded (`Tue, 1 Dec 2026 ...`).
+/// Only for parsing: a padded day parses too.
+const HTTP_DATE_UNPADDED: &[time::format_description::BorrowedFormatItem<'static>] = format_description!(
+    "[weekday repr:short], [day padding:none] [month repr:short] [year] [hour]:[minute]:[second] GMT"
+);
+
 /// Connection settings. Plain data owned by this crate; the scanner maps its
 /// settings onto it.
 #[derive(Clone)]
@@ -193,7 +199,7 @@ pub(crate) fn format_http_date(at: OffsetDateTime) -> Result<String, SourceError
 
 /// Parse an HTTP-date such as `Mon, 30 Nov 2026 19:23:05 GMT`.
 pub(crate) fn parse_http_date(text: &str) -> Result<OffsetDateTime, SourceError> {
-    PrimitiveDateTime::parse(text, HTTP_DATE)
+    PrimitiveDateTime::parse(text, HTTP_DATE_UNPADDED)
         .map(PrimitiveDateTime::assume_utc)
         .map_err(|e| SourceError::Decode(format!("bad Last-Modified {text:?}: {e}")))
 }
@@ -203,6 +209,17 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
+
+    #[test]
+    fn a_single_digit_day_without_zero_padding_parses() {
+        let parsed = parse_http_date("Tue, 1 Dec 2026 01:21:46 GMT").unwrap();
+        assert_eq!(parsed, datetime!(2026-12-01 01:21:46 UTC), "Blizzard sends the day unpadded");
+        assert_eq!(
+            format_http_date(parsed).unwrap(),
+            "Tue, 01 Dec 2026 01:21:46 GMT",
+            "we send the standard two digits"
+        );
+    }
 
     #[test]
     fn http_date_round_trips_the_exact_blizzard_string() {
