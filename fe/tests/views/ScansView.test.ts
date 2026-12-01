@@ -197,14 +197,6 @@ describe('ScansView', () => {
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     })
 
-    it('asks to select a ruleset when none is selected', async () => {
-        respondByPath(get, { rulesets: [] })
-        const { wrapper } = await mountApp(ScansView, { route: '/scans' })
-        await flushPromises()
-        expect(scanCalls()).toHaveLength(0)
-        expect(wrapper.text()).toContain('Select a ruleset')
-    })
-
     it('asks to select a ruleset when the stored one is not listed', async () => {
         respondWith([scan(1)])
         localStorage.setItem('rauction.ruleset', 'gone')

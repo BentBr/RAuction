@@ -6,6 +6,7 @@ import { ApiError } from '@/api/errors'
 import { useRulesetDeals } from '@/api/hooks/rulesetDeals'
 import { toDealQuery } from '@/api/dealQuery'
 import QueryState from '@/components/common/QueryState.vue'
+import RulesetGate from '@/components/common/RulesetGate.vue'
 import DealFilters from '@/components/deals/DealFilters.vue'
 import DealsTable from '@/components/deals/DealsTable.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
@@ -33,8 +34,7 @@ const invalidSettings = computed(() => query.value === null)
     <section>
         <h1 class="text-h6">{{ t('deals.title') }}</h1>
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
-        <v-alert v-if="store.rulesetKey === null" type="info" :text="t('ruleset.select')" />
-        <template v-else>
+        <RulesetGate>
             <DealFilters :server-error="settingsError" />
             <v-alert v-if="invalidSettings" type="warning" density="compact" :text="t('deals.fixSettings')" />
             <QueryState
@@ -49,6 +49,6 @@ const invalidSettings = computed(() => query.value === null)
             >
                 <DealsTable :deals="data?.items ?? []" :total="data?.meta.total ?? 0" />
             </QueryState>
-        </template>
+        </RulesetGate>
     </section>
 </template>

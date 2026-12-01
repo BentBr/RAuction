@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRulesetItems } from '@/api/hooks/rulesetItems'
 import { toApiQuery } from '@/api/rulesetItemQuery'
 import QueryState from '@/components/common/QueryState.vue'
+import RulesetGate from '@/components/common/RulesetGate.vue'
 import ItemFilters from '@/components/items/ItemFilters.vue'
 import ItemsTable from '@/components/items/ItemsTable.vue'
 import { useItemFilters } from '@/composables/useItemFilters'
@@ -25,8 +26,7 @@ const { data } = items
     <section>
         <h1 class="text-h6">{{ t('items.title') }}</h1>
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('items.subtitle') }}</p>
-        <v-alert v-if="store.rulesetKey === null" type="info" :text="t('ruleset.select')" />
-        <template v-else>
+        <RulesetGate>
             <ItemFilters />
             <QueryState
                 :error="items.error.value"
@@ -39,6 +39,6 @@ const { data } = items
             >
                 <ItemsTable v-if="query !== null" :items="data?.items ?? []" :total="data?.meta.total ?? 0" />
             </QueryState>
-        </template>
+        </RulesetGate>
     </section>
 </template>

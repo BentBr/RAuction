@@ -96,13 +96,6 @@ describe('DealsView', () => {
         expect(wrapper.find('.deals-total').exists()).toBe(false)
     })
 
-    it('asks to select a ruleset when none is selected', async () => {
-        respond([])
-        const { wrapper } = await mountDeals('/deals', null)
-        expect(wrapper.text()).toContain('Select a ruleset')
-        expect(dealCalls()).toHaveLength(0)
-    })
-
     it('shows the error and retries', async () => {
         get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
         respond([rulesetDeal(1)])

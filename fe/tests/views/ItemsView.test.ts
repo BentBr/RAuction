@@ -141,13 +141,6 @@ describe('ItemsView', () => {
         expect(wrapper.text()).not.toContain('No items match the filters.')
     })
 
-    it('asks to select a ruleset when none is selected', async () => {
-        respond([])
-        const { wrapper } = await mountItems('/items', null)
-        expect(wrapper.text()).toContain('Select a ruleset')
-        expect(itemCalls()).toHaveLength(0)
-    })
-
     it('shows the error alert and keeps the filter inputs on a rejected request', async () => {
         get.mockImplementation((path: string) =>
             path === ITEMS

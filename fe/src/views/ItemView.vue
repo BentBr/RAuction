@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRulesetItem } from '@/api/hooks/rulesetItems'
 import { ApiError } from '@/api/errors'
 import QueryState from '@/components/common/QueryState.vue'
+import RulesetGate from '@/components/common/RulesetGate.vue'
 import FactionCards from '@/components/item/FactionCards.vue'
 import ItemHeader from '@/components/item/ItemHeader.vue'
 import ListingsPanel from '@/components/item/ListingsPanel.vue'
@@ -66,37 +67,38 @@ const cheapest = computed(() => {
 
 <template>
     <section>
-        <v-alert v-if="store.rulesetKey === null" type="info" :text="t('ruleset.select')" />
-        <v-alert v-else-if="unknown" type="warning" :text="t('item.notKnown')">
-            <template #append>
-                <v-btn :to="{ name: 'items' }">{{ t('item.backToList') }}</v-btn>
-            </template>
-        </v-alert>
-        <QueryState
-            v-else
-            :error="query.error.value"
-            :pending="query.isPending.value"
-            :fetching="query.isFetching.value"
-            :has-data="item !== undefined"
-            @retry="query.refetch()"
-        >
-            <template v-if="item">
-                <ItemHeader :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
-                <FactionCards :item="item" />
-                <VariantSelect
-                    v-if="variants.length > 1"
-                    :variants="variants"
-                    :model-value="variant"
-                    @update:model-value="setVariant"
-                />
-                <PriceHistory :item-id="item.item_id" :variant="variant" :houses="houses" />
-                <ListingsPanel
-                    :item-id="item.item_id"
-                    :variant="variant"
-                    :houses="listingHouses"
-                    :cheapest="cheapest"
-                />
-            </template>
-        </QueryState>
+        <RulesetGate>
+            <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')">
+                <template #append>
+                    <v-btn :to="{ name: 'items' }">{{ t('item.backToList') }}</v-btn>
+                </template>
+            </v-alert>
+            <QueryState
+                v-else
+                :error="query.error.value"
+                :pending="query.isPending.value"
+                :fetching="query.isFetching.value"
+                :has-data="item !== undefined"
+                @retry="query.refetch()"
+            >
+                <template v-if="item">
+                    <ItemHeader :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
+                    <FactionCards :item="item" />
+                    <VariantSelect
+                        v-if="variants.length > 1"
+                        :variants="variants"
+                        :model-value="variant"
+                        @update:model-value="setVariant"
+                    />
+                    <PriceHistory :item-id="item.item_id" :variant="variant" :houses="houses" />
+                    <ListingsPanel
+                        :item-id="item.item_id"
+                        :variant="variant"
+                        :houses="listingHouses"
+                        :cheapest="cheapest"
+                    />
+                </template>
+            </QueryState>
+        </RulesetGate>
     </section>
 </template>

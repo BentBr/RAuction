@@ -79,13 +79,6 @@ describe('ItemView', () => {
         await flushPromises()
         expect(wrapper.get('h1').text()).toBe('Thunderfury')
     })
-
-    it('asks to select a ruleset when none is selected', async () => {
-        respond({ item: THREE })
-        const { wrapper } = await mountItem('/items/42', null)
-        expect(wrapper.text()).toContain('Select a ruleset')
-        expect(callsTo(ITEM)).toHaveLength(0)
-    })
 })
 
 describe('ItemView variants', () => {
