@@ -131,7 +131,7 @@ gold, silver, copper. The frontend is served by nginx, which also proxies `/api/
 
 `postgres` (18-alpine, volume `pgdata`, published on loopback), the `rust` tooling service (profile
 `tools`), `migrator` (runs once), `scanner` and `api` (port 8080, no host port, no Blizzard secret), `fe` (nginx with the built
-frontend, port 80, published on `127.0.0.1:${HTTP_PORT:-8080}`) the tooling service `node` (profile `tools`, runs pnpm) and the tooling services `variant-names-download` and `variant-names` (profile `tools`, regenerate the variant name table). Config: `.env` from `.env.example`; only
+frontend, port 80, published on `127.0.0.1:${HTTP_PORT:-8080}`), the tooling service `node` (profile `tools`, runs pnpm) and the tooling services `variant-names-download` and `variant-names` (profile `tools`, regenerate the variant name table). Config: `.env` from `.env.example`; only
 `rauction-config` reads it.
 
 Local routing: every service joins the `rauction` network as `<service>.rauction.docker`
