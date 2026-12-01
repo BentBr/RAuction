@@ -10,7 +10,7 @@ This skill states the domain decisions. For build and test mechanics load `rust-
 
 ## What it is
 
-Scans the WoW Forever auction house (official Blizzard game, EU PvP ruleset first) on a schedule,
+Scans the WoW Forever auction house (official Blizzard game; every configured ruleset of the region) on a schedule,
 keeps price and volume history per item, estimates sold quantity, suggests buys. Read-only: no
 buying, posting or cancelling. No accounts, no login, no Redis, no email, no object storage, no
 worker crate, no alerts. Other WoW versions are out of scope.
@@ -116,8 +116,9 @@ scans stay per market). Success is `{ data, meta? }` with
 price but quantity and sold per day over all variants. Sold per day in lists divides the units of the last 14 complete UTC days by the days among them on which the house has any data (deals use the item's own days). Suggested buys are scored in the API from
 `deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
 Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
-`fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans, Items and Item are built; Deals shows a placeholder
-until built). A ruleset picker in the header lets the user choose a game ruleset and shows its three houses. Prices render as
+`fe/openapi.json`. Frontend pages: Deals (the suggested buys of a ruleset), Items (the item list with its filters), Item
+(one item with its variants, listings and history), Scans (the scan log of a market) and Health (the
+`/health` figures). A ruleset picker in the header lets the user choose a game ruleset and shows its three houses. Prices render as
 gold, silver, copper. The frontend is served by nginx, which also proxies `/api/` to the API.
 
 ## Compose services

@@ -181,8 +181,10 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `API_BIND` | `0.0.0.0:8080` | API listen address |
 | `API_CORS_ORIGINS` | empty | Comma separated browser origins allowed to call the API from another origin; empty allows none, which is right locally and in production because the frontend is served from the same origin and nginx proxies `/api`. Entries must look like `http://host[:port]` |
 | `API_DB_STATEMENT_TIMEOUT_MS` | `5000` | Milliseconds after which the database cancels a statement of the API (1 to 600000), so a slow query cannot hold a connection indefinitely; the request answers 503 |
-| `RUST_LOG` | `info,sqlx::query=error` | Log filter of the API (compose passes it on) |
+| `RUST_LOG` | `info,sqlx::query=error` | Log filter of the API and of the scanner (compose passes it to the API; the scanner reads it from `.env`) |
 | `HTTP_PORT` | `8080` | Published HTTP port |
+| `HTTP_BIND` | `127.0.0.1` | Address the production frontend port is bound to (`compose.prod.yaml` only); `0.0.0.0` opens it to the network, the default suits a reverse proxy on the same host |
+| `RAUCTION_VERSION` | `latest` | Image tag of the published images (`compose.prod.yaml` only), for example `0.1.0` |
 
 ## Scanner
 

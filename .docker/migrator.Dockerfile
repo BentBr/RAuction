@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Applies migrations/ to the database in DATABASE_URL and exits.
-# Dev and CI only: used by the compose `migrator` service.
+# Used by the compose `migrator` service in development and CI, and published as
+# `rauction-migrator` for the production stack.
 
 # rustup comes from the 1.91 image; the toolchain that actually builds is the
 # nightly pinned in rust-toolchain.toml, installed in its own cached layer.

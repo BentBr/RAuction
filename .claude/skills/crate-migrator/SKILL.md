@@ -26,6 +26,7 @@ query rules: `crate-persistence`; tooling: `rust-foundations`.
 
 - `rdt migrate` (`docker compose run --rm migrator`) applies pending migrations to the compose database.
 - CI applies them with `cargo run -p rauction-migrator` against its Postgres service before the tests.
+- The production stack runs the published `rauction-migrator` image once before the scanner and the API.
 - Persistence tests migrate their own throwaway databases with the same directory.
 
 ## Rules for migrations

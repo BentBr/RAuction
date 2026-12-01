@@ -10,7 +10,7 @@ fe/src/api/schema.d.ts
 .claude/settings.local.json
 .claude/worktrees/
 
-# planning files stay local
+# local working notes
 .claude/plans/
 .claude/specs/
 
