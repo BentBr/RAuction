@@ -2,19 +2,11 @@ import { useQuery } from '@tanstack/vue-query'
 import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
-import { keepPreviousWhileSame } from '../keepPrevious'
+import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
 import type { Page, RulesetDeal, RulesetDealQuery } from '../types'
 import { unwrap } from '../unwrap'
 
 const STALE_MS = 60_000
-
-/** Everything but the paging: the previous page only stays while this is unchanged. */
-function selectionOf(rulesetKey: string | null, params: RulesetDealQuery | null): string {
-    const rest: Partial<RulesetDealQuery> = { ...params }
-    delete rest.page
-    delete rest.size
-    return JSON.stringify([rulesetKey, rest])
-}
 
 /**
  * One page of a ruleset's suggested buys, best first. Idle while no ruleset is selected or `params`
@@ -25,17 +17,16 @@ export function useRulesetDeals(
     rulesetKey: MaybeRefOrGetter<string | null>,
     params: MaybeRefOrGetter<RulesetDealQuery | null>,
 ) {
-    // Options are rebuilt when the selection changes, so a placeholder of the old selection is
-    // never carried over while the new one is still loading.
     return useQuery(() => {
         const key = toValue(rulesetKey)
         const query = toValue(params)
-        const selection = selectionOf(key, query)
+        const { page, size, ...settings } = query ?? {}
+        const selection = selectionKey(key, settings)
         return {
-            queryKey: ['rulesetDeals', selection, { page: query?.page, size: query?.size }],
+            queryKey: ['rulesetDeals', selection, { page, size }],
             enabled: key !== null && query !== null,
             staleTime: STALE_MS,
-            placeholderData: keepPreviousWhileSame<Page<RulesetDeal>>(() => selection),
+            placeholderData: keepPreviousWhileSame<Page<RulesetDeal>>(selection),
             queryFn: async (): Promise<Page<RulesetDeal>> => {
                 if (key === null || query === null) throw new Error('no ruleset selected')
                 const body = await unwrap(

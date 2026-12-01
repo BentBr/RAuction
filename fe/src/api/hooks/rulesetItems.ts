@@ -2,30 +2,37 @@ import { useQuery } from '@tanstack/vue-query'
 import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
-import { keepPreviousWhileSame } from '../keepPrevious'
+import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
 import type { Page, RulesetItem, RulesetItemDetail, RulesetItemQuery } from '../types'
 import { unwrap } from '../unwrap'
 
 /**
  * One page of a ruleset's items with the figures of its three factions. Idle while no ruleset is
- * selected or `params` is `null` (the filters cannot be sent). The key is `[name, ruleset, params]`:
- * the previous page stays while only the params change, never across rulesets.
+ * selected or `params` is `null` (the filters cannot be sent). The key is `[name, selection,
+ * paging]`: the previous page stays only while the page or its size change, not when the ruleset,
+ * a filter or the sort order does.
  */
 export function useRulesetItems(
     rulesetKey: MaybeRefOrGetter<string | null>,
     params: MaybeRefOrGetter<RulesetItemQuery | null>,
 ) {
-    return useQuery({
-        queryKey: ['rulesetItems', rulesetKey, params],
-        enabled: () => toValue(rulesetKey) !== null && toValue(params) !== null,
-        placeholderData: keepPreviousWhileSame<Page<RulesetItem>>(() => toValue(rulesetKey)),
-        queryFn: async (): Promise<Page<RulesetItem>> => {
-            const key = toValue(rulesetKey)
-            const query = toValue(params)
-            if (key === null || query === null) throw new Error('no ruleset selected')
-            const body = await unwrap(client.GET('/api/v1/rulesets/{key}/items', { params: { path: { key }, query } }))
-            return { items: body.data, meta: body.meta }
-        },
+    return useQuery(() => {
+        const key = toValue(rulesetKey)
+        const query = toValue(params)
+        const { page, size, ...filters } = query ?? {}
+        const selection = selectionKey(key, filters)
+        return {
+            queryKey: ['rulesetItems', selection, { page, size }],
+            enabled: key !== null && query !== null,
+            placeholderData: keepPreviousWhileSame<Page<RulesetItem>>(selection),
+            queryFn: async (): Promise<Page<RulesetItem>> => {
+                if (key === null || query === null) throw new Error('no ruleset selected')
+                const body = await unwrap(
+                    client.GET('/api/v1/rulesets/{key}/items', { params: { path: { key }, query } }),
+                )
+                return { items: body.data, meta: body.meta }
+            },
+        }
     })
 }
 

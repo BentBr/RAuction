@@ -284,6 +284,23 @@ describe('ScansView faction toggle', () => {
         ])
     })
 
+    it('does not show the rows of the previous faction when switching during a page request', async () => {
+        respondWith([scan(1), scan(2)], 120)
+        const { wrapper } = await mountScans()
+        get.mockReturnValue(new Promise(() => {}))
+        await wrapper.get('button[aria-label="Next page"]').trigger('click')
+        await vi.waitFor(() => {
+            expect(scanCalls()).toHaveLength(2)
+        })
+        expect(wrapper.findAll('tbody tr')).toHaveLength(2)
+        await buttons(wrapper)[1]?.trigger('click')
+        await vi.waitFor(() => {
+            expect(get).toHaveBeenLastCalledWith(SCANS, scanParams(113))
+        })
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(0)
+    })
+
     it('does not show the rows of the previous faction after switching', async () => {
         respondWith([scan(1), scan(2), scan(3)])
         const { wrapper } = await mountScans()

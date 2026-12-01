@@ -372,6 +372,28 @@ describe('ItemView listings', () => {
         expect(rows[1]?.text()).toContain('Over 12 h')
     })
 
+    it('shows no listings of the previous variant while the new variant loads', async () => {
+        const item = rulesetItemDetail(42, {
+            horde: factionDetail(700, [variant('', 700), variant('b:5', 900)], { house_id: HORDE }),
+        })
+        respond({ item, listings: { [HORDE]: [listing(1), listing(2)] }, listingsTotal: 120 })
+        const { wrapper, router } = await mountItem()
+        get.mockImplementation((path: string) =>
+            path === LISTINGS ? new Promise(() => {}) : Promise.reject(new Error('unexpected')),
+        )
+        await wrapper.get('button[aria-label="Next page"]').trigger('click')
+        await vi.waitFor(() => {
+            expect(callsTo(LISTINGS)).toHaveLength(2)
+        })
+        expect(wrapper.findAll('section[aria-label="Current listings"] tbody tr')).toHaveLength(2)
+        await router.replace({ query: { variant: 'b:5' } })
+        await vi.waitFor(() => {
+            expect(callsTo(LISTINGS).at(-1)?.params.query).toMatchObject({ variant: 'b:5' })
+        })
+        await flushPromises()
+        expect(wrapper.findAll('section[aria-label="Current listings"] tbody tr')).toHaveLength(0)
+    })
+
     it('shows an unknown time left as it is', async () => {
         respond({ item: THREE, listings: { [HORDE]: [listing(100, { time_left: 'FOREVER' })] } })
         const { wrapper } = await mountItem()

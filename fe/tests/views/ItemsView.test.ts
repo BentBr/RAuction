@@ -173,10 +173,15 @@ describe('ItemsView', () => {
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     })
 
-    it('does not show the rows of the previous ruleset after switching', async () => {
+    it('does not show the rows of the previous ruleset after switching, also while a page request is in flight', async () => {
         respond([rulesetItem(1, { alliance: 100 })], 120)
         const { wrapper, pinia } = await mountItems()
         get.mockReturnValue(new Promise(() => {}))
+        await wrapper.get('button[aria-label="Next page"]').trigger('click')
+        await vi.waitFor(() => {
+            expect(itemCalls()).toHaveLength(2)
+        })
+        expect(wrapper.findAll('tbody tr')).toHaveLength(1)
         useRulesetStore(pinia).setRuleset('normal')
         await vi.waitFor(() => {
             expect(itemCalls().at(-1)?.params.path.key).toBe('normal')
@@ -184,6 +189,21 @@ describe('ItemsView', () => {
         await flushPromises()
         expect(wrapper.findAll('tbody tr')).toHaveLength(0)
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
+    })
+
+    it.each([
+        ['a filter', { quality: 'RARE' }],
+        ['the sort order', { sort: 'price' }],
+    ])('shows the loading state, not the old rows, when %s changes', async (_name, query) => {
+        respond([rulesetItem(1, { alliance: 100 })], 120)
+        const { wrapper, router } = await mountItems()
+        get.mockReturnValue(new Promise(() => {}))
+        await router.replace({ query })
+        await vi.waitFor(() => {
+            expect(itemCalls()).toHaveLength(2)
+        })
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(0)
     })
 })
 
