@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppShell from '@/components/layout/AppShell.vue'
 import source from '@/components/layout/AppHeader.vue?raw'
+import pickerSource from '@/components/layout/RulesetPicker.vue?raw'
 
 import { respondByPath } from '../helpers/api'
 import { ruleset } from '../helpers/fixtures'
@@ -55,9 +56,24 @@ describe('app header', () => {
         expect(health.wrapper.find('.ruleset-status').exists()).toBe(false)
     })
 
+    it('keeps the title centred at every width: the same three columns on a phone, no offset', () => {
+        const phone = source.slice(source.indexOf('@media (max-width: 959px)'))
+        expect(source.slice(0, source.indexOf('@media'))).toMatch(
+            /grid-template-columns: minmax\(0, 1fr\) auto minmax\(0, 1fr\)/,
+        )
+        expect(phone).not.toMatch(/grid-template-columns/)
+        expect(phone).not.toMatch(/padding-left/)
+        expect(phone).not.toMatch(/justify-self/)
+    })
+
+    it('lets the ruleset picker shrink and ellipsises a long name', () => {
+        expect(pickerSource).toMatch(/\.ruleset-picker \{\s*min-width: 0/)
+        expect(pickerSource).toMatch(/text-overflow: ellipsis/)
+    })
+
     it('moves the navigation to its own row and hides the tagline on a narrow screen', () => {
         expect(source).toMatch(/@media \(max-width: 959px\)/)
-        expect(source).toMatch(/grid-template-areas:\s*'brand tools'\s*'nav nav'/)
+        expect(source).toMatch(/grid-template-areas:\s*'\. brand tools'\s*'nav nav nav'/)
         expect(source).toMatch(/\.app-header__tagline \{[^}]*display: none/)
     })
 })

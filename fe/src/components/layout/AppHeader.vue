@@ -91,15 +91,9 @@ const links = [
 @media (max-width: 959px) {
     .app-header__grid {
         grid-template-areas:
-            'brand tools'
-            'nav nav';
-        grid-template-columns: minmax(0, 1fr) auto;
+            '. brand tools'
+            'nav nav nav';
         padding-inline: 8px;
-    }
-    .app-header__brand {
-        /* Centred on the row, the picker sits to its right. */
-        justify-self: center;
-        padding-left: 56px;
     }
     .app-header__tagline {
         display: none;

@@ -69,9 +69,15 @@ const items = computed(() =>
 
 <style scoped>
 .ruleset-picker {
+    min-width: 0;
     max-width: 280px;
     /* Room above the field for its label, which sits on the top border. */
     --v-input-control-height: 36px;
     margin-top: 8px;
+}
+.ruleset-picker :deep(.v-select__selection-text) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 </style>
