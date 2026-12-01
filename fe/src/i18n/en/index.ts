@@ -1,5 +1,6 @@
 import app from './app'
 import copperInput from './copperInput'
+import deals from './deals'
 import errors from './errors'
 import faction from './faction'
 import health from './health'
@@ -13,6 +14,7 @@ import theme from './theme'
 export default {
     ...app,
     ...copperInput,
+    ...deals,
     ...errors,
     ...faction,
     ...health,

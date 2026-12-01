@@ -1,0 +1,261 @@
+import { flushPromises } from '@vue/test-utils'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { ApiError } from '@/api/errors'
+import type { RulesetDeal } from '@/api/types'
+import { useRulesetStore } from '@/stores/ruleset'
+import DealsView from '@/views/DealsView.vue'
+
+import { rulesetDeal } from '../helpers/fixtures'
+import { mountApp } from '../helpers/mount'
+
+const get = vi.hoisted(() => vi.fn())
+vi.mock('@/api/client', () => ({ client: { GET: get } }))
+
+const DEALS = '/api/v1/rulesets/{key}/deals'
+
+function respond(deals: RulesetDeal[], total = deals.length): void {
+    get.mockResolvedValue({ data: { data: deals, meta: { page: 1, size: 50, total } } })
+}
+
+function dealCalls(): { params: { path: { key: string }; query: Record<string, unknown> } }[] {
+    return get.mock.calls.filter(([path]) => path === DEALS).map(([, options]) => options)
+}
+
+function lastQuery(): Record<string, unknown> {
+    return dealCalls().at(-1)?.params.query ?? {}
+}
+
+async function mountDeals(route = '/deals', rulesetKey: string | null = 'pvp') {
+    if (rulesetKey !== null) localStorage.setItem('rauction.ruleset', rulesetKey)
+    const result = await mountApp(DealsView, { route })
+    await flushPromises()
+    return result
+}
+
+describe('DealsView', () => {
+    beforeEach(() => {
+        get.mockReset()
+    })
+
+    it('explains a suggested buy and lists the deals in server order with their figures', async () => {
+        respond([
+            rulesetDeal(1, { name: 'Thunderfury', quantity: 4, cost: 28000, expected_profit: 9000 }),
+            rulesetDeal(2, { name: 'Linen Cloth', faction: 'neutral', house_id: 116, expected_profit: 100 }),
+        ])
+        const { wrapper } = await mountDeals()
+        expect(dealCalls()[0]?.params.path.key).toBe('pvp')
+        expect(lastQuery()).toEqual({ page: 1, size: 50 })
+        expect(wrapper.text()).toContain('A suggested buy is a listing priced clearly below')
+        const rows = wrapper.findAll('tbody tr')
+        expect(rows).toHaveLength(2)
+        const first = rows[0]?.text() ?? ''
+        expect(first).toContain('Thunderfury')
+        expect(first).toContain('Alliance')
+        expect(first).toContain('75s 0c')
+        expect(first).toContain('2g 80s 0c')
+        expect(first).toContain('1g 0s 0c')
+        expect(first).toContain('25.0 %')
+        expect(first).toContain('40')
+        expect(rows[1]?.text()).toContain('Blackwater')
+        expect(rows[0]?.find('.deal-profit').exists()).toBe(true)
+    })
+
+    it('shows the total cost and expected profit of the page', async () => {
+        respond([
+            rulesetDeal(1, { cost: 10000, expected_profit: 2000 }),
+            rulesetDeal(2, { cost: 5000, expected_profit: 500 }),
+        ])
+        const { wrapper } = await mountDeals()
+        expect(wrapper.get('.deals-total').text()).toBe(
+            'This page: cost 1g 50s 0c, expected profit 25s 0c (estimated).',
+        )
+    })
+
+    it('links an item to its page, with the variant when it is not the plain item', async () => {
+        respond([rulesetDeal(7), rulesetDeal(8, { variant: 'b:5,12742' })])
+        const { wrapper } = await mountDeals()
+        const links = wrapper.findAll('tbody a').map((link) => link.attributes('href'))
+        expect(links).toEqual(['/items/7', '/items/8?variant=b:5,12742'])
+        expect(wrapper.findAll('tbody tr')[1]?.text()).toContain('b:5,12742')
+    })
+
+    it('labels the sold figure as estimated', async () => {
+        respond([rulesetDeal(1)])
+        const { wrapper } = await mountDeals()
+        expect(wrapper.text()).toContain('Sold/day (estimated)')
+    })
+
+    it('says that prices need history when there are no deals, without a table', async () => {
+        respond([])
+        const { wrapper } = await mountDeals()
+        expect(wrapper.text()).toContain('No suggested buys right now. Prices need a few days of history first.')
+        expect(wrapper.find('table').exists()).toBe(false)
+        expect(wrapper.find('.deals-total').exists()).toBe(false)
+    })
+
+    it('asks to select a ruleset when none is selected', async () => {
+        respond([])
+        const { wrapper } = await mountDeals('/deals', null)
+        expect(wrapper.text()).toContain('Select a ruleset')
+        expect(dealCalls()).toHaveLength(0)
+    })
+
+    it('shows the error and retries', async () => {
+        get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
+        respond([rulesetDeal(1)])
+        const { wrapper } = await mountDeals()
+        expect(wrapper.text()).toContain('The service is unavailable')
+        await wrapper.get('[role="alert"] button').trigger('click')
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+    })
+
+    it('keeps the rows while paging and drops them for another ruleset', async () => {
+        respond([rulesetDeal(1)], 120)
+        const { wrapper, pinia } = await mountDeals()
+        get.mockReturnValue(new Promise(() => {}))
+        await wrapper.get('button[aria-label="Next page"]').trigger('click')
+        await vi.waitFor(() => {
+            expect(dealCalls()).toHaveLength(2)
+        })
+        expect(lastQuery()).toMatchObject({ page: 2 })
+        expect(wrapper.findAll('tbody tr')).toHaveLength(1)
+        useRulesetStore(pinia).setRuleset('normal')
+        await vi.waitFor(() => {
+            expect(dealCalls().at(-1)?.params.path.key).toBe('normal')
+        })
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(0)
+    })
+
+    it('does not keep the rows of another faction while the new ones load', async () => {
+        respond([rulesetDeal(1)], 120)
+        const { wrapper, router } = await mountDeals()
+        get.mockReturnValue(new Promise(() => {}))
+        await router.replace({ query: { faction: 'horde' } })
+        await vi.waitFor(() => {
+            expect(lastQuery()).toMatchObject({ faction: 'horde' })
+        })
+        await flushPromises()
+        expect(wrapper.findAll('tbody tr')).toHaveLength(0)
+    })
+
+    it('writes the page size to the URL and starts at the first page', async () => {
+        respond([rulesetDeal(1)], 120)
+        const { wrapper, router } = await mountDeals('/deals?page=3')
+        wrapper.findComponent({ name: 'VDataTableServer' }).vm.$emit('update:itemsPerPage', 25)
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ size: '25' })
+        })
+    })
+})
+
+describe('DealsView filters', () => {
+    beforeEach(() => {
+        get.mockReset()
+        respond([rulesetDeal(1)], 120)
+    })
+
+    it('sends the faction and settings from the URL, percent as basis points', async () => {
+        await mountDeals(
+            '/deals?faction=horde&min_discount=30&min_sold=5&max_share=15&window_days=7&min_days=3&page=2&size=25',
+        )
+        expect(lastQuery()).toEqual({
+            faction: 'horde',
+            min_discount_bps: 3000,
+            min_sold_per_day: 5,
+            max_share_bps: 1500,
+            window_days: 7,
+            min_days: 3,
+            page: 2,
+            size: 25,
+        })
+    })
+
+    it('sends nothing but paging by default and drops a junk faction', async () => {
+        await mountDeals('/deals?faction=elves')
+        expect(lastQuery()).toEqual({ page: 1, size: 50 })
+    })
+
+    it('chooses a faction or all houses, writes it to the URL and resets the page', async () => {
+        const { wrapper, router } = await mountDeals('/deals?page=3')
+        const button = (name: string) => wrapper.findAll('.faction-toggle button').find((b) => b.text().includes(name))
+        await button('Horde')?.trigger('click')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ faction: 'horde' })
+        })
+        await flushPromises()
+        expect(lastQuery()).toMatchObject({ faction: 'horde', page: 1 })
+        await button('All')?.trigger('click')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({})
+        })
+    })
+
+    it('tells that the neutral house is open to both factions', async () => {
+        const { wrapper } = await mountDeals()
+        expect(wrapper.text()).toContain('A Horde or Alliance player can also buy in the neutral Blackwater house.')
+    })
+
+    it('keeps the settings collapsed with server defaults as placeholders when none is set', async () => {
+        const { wrapper } = await mountDeals()
+        const panel = wrapper.get('.v-expansion-panel')
+        expect(panel.classes()).not.toContain('v-expansion-panel--active')
+        const inputs = wrapper.findAll('.deal-settings input')
+        expect(inputs).toHaveLength(5)
+        expect(inputs.every((input) => input.attributes('placeholder') === 'Server default')).toBe(true)
+    })
+
+    it('opens the settings when one is set', async () => {
+        const { wrapper } = await mountDeals('/deals?min_days=2')
+        expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
+    })
+
+    it('writes a typed setting as digits and clears it when emptied', async () => {
+        const { wrapper, router } = await mountDeals('/deals?page=2&min_days=2')
+        const input = wrapper.findAll('.deal-settings input')[0]
+        await input?.setValue('3x0')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ min_discount: '30', min_days: '2' })
+        })
+        await flushPromises()
+        expect(lastQuery()).toMatchObject({ min_discount_bps: 3000, page: 1 })
+        await input?.setValue('')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ min_days: '2' })
+        })
+    })
+
+    it('shows a field error and sends no request while a setting is out of range', async () => {
+        const { wrapper } = await mountDeals('/deals?min_discount=150')
+        expect(wrapper.text()).toContain('Enter a whole number from 0 to 100.')
+        expect(dealCalls()).toHaveLength(0)
+        expect(wrapper.find('table').exists()).toBe(false)
+    })
+
+    it('rejects a minimum of days above the look-back days', async () => {
+        const { wrapper } = await mountDeals('/deals?window_days=3&min_days=5')
+        expect(wrapper.text()).toContain('must not exceed the look-back days')
+        expect(dealCalls()).toHaveLength(0)
+    })
+
+    it('resets the settings to the defaults but keeps faction and size', async () => {
+        const { wrapper, router } = await mountDeals(
+            '/deals?faction=horde&size=25&min_discount=30&window_days=7&page=2',
+        )
+        const reset = wrapper.findAll('button').find((button) => button.text() === 'Reset to defaults')
+        await reset?.trigger('click')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ faction: 'horde', size: '25' })
+        })
+        await flushPromises()
+        expect(lastQuery()).not.toHaveProperty('min_discount_bps')
+    })
+
+    it('disables the reset button while every setting is at its default', async () => {
+        const { wrapper } = await mountDeals()
+        const reset = wrapper.findAll('button').find((button) => button.text() === 'Reset to defaults')
+        expect(reset?.classes()).toContain('v-btn--disabled')
+    })
+})

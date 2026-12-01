@@ -116,7 +116,7 @@ describe('AppShell', () => {
         await flushPromises()
         const links = wrapper.findAll('nav a').map((link) => link.attributes('href'))
         expect(links).toEqual(['/deals', '/items', '/scans', '/health'])
-        expect(wrapper.text()).toContain('This page is not available yet.')
+        expect(wrapper.get('h1').text()).toBe('Suggested buys')
     })
 
     it('has a navigation landmark with real links and marks the current page', async () => {
