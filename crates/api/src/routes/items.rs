@@ -66,8 +66,8 @@ pub async fn list(
 /// One item with its variants.
 ///
 /// The variants are the listed ones, cheapest first, each with its own lowest price,
-/// quantity and estimated sold per day (the last 14 complete UTC days; 0 when it has no
-/// complete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`
+/// quantity and estimated sold per day (the last 14 complete UTC days; 0 when the house has
+/// no complete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`
 /// span all variants, the last one defined as in the item list. An item
 /// that is in the catalogue but not listed has one priceless variant. Sold figures are
 /// estimates.

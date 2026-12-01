@@ -582,7 +582,7 @@
           "items"
         ],
         "summary": "One item with its variants.",
-        "description": "The variants are the listed ones, cheapest first, each with its own lowest price,\nquantity and estimated sold per day (the last 14 complete UTC days; 0 when it has no\ncomplete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`\nspan all variants, the last one defined as in the item list. An item\nthat is in the catalogue but not listed has one priceless variant. Sold figures are\nestimates.",
+        "description": "The variants are the listed ones, cheapest first, each with its own lowest price,\nquantity and estimated sold per day (the last 14 complete UTC days; 0 when the house has\nno complete day yet). The top-level `min_price`, `quantity` and `estimated_sold_per_day`\nspan all variants, the last one defined as in the item list. An item\nthat is in the catalogue but not listed has one priceless variant. Sold figures are\nestimates.",
         "operationId": "detail",
         "parameters": [
           {
@@ -1775,7 +1775,7 @@
           "estimated_sold_per_day": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated units sold per day in this house over all variants (the last 14 complete UTC\ndays divided by the days with data, floored once); 0 without data. Sales are estimated."
+            "description": "Estimated units sold per day in this house over all variants (the units sold in the last\n14 complete UTC days divided by the days among them on which the house has any data,\nfloored once); 0 without data. Sales are estimated."
           },
           "house_id": {
             "type": [
@@ -1976,7 +1976,7 @@
           "estimated_sold_per_day": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated units sold per day over ALL variants, the same figure as the item list's\nrow: the units sold over the last 14 complete UTC days divided by the number of\ndistinct complete days on which any variant has data, floored once (so it can be\nhigher than the sum of the floored variant figures and lower when the variants have\ndata on different days). 0 when no complete day exists yet. Sales are estimated."
+            "description": "Estimated units sold per day over ALL variants, the same figure as the item list's\nrow: the units sold over the last 14 complete UTC days divided by the number of\nthose days on which the house has any data, floored once (so it can be higher than\nthe sum of the floored variant figures). 0 when the house has no complete day yet.\nSales are estimated."
           },
           "icon_url": {
             "type": [
@@ -2056,7 +2056,7 @@
           "estimated_sold_per_day": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated units sold per day over ALL variants: the units sold over the last 14\ncomplete UTC days, divided by the number of distinct complete days on which any\nvariant has data, floored once. It can be higher than the sum of the floored\nvariant figures and lower when the variants have data on different days. Today's\npartial day never counts, so an item with no complete day of data reports 0.\nSales are estimated, not observed."
+            "description": "Estimated units sold per day over ALL variants: the units sold over the last 14\ncomplete UTC days, divided by the number of those days on which the house has any\ndata (not the days this item was listed), floored once. It can be higher than the\nsum of the floored variant figures. Today's partial day never counts, so a house\nwith no complete day of data reports 0. Sales are estimated, not observed."
           },
           "icon_url": {
             "type": [
@@ -2778,7 +2778,7 @@
           "estimated_sold_per_day": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated units sold per day of this variant alone: the units sold over the last 14\ncomplete UTC days divided by this variant's days with data, floored. 0 when it has\nno complete day yet. Sales are estimated, not observed."
+            "description": "Estimated units sold per day of this variant alone: the units sold over the last 14\ncomplete UTC days divided by the number of those days on which the house has any\ndata (not the days this variant was listed), floored. 0 when the house has no\ncomplete day yet. Sales are estimated, not observed."
           },
           "min_price": {
             "type": [

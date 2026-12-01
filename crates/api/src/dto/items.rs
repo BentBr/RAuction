@@ -33,11 +33,10 @@ pub struct ItemDto {
     /// Units listed over ALL variants of the item, not only the cheapest one.
     pub quantity: i64,
     /// Estimated units sold per day over ALL variants: the units sold over the last 14
-    /// complete UTC days, divided by the number of distinct complete days on which any
-    /// variant has data, floored once. It can be higher than the sum of the floored
-    /// variant figures and lower when the variants have data on different days. Today's
-    /// partial day never counts, so an item with no complete day of data reports 0.
-    /// Sales are estimated, not observed.
+    /// complete UTC days, divided by the number of those days on which the house has any
+    /// data (not the days this item was listed), floored once. It can be higher than the
+    /// sum of the floored variant figures. Today's partial day never counts, so a house
+    /// with no complete day of data reports 0. Sales are estimated, not observed.
     pub estimated_sold_per_day: i64,
 }
 
@@ -70,8 +69,9 @@ pub struct VariantDto {
     /// Units listed of this variant.
     pub quantity: i64,
     /// Estimated units sold per day of this variant alone: the units sold over the last 14
-    /// complete UTC days divided by this variant's days with data, floored. 0 when it has
-    /// no complete day yet. Sales are estimated, not observed.
+    /// complete UTC days divided by the number of those days on which the house has any
+    /// data (not the days this variant was listed), floored. 0 when the house has no
+    /// complete day yet. Sales are estimated, not observed.
     pub estimated_sold_per_day: i64,
 }
 
@@ -106,9 +106,9 @@ pub struct ItemDetailDto {
     pub quantity: i64,
     /// Estimated units sold per day over ALL variants, the same figure as the item list's
     /// row: the units sold over the last 14 complete UTC days divided by the number of
-    /// distinct complete days on which any variant has data, floored once (so it can be
-    /// higher than the sum of the floored variant figures and lower when the variants have
-    /// data on different days). 0 when no complete day exists yet. Sales are estimated.
+    /// those days on which the house has any data, floored once (so it can be higher than
+    /// the sum of the floored variant figures). 0 when the house has no complete day yet.
+    /// Sales are estimated.
     pub estimated_sold_per_day: i64,
     /// The variants, cheapest first; items nobody sells have one priceless entry.
     pub variants: Vec<VariantDto>,

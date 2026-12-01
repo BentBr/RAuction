@@ -255,8 +255,9 @@ priceless variant). Every response carries an `X-Request-Id` header: the incomin
 `quality` and `variant` take at most 200 characters without control characters (the first 100 characters
 of a `search` are matched). An item row shows the lowest price of its cheapest variant,
 but its quantity and its estimated sold per day span all variants; per-variant figures are in the
-item's `variants`. Estimated sold per day counts the last 14 complete UTC days and is 0 when no
-complete day exists yet. An item without a catalogue name is called `Item #<id>`. Suggested buys take
+item's `variants`. Estimated sold per day is the units sold over the last 14 complete UTC days divided by the number of
+those days on which the house has any data (so an item listed on 2 of 14 days is averaged over 14, not 2),
+rounded down; it is 0 when the house has no complete day yet. An item without a catalogue name is called `Item #<id>`. Suggested buys take
 a few hundred milliseconds to find on a large market, so the scored result is cached in memory per
 market and parameters until the market's newest scan changes, the UTC date changes or 5 minutes pass; identical concurrent
 requests share one computation.

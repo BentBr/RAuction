@@ -74,10 +74,11 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
 - `item_variants(db, house, item, today)`: the listed variants, cheapest first, each with its own
   numbers; one priceless row for a catalogue item nobody sells; none for an unknown item.
 - Sold per day (`read/sold.rs`, window in `read/window.rs`): sold units over the 14 complete UTC days
-  before `today` (a UTC date; today's partial row never counts) divided by the days with data, rounded
-  down. A variant row uses its own days; an item row sums the units of all its variants and divides by the
-  number of distinct complete days on which any variant has data, floored once, so it can be higher than the
-  sum of the floored variant rows and lower when the variants have data on different days. No complete day gives 0. The same window (`day >= today - n AND day < today`) serves the deal
+  before `today` (a UTC date; today's partial row never counts) divided by the number of those days on which the
+  house has any `item_daily` row (not the days the item itself has a row), rounded down. A variant row and an
+  item row use the same divisor; an item row sums the units of all its variants and floors once, so it can be
+  higher than the sum of the floored variant rows. A house without a complete day gives 0. The deal candidates
+  keep their own rule: `days` counts the item's days with data. The same window (`day >= today - n AND day < today`) serves the deal
   candidates. The estimate is loaded for the rows of the page only, except when sorting by it (then for
   every item, the slowest list query).
 - `current_listings(db, house, item, &Variant, Page)`: active listings by unit price then auction ID,

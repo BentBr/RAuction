@@ -1,5 +1,6 @@
 //! The sold estimate per day of items and variants: units sold over the
-//! complete days that have data, divided by those days, rounded down.
+//! complete days of the window, divided by the days on which the house has any
+//! data (not the days the item itself was listed), rounded down.
 
 use std::collections::HashMap;
 
@@ -40,9 +41,11 @@ impl SoldPerDay {
 /// Load the estimate for `items`, or for every item of `house` when `None`,
 /// over the 14 complete days before `today` (a UTC date).
 ///
-/// Per variant when `by_variant`, else per item: the item's sold units over
-/// all its variants divided by its days with data, rounded down once. An item
-/// without a complete day has no entry.
+/// Per variant when `by_variant`, else per item: the sold units (an item's over
+/// all its variants) divided by the number of those days on which the house has
+/// any `item_daily` row, rounded down once, so an item listed on 2 of 14 days
+/// that sold 10 units is 0 a day, not 5. A house without a complete day has no
+/// entries.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -56,7 +59,12 @@ pub(super) async fn load(
     let (from, to) = complete_days(today, WINDOW_DAYS);
     let rows = sqlx::query!(
         "SELECT item_id, CASE WHEN $5::bool THEN variant ELSE '' END AS \"variant!\", \
-                floor(sum(sold_qty)::numeric / count(DISTINCT day))::int8 AS \"per_day!\" \
+                floor(sum(sold_qty)::numeric / (SELECT count(*) FROM generate_series($2::date, $3::date - 1, \
+                                                     interval '1 day') AS d(day) \
+                                          WHERE EXISTS (SELECT 1 FROM item_daily h \
+                                                        WHERE h.house_id = $1 \
+                                                          AND h.day = d.day::date)))::int8 \
+                    AS \"per_day!\" \
          FROM item_daily \
          WHERE house_id = $1 AND day >= $2 AND day < $3 \
            AND ($4::int4[] IS NULL OR item_id = ANY($4)) \

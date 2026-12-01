@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT item_id, CASE WHEN $5::bool THEN variant ELSE '' END AS \"variant!\", floor(sum(sold_qty)::numeric / count(DISTINCT day))::int8 AS \"per_day!\" FROM item_daily WHERE house_id = $1 AND day >= $2 AND day < $3 AND ($4::int4[] IS NULL OR item_id = ANY($4)) GROUP BY item_id, 2",
+  "query": "SELECT item_id, CASE WHEN $5::bool THEN variant ELSE '' END AS \"variant!\", floor(sum(sold_qty)::numeric / (SELECT count(*) FROM generate_series($2::date, $3::date - 1, interval '1 day') AS d(day) WHERE EXISTS (SELECT 1 FROM item_daily h WHERE h.house_id = $1 AND h.day = d.day::date)))::int8 AS \"per_day!\" FROM item_daily WHERE house_id = $1 AND day >= $2 AND day < $3 AND ($4::int4[] IS NULL OR item_id = ANY($4)) GROUP BY item_id, 2",
   "describe": {
     "columns": [
       {
@@ -42,5 +42,5 @@
       null
     ]
   },
-  "hash": "0443d5588cbd14d285fe2daa18087cd7f465c1591c36c2e67c2950c2a11e141c"
+  "hash": "bd281d5bad9043076932d5329e1a425514184098c186ff1a0bac8765334016bc"
 }

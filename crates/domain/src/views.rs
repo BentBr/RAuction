@@ -91,13 +91,12 @@ pub struct ItemRow {
     pub min_price: Option<i64>,
     pub quantity: i64,
     /// Estimated units sold per day: the units sold over the 14 complete UTC
-    /// days before the query's `today` (a UTC date), divided by the days that
-    /// have data, rounded down. Today's partial day never counts, so an item
+    /// days before the query's `today` (a UTC date), divided by the number of
+    /// those days on which the house has any data (not the days this item was
+    /// listed), rounded down. Today's partial day never counts, so a house
     /// with no complete day yet reports 0. An item row sums the units of all
-    /// its variants and divides by the number of distinct complete days on
-    /// which any variant has data, floored once, so it can be higher than the
-    /// sum of its floored variant rows and lower when the variants have data
-    /// on different days.
+    /// its variants and floors once, so it can be higher than the sum of its
+    /// floored variant rows.
     pub sold_per_day: i64,
 }
 

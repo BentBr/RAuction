@@ -232,19 +232,20 @@ async fn sold_per_day_is_per_faction_and_the_sort_uses_their_sum() {
         daily(&db, NORMAL[0], 3, "", day, 5000, 99).await;
     }
     daily(&db, PVP[0], 2, "", today() - Duration::days(3), 5000, 6).await;
-    // Item 2 in alliance: 18 units over 3 days is 6 a day; item 1: 7 + 3 = 10 a day in total.
+    // The alliance house has data on 3 days, the horde house on 2. Item 2 in alliance: 18 units
+    // over 3 days is 6 a day; item 1: 14 over 3 days is 4 and 6 over 2 days is 3, 7 a day in total.
 
     let rows = list(&db, &listed(), RulesetItemSort::SoldPerDay, true).await;
 
-    assert_eq!(ids(&rows), vec![1, 2, 3, 999_999], "10 a day, 6, then 0 by id");
+    assert_eq!(ids(&rows), vec![1, 2, 3, 999_999], "7 a day, 6, then 0 by id");
     let linen = &rows[0];
     let sold = linen.factions.map(|_, f| f.sold_per_day);
-    assert_eq!((sold.alliance, sold.horde, sold.neutral), (7, 3, 0), "per faction");
+    assert_eq!((sold.alliance, sold.horde, sold.neutral), (4, 3, 0), "per faction");
     assert_eq!(rows[2].factions.alliance.sold_per_day, 0, "another ruleset's sales do not count");
     let by_name = list(&db, &listed(), RulesetItemSort::Name, false).await;
     assert_eq!(by_name[1].factions.alliance.sold_per_day, 6, "also loaded when not sorting by it");
     let ascending = list(&db, &listed(), RulesetItemSort::SoldPerDay, false).await;
-    assert_eq!(ids(&ascending), vec![3, 999_999, 2, 1], "0 by id, then 6, 10");
+    assert_eq!(ids(&ascending), vec![3, 999_999, 2, 1], "0 by id, then 6, 7");
     db.teardown().await;
 }
 

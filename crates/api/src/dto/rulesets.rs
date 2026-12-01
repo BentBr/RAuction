@@ -115,8 +115,9 @@ pub struct FactionFiguresDto {
     pub min_price: Option<i64>,
     /// Units listed over all variants in this house; 0 when it is not listed there.
     pub quantity: i64,
-    /// Estimated units sold per day in this house over all variants (the last 14 complete UTC
-    /// days divided by the days with data, floored once); 0 without data. Sales are estimated.
+    /// Estimated units sold per day in this house over all variants (the units sold in the last
+    /// 14 complete UTC days divided by the days among them on which the house has any data,
+    /// floored once); 0 without data. Sales are estimated.
     pub estimated_sold_per_day: i64,
 }
 

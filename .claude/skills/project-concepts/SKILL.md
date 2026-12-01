@@ -113,7 +113,7 @@ variants), `.../listings`, `.../history`, `/markets/{id}/deals` and `/markets/{i
 scans stay per market). Success is `{ data, meta? }` with
 `meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
 `{ error: { code, message, param? } }`. The item list has one row per item: the cheapest variant's
-price but quantity and sold per day over all variants. Suggested buys are scored in the API from
+price but quantity and sold per day over all variants. Sold per day in lists divides the units of the last 14 complete UTC days by the days among them on which the house has any data (deals use the item's own days). Suggested buys are scored in the API from
 `deal_candidates` and cached in memory per market and parameters (newest scan or 5 minutes).
 Swagger UI is under `/api/docs`, the document under `/api/openapi.json` and committed as
 `fe/openapi.json`. Frontend pages: Deals, Items, Item, Scans (Scans, Items and Item are built; Deals shows a placeholder
