@@ -41,7 +41,85 @@ pub(crate) fn log_stored(endpoint: Endpoint, listings: usize, skipped: u32, resu
 
 #[cfg(test)]
 mod tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use rauction_domain::{HouseId, ScanId, SnapshotKind};
+    use rauction_persistence::StoreTimings;
+
     use super::*;
+
+    /// Everything logged at debug and above while `f` runs, without colours.
+    fn captured(f: impl FnOnce()) -> String {
+        #[derive(Clone, Default)]
+        struct Sink(Arc<Mutex<Vec<u8>>>);
+        impl Write for Sink {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.0
+                    .lock()
+                    .map_err(|_| std::io::Error::other("poisoned"))?
+                    .extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let sink = Sink::default();
+        let writer = sink.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::DEBUG)
+            .with_ansi(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        tracing::subscriber::with_default(subscriber, f);
+        let bytes = sink.0.lock().unwrap().clone();
+        String::from_utf8(bytes).unwrap()
+    }
+
+    const ENDPOINT: Endpoint = Endpoint { house: HouseId(110), kind: SnapshotKind::Items };
+
+    #[test]
+    fn a_stored_snapshot_logs_its_counts_and_the_time_of_each_step() {
+        let timings = StoreTimings {
+            update: Duration::from_millis(30),
+            daily: Duration::from_millis(12),
+            ..StoreTimings::default()
+        };
+        let stored = ScanResult::Stored {
+            scan_id: ScanId(1),
+            sold_est: 4,
+            unknown: 5,
+            written: Written { inserted: 3, updated: 2, unchanged: 95 },
+            timings,
+        };
+
+        let out = captured(|| log_stored(ENDPOINT, 100, 1, &stored));
+
+        let info = out.lines().find(|l| l.contains("stored snapshot house")).unwrap();
+        for field in [
+            "house=110",
+            "kind=\"items\"",
+            "listings=100",
+            "skipped=1",
+            "inserted=3",
+            "updated=2",
+            "unchanged=95",
+            "closed=9",
+            "elapsed_ms=42",
+        ] {
+            assert!(info.contains(field), "info line has {field}: {info}");
+        }
+        let steps = out.lines().find(|l| l.contains("time per step")).unwrap();
+        assert!(steps.contains("DEBUG"), "the steps are a debug line: {steps}");
+        assert!(steps.contains("update_ms=30") && steps.contains("daily_ms=12"), "{steps}");
+    }
+
+    #[test]
+    fn a_result_that_stored_nothing_logs_nothing_here() {
+        let out = captured(|| log_stored(ENDPOINT, 100, 0, &ScanResult::Duplicate));
+        assert!(out.is_empty(), "nothing logged: {out}");
+    }
 
     #[test]
     fn milliseconds_saturate_instead_of_wrapping() {
