@@ -1,0 +1,102 @@
+{
+ "id": 250543,
+ "name": "Shining Mithril Helm",
+ "quality": {
+  "type": "UNCOMMON",
+  "name": "Uncommon"
+ },
+ "level": 48,
+ "required_level": 43,
+ "item_class": {
+  "name": "Armor",
+  "id": 4
+ },
+ "item_subclass": {
+  "name": "Plate",
+  "id": 4
+ },
+ "inventory_type": {
+  "type": "HEAD",
+  "name": "Head"
+ },
+ "purchase_price": 51279,
+ "sell_price": 10255,
+ "max_count": 0,
+ "is_equippable": true,
+ "is_stackable": false,
+ "preview_item": {
+  "item": {
+   "id": 250543
+  },
+  "quality": {
+   "type": "UNCOMMON",
+   "name": "Uncommon"
+  },
+  "name": "Shining Mithril Helm",
+  "item_class": {
+   "name": "Armor",
+   "id": 4
+  },
+  "item_subclass": {
+   "name": "Plate",
+   "id": 4
+  },
+  "inventory_type": {
+   "type": "HEAD",
+   "name": "Head"
+  },
+  "binding": {
+   "type": "ON_EQUIP",
+   "name": "Binds when equipped"
+  },
+  "armor": {
+   "value": 376,
+   "display": {
+    "display_string": "376 Armor"
+   }
+  },
+  "stats": [
+   {
+    "type": {
+     "type": "STRENGTH",
+     "name": "Strength"
+    },
+    "value": 14,
+    "display": {
+     "display_string": "+14 Strength"
+    }
+   },
+   {
+    "type": {
+     "type": "SPELL_POWER",
+     "name": "Spell Power"
+    },
+    "value": 15,
+    "is_equip_bonus": true,
+    "display": {
+     "display_string": "+15 Spell Power"
+    }
+   }
+  ],
+  "sell_price": {
+   "value": 10255,
+   "display_strings": {
+    "header": "Sell Price:",
+    "gold": "1",
+    "silver": "2",
+    "copper": "55"
+   }
+  },
+  "requirements": {
+   "level": {
+    "value": 43,
+    "display_string": "Requires Level 43"
+   }
+  },
+  "durability": {
+   "value": 70,
+   "display_string": "Durability 70 / 70"
+  }
+ },
+ "purchase_quantity": 1
+}

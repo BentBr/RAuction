@@ -10,6 +10,7 @@ mod auctions;
 mod catalogue;
 mod client;
 mod token;
+mod tooltip;
 mod wire;
 
 pub use client::{BlizzardClient, BlizzardConfig};

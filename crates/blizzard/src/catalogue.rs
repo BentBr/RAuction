@@ -2,12 +2,16 @@
 
 use async_trait::async_trait;
 use rauction_domain::{
-    CatalogueItem, CatalogueSource, ItemClass, ItemId, ResolvedItem, SourceError,
+    CatalogueItem, CatalogueSource, ItemClass, ItemId, NameSource, ResolvedItem, SourceError,
+    Tooltip, TooltipSource,
 };
 use reqwest::StatusCode;
+use serde::Deserialize;
+use serde_json::Value;
 
 use crate::auctions::{decode, item_id, require_ok};
 use crate::client::{BlizzardClient, http_error};
+use crate::tooltip;
 use crate::wire::{
     ClassDetail, ClassIndex, ItemSearch, Media, MediaAsset, SearchItem, WireName, pick_name,
 };
@@ -36,25 +40,22 @@ impl CatalogueSource for BlizzardClient {
     }
 
     async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
-        if item_id(i64::from(id.0)).is_none() {
+        let Some((source, document)) = self.item_document(id).await? else {
             return Ok(None);
-        }
-        let route = format!("/data/wow/item/{id}");
-        let query = [("locale", self.locale())];
-        for (source, namespace) in self.item_namespaces() {
-            let response = self.get_in_namespace(namespace, &route, &query).await?;
-            if response.status() == StatusCode::NOT_FOUND {
-                continue;
-            }
-            require_ok(&response)?;
-            let mut record: SearchItem = decode(&response.bytes().await.map_err(http_error)?)?;
-            // The ID asked for is the one stored, whatever the body repeats.
-            record.id = Some(i64::from(id.0));
-            return Ok(
-                catalogue_item(record, self.locale()).map(|item| ResolvedItem { item, source })
-            );
-        }
-        Ok(None)
+        };
+        // The ID asked for is the one stored, whatever the body repeats.
+        let mut record =
+            SearchItem::deserialize(&document).map_err(|e| SourceError::Decode(e.to_string()))?;
+        record.id = Some(i64::from(id.0));
+        let tooltip = tooltip::parse(&document, tooltip_source(source));
+        Ok(catalogue_item(record, self.locale()).map(|item| ResolvedItem { item, source, tooltip }))
+    }
+
+    async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+        Ok(self
+            .item_document(id)
+            .await?
+            .and_then(|(source, document)| tooltip::parse(&document, tooltip_source(source))))
     }
 
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
@@ -87,11 +88,39 @@ impl CatalogueSource for BlizzardClient {
 }
 
 impl BlizzardClient {
+    /// The item document of the first namespace that has one (the catalogue's
+    /// namespace first), with the source its answer counts as. `None` when every
+    /// namespace answers 404 or the ID cannot be an item.
+    async fn item_document(&self, id: ItemId) -> Result<Option<(NameSource, Value)>, SourceError> {
+        if item_id(i64::from(id.0)).is_none() {
+            return Ok(None);
+        }
+        let route = format!("/data/wow/item/{id}");
+        let query = [("locale", self.locale())];
+        for (source, namespace) in self.item_namespaces() {
+            let response = self.get_in_namespace(namespace, &route, &query).await?;
+            if response.status() == StatusCode::NOT_FOUND {
+                continue;
+            }
+            require_ok(&response)?;
+            return Ok(Some((source, decode(&response.bytes().await.map_err(http_error)?)?)));
+        }
+        Ok(None)
+    }
+
     async fn class_detail(&self, class_id: i32) -> Result<ClassDetail, SourceError> {
         let route = format!("/data/wow/item-class/{class_id}");
         let response = self.get_static(&route, &[("locale", self.locale())]).await?;
         require_ok(&response)?;
         decode(&response.bytes().await.map_err(http_error)?)
+    }
+}
+
+/// The tooltip source of the namespace that answered.
+const fn tooltip_source(source: NameSource) -> TooltipSource {
+    match source {
+        NameSource::Catalogue => TooltipSource::Forever,
+        NameSource::Fallback => TooltipSource::Classic,
     }
 }
 

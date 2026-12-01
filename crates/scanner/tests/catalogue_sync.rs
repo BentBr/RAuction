@@ -17,6 +17,7 @@ use db::TestDb;
 use fake_catalogue::FakeCatalogue;
 use rauction_domain::{
     CatalogueItem, CatalogueSource, FixedClock, ItemClass, ItemId, ResolvedItem, SourceError,
+    Tooltip,
 };
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{ScannerError, Shutdown, sync_catalogue};
@@ -168,6 +169,9 @@ async fn an_auth_failure_on_an_icon_lookup_aborts_the_sync() {
         async fn item(&self, id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
             self.0.item(id).await
         }
+        async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+            self.0.tooltip(id).await
+        }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             self.0.classes().await
         }
@@ -294,6 +298,9 @@ async fn an_auth_failure_on_an_item_lookup_aborts_the_sync() {
         }
         async fn item(&self, _id: ItemId) -> Result<Option<ResolvedItem>, SourceError> {
             Err(SourceError::Auth)
+        }
+        async fn tooltip(&self, id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+            self.0.tooltip(id).await
         }
         async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {
             self.0.classes().await

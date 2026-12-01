@@ -12,6 +12,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use rauction_domain::{
     CatalogueItem, CatalogueSource, ItemClass, ItemId, NameSource, ResolvedItem, SourceError,
+    Tooltip,
 };
 
 pub fn item(id: i32) -> CatalogueItem {
@@ -86,12 +87,21 @@ impl CatalogueSource for FakeCatalogue {
             return Err(SourceError::Status(429));
         }
         if self.resolvable.contains(&id.0) {
-            return Ok(Some(ResolvedItem { item: item(id.0), source: NameSource::Catalogue }));
+            return Ok(Some(ResolvedItem {
+                item: item(id.0),
+                source: NameSource::Catalogue,
+                tooltip: None,
+            }));
         }
         Ok(self.fallback_named.contains(&id.0).then(|| ResolvedItem {
             item: CatalogueItem { name: format!("Classic {}", id.0), ..item(id.0) },
             source: NameSource::Fallback,
+            tooltip: None,
         }))
+    }
+
+    async fn tooltip(&self, _id: ItemId) -> Result<Option<Tooltip>, SourceError> {
+        Ok(None)
     }
 
     async fn classes(&self) -> Result<Vec<ItemClass>, SourceError> {

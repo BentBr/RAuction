@@ -1,0 +1,114 @@
+{
+ "id": 2084,
+ "name": "Darksteel Bastard Sword",
+ "quality": {
+  "type": "UNCOMMON",
+  "name": "Uncommon"
+ },
+ "level": 30,
+ "required_level": 25,
+ "item_class": {
+  "name": "Weapon",
+  "id": 2
+ },
+ "item_subclass": {
+  "name": "Sword",
+  "id": 8
+ },
+ "inventory_type": {
+  "type": "TWOHWEAPON",
+  "name": "Two-Hand"
+ },
+ "purchase_price": 28547,
+ "sell_price": 5709,
+ "max_count": 0,
+ "is_equippable": true,
+ "is_stackable": false,
+ "preview_item": {
+  "item": {
+   "id": 2084
+  },
+  "quality": {
+   "type": "UNCOMMON",
+   "name": "Uncommon"
+  },
+  "name": "Darksteel Bastard Sword",
+  "item_class": {
+   "name": "Weapon",
+   "id": 2
+  },
+  "item_subclass": {
+   "name": "Sword",
+   "id": 8
+  },
+  "inventory_type": {
+   "type": "TWOHWEAPON",
+   "name": "Two-Hand"
+  },
+  "binding": {
+   "type": "ON_EQUIP",
+   "name": "Binds when equipped"
+  },
+  "weapon": {
+   "damage": {
+    "min_value": 52,
+    "max_value": 79,
+    "display_string": "52 - 79 Damage",
+    "damage_class": {
+     "type": "PHYSICAL",
+     "name": "Physical"
+    }
+   },
+   "attack_speed": {
+    "value": 3200,
+    "display_string": "Speed 3.20"
+   },
+   "dps": {
+    "value": 20.46875,
+    "display_string": "(20.5 damage per second)"
+   }
+  },
+  "stats": [
+   {
+    "type": {
+     "type": "STRENGTH",
+     "name": "Strength"
+    },
+    "value": 8,
+    "display": {
+     "display_string": "+8 Strength"
+    }
+   },
+   {
+    "type": {
+     "type": "SPIRIT",
+     "name": "Spirit"
+    },
+    "value": 7,
+    "display": {
+     "display_string": "+7 Spirit"
+    }
+   }
+  ],
+  "sell_price": {
+   "value": 5709,
+   "display_strings": {
+    "header": "Sell Price:",
+    "gold": "0",
+    "silver": "57",
+    "copper": "9"
+   }
+  },
+  "requirements": {
+   "level": {
+    "value": 25,
+    "display_string": "Requires Level 25"
+   }
+  },
+  "durability": {
+   "value": 85,
+   "display_string": "Durability 85 / 85"
+  }
+ },
+ "purchase_quantity": 1
+}

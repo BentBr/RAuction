@@ -1793,6 +1793,8 @@ name = "rauction-domain"
 version = "0.1.3"
 dependencies = [
  "async-trait",
+ "serde",
+ "serde_json",
  "thiserror",
  "time",
 ]

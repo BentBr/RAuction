@@ -1,0 +1,186 @@
+{
+ "id": 16697,
+ "name": "Devout Bracers",
+ "quality": {
+  "type": "RARE",
+  "name": "Rare"
+ },
+ "level": 57,
+ "required_level": 52,
+ "item_class": {
+  "name": "Armor",
+  "id": 4
+ },
+ "item_subclass": {
+  "name": "Cloth",
+  "id": 1
+ },
+ "inventory_type": {
+  "type": "WRIST",
+  "name": "Wrist"
+ },
+ "purchase_price": 42886,
+ "sell_price": 8577,
+ "max_count": 0,
+ "is_equippable": true,
+ "is_stackable": false,
+ "preview_item": {
+  "item": {
+   "id": 16697
+  },
+  "quality": {
+   "type": "RARE",
+   "name": "Rare"
+  },
+  "name": "Devout Bracers",
+  "item_class": {
+   "name": "Armor",
+   "id": 4
+  },
+  "item_subclass": {
+   "name": "Cloth",
+   "id": 1
+  },
+  "inventory_type": {
+   "type": "WRIST",
+   "name": "Wrist"
+  },
+  "binding": {
+   "type": "ON_EQUIP",
+   "name": "Binds when equipped"
+  },
+  "armor": {
+   "value": 35,
+   "display": {
+    "display_string": "35 Armor"
+   }
+  },
+  "stats": [
+   {
+    "type": {
+     "type": "STAMINA",
+     "name": "Stamina"
+    },
+    "value": 7,
+    "display": {
+     "display_string": "+7 Stamina"
+    }
+   },
+   {
+    "type": {
+     "type": "INTELLECT",
+     "name": "Intellect"
+    },
+    "value": 10,
+    "display": {
+     "display_string": "+10 Intellect"
+    }
+   },
+   {
+    "type": {
+     "type": "SPIRIT",
+     "name": "Spirit"
+    },
+    "value": 10,
+    "display": {
+     "display_string": "+10 Spirit"
+    }
+   }
+  ],
+  "sell_price": {
+   "value": 8577,
+   "display_strings": {
+    "header": "Sell Price:",
+    "gold": "0",
+    "silver": "85",
+    "copper": "77"
+   }
+  },
+  "requirements": {
+   "level": {
+    "value": 52,
+    "display_string": "Requires Level 52"
+   }
+  },
+  "set": {
+   "item_set": {
+    "name": "Vestments of the Devout",
+    "id": 182
+   },
+   "items": [
+    {
+     "item": {
+      "name": "Devout Belt",
+      "id": 16696
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Sandals",
+      "id": 16691
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Bracers",
+      "id": 16697
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Crown",
+      "id": 16693
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Gloves",
+      "id": 16692
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Mantle",
+      "id": 16695
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Skirt",
+      "id": 16694
+     }
+    },
+    {
+     "item": {
+      "name": "Devout Robe",
+      "id": 16690
+     }
+    }
+   ],
+   "effects": [
+    {
+     "display_string": "(2) Set: +200 Armor.",
+     "required_count": 2
+    },
+    {
+     "display_string": "(4) Set: Increases damage and healing done by magical spells and effects by up to 23.",
+     "required_count": 4
+    },
+    {
+     "display_string": "(6) Set: When struck in combat has a chance of shielding the wearer in a protective shield which will absorb 350 damage.",
+     "required_count": 6
+    },
+    {
+     "display_string": "(8) Set: +8 All Resistances.",
+     "required_count": 8
+    }
+   ],
+   "display_string": "Vestments of the Devout (0/8)"
+  },
+  "durability": {
+   "value": 30,
+   "display_string": "Durability 30 / 30"
+  }
+ },
+ "purchase_quantity": 1
+}
