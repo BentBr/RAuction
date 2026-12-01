@@ -7,8 +7,8 @@ import { PRICE_COLUMN_CH } from '@/utils/money'
 /**
  * The lowest price of an item and the house or houses that have it. In a table the price is
  * right-aligned in a part of one fixed width (the same in every row, so no price changes it) and
- * the badges start in their own part after it, so prices line up on one edge and badges on another; in the card form of a narrow screen they
- * share one line.
+ * the badges start in their own part after it, so prices line up on one edge and badges on
+ * another; in the card form of a narrow screen they share one line.
  */
 defineProps<{ copper: number | null; factions: readonly Faction[] }>()
 </script>

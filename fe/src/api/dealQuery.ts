@@ -4,7 +4,8 @@ import type { Faction, RulesetDealQuery } from './types'
 
 /**
  * The API query of the faction, settings and paging, or `null` while a setting is invalid so no
- * request is sent (the days fields are also compared with the server defaults once known). Unset settings are left out: the server's default applies.
+ * request is sent (the days fields are also compared with the server defaults once known). Unset
+ * settings are left out: the server's default applies.
  */
 export function toDealQuery(
     faction: Faction | null,

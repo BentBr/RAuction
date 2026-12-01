@@ -14,7 +14,8 @@ import { useQueryPatch } from './useQueryPatch'
  * stored, which also covers a deep link and back/forward. Without one, or with one that is unknown
  * or has no listings, the stored ruleset (else the first selectable one) is written into the
  * address without a new history entry; when the address named one, the store's `replacedBy` holds
- * the key of the ruleset shown instead (the notice goes away with the next ruleset choice). Pages without a ruleset in their address are left alone.
+ * the key of the ruleset shown instead (the notice goes away with the next ruleset choice). Pages
+ * without a ruleset in their address are left alone.
  */
 export function useRulesetUrl(): void {
     const store = useRulesetStore()

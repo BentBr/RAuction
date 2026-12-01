@@ -6,8 +6,9 @@ import { RULESET_QUERY, rulesetParam } from '@/utils/rulesetParam'
 /**
  * Carry the ruleset through in-app navigation: a ruleset page entered without a `ruleset` query
  * gets the one of the ruleset page being left (its address may name a ruleset the store has not
- * taken over yet, before the list loaded), else the chosen one. The first navigation of a visit is left alone, because the stored
- * key is not checked against the ruleset list yet; the page writes the validated one itself.
+ * taken over yet, before the list loaded), else the chosen one. The first navigation of a visit is
+ * left alone, because the stored key is not checked against the ruleset list yet; the page writes
+ * the validated one itself.
  */
 export function addRulesetGuard(router: Router): void {
     router.beforeEach((to, from) => {
