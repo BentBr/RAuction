@@ -217,6 +217,27 @@ async fn auctions_with_an_item_id_outside_the_positive_i32_range_are_skipped_and
 }
 
 #[tokio::test]
+async fn an_auction_with_a_modifier_or_bonus_value_beyond_i32_is_skipped_not_the_snapshot() {
+    let server = server_with_token().await;
+    let items = r#"{"auctions":[
+        {"id":1,"item":{"id":19019,"modifiers":[{"type":28,"value":5238}]},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":2,"item":{"id":19019,"modifiers":[{"type":28,"value":9999999999}]},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":3,"item":{"id":19019,"modifiers":[{"type":9999999999,"value":1}]},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":4,"item":{"id":19019,"bonus_lists":[9999999999]},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":5,"item":{"id":19019,"modifiers":[{"type":28,"value":-1}]},"buyout":100,"quantity":1,"time_left":"LONG"}]}"#;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/110", ok(items)).await;
+    let (client, _clock) = client(&server);
+
+    let snapshot = client.snapshot(HouseId(110), SnapshotKind::Items, None).await.unwrap();
+    let (_, listings, skipped) = fresh(snapshot).unwrap();
+
+    let kept: Vec<i64> = listings.iter().map(|l| l.auction_id.0).collect();
+    assert_eq!(kept, vec![1, 5], "the auctions with in-range values are kept");
+    assert_eq!(skipped, 3, "only the three out-of-range auctions are counted as skipped");
+    assert_eq!(listings[0].variant.as_str(), "m:28=5238", "a normal modifier still forms the key");
+}
+
+#[tokio::test]
 async fn throttling_and_server_errors_are_status_errors() {
     let server = server_with_token().await;
     mount_get(&server, "/data/wow/ruleset/1/auctions/110", ResponseTemplate::new(429)).await;

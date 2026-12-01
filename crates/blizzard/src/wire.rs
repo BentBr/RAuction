@@ -55,17 +55,19 @@ pub(crate) struct ItemAuction {
 pub(crate) struct WireItem {
     /// Wide on purpose: a value outside the positive `i32` range skips the auction.
     pub(crate) id: i64,
+    /// Wide on purpose: a value outside `i32` skips the auction.
     #[serde(default)]
-    pub(crate) bonus_lists: Vec<i32>,
+    pub(crate) bonus_lists: Vec<i64>,
     #[serde(default)]
     pub(crate) modifiers: Vec<WireModifier>,
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct WireModifier {
+    /// Wide on purpose: a type or value outside `i32` skips the auction, not the snapshot.
     #[serde(rename = "type")]
-    pub(crate) kind: i32,
-    pub(crate) value: i32,
+    pub(crate) kind: i64,
+    pub(crate) value: i64,
 }
 
 #[derive(Debug, Deserialize)]

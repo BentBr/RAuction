@@ -124,16 +124,23 @@ pub(crate) fn item_id(wire: i64) -> Option<i32> {
     i32::try_from(wire).ok().filter(|id| *id > 0)
 }
 
-/// `None` for bid-only auctions (no buyout), quantity 0 and negative buyouts.
+/// `None` for bid-only auctions (no buyout), quantity 0, negative buyouts and bonus or
+/// modifier values outside `i32`.
 fn item_listing(auction: &ItemAuction) -> Option<Listing> {
     let buyout = auction.buyout.filter(|b| *b >= 0)?;
     let unit_price = buyout.checked_div(i64::from(auction.quantity))?;
-    let modifiers: Vec<(i32, i32)> =
-        auction.item.modifiers.iter().map(|m| (m.kind, m.value)).collect();
+    let modifiers: Vec<(i32, i32)> = auction
+        .item
+        .modifiers
+        .iter()
+        .map(|m| Some((i32::try_from(m.kind).ok()?, i32::try_from(m.value).ok()?)))
+        .collect::<Option<_>>()?;
+    let bonus_lists: Vec<i32> =
+        auction.item.bonus_lists.iter().map(|b| i32::try_from(*b).ok()).collect::<Option<_>>()?;
     Some(Listing {
         auction_id: AuctionId(auction.id),
         item_id: ItemId(item_id(auction.item.id)?),
-        variant: Variant::from_parts(&auction.item.bonus_lists, &modifiers),
+        variant: Variant::from_parts(&bonus_lists, &modifiers),
         quantity: auction.quantity,
         unit_price: Copper(unit_price),
         bid: auction.bid.map(Copper),
