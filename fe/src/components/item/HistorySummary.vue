@@ -5,10 +5,10 @@ import { useI18n } from 'vue-i18n'
 import { useFactionLabel } from '@/composables/useFactionLabel'
 import { useMoneyText } from '@/composables/useMoneyText'
 import { FACTIONS } from '@/utils/faction'
-import { type HistorySeries, summarizePrices } from '@/utils/history'
+import { type HistorySeries, type PriceMetric, summarizePrices } from '@/utils/history'
 
-/** The lowest and the latest price of the chart for each faction as a table for assistive technology. */
-const props = defineProps<{ series: HistorySeries }>()
+/** The lowest and the latest value of the price shown (lowest or median price) per faction, as a table for assistive technology. */
+const props = defineProps<{ series: HistorySeries; metric: PriceMetric }>()
 const { t } = useI18n()
 const factionLabel = useFactionLabel()
 const moneyText = useMoneyText()
@@ -28,7 +28,7 @@ const rows = computed(() =>
     <table class="visually-hidden">
         <caption>
             {{
-                t('item.history.summary')
+                t('item.history.summary', { metric: t(`item.history.metricName.${metric}`) })
             }}
         </caption>
         <thead>

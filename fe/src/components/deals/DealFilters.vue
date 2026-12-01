@@ -7,9 +7,10 @@ import { FACTIONS } from '@/utils/faction'
 
 import DealSettingsPanel from './DealSettingsPanel.vue'
 
+defineProps<{ serverError: string | null }>()
+
 /** The faction choice and the settings of the suggested buys; `serverError` is the server's complaint about a setting. */
 const { t } = useI18n()
-defineProps<{ serverError: string | null }>()
 const { faction, setFaction } = useDealFilters()
 </script>
 

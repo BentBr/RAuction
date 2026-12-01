@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { mergeVariants, resolveVariant } from '@/utils/variants'
+import { defaultVariant, mergeVariants, resolveVariant, variantPrices } from '@/utils/variants'
 
 const v = (variant: string, min_price: number | null) => ({ variant, min_price })
 
@@ -27,18 +27,43 @@ describe('mergeVariants', () => {
     })
 })
 
+describe('defaultVariant', () => {
+    it('is the plain item when any faction lists it', () => {
+        expect(defaultVariant([[v('b:1', 100)], [v('', 900)]])).toBe('')
+    })
+
+    it('is the cheapest listed variant when the plain item is listed nowhere', () => {
+        expect(defaultVariant([[v('', null), v('b:2', 300)], [v('b:1', 200)]])).toBe('b:1')
+    })
+
+    it('is the plain item for an item nobody lists', () => {
+        expect(defaultVariant([[v('', null)], []])).toBe('')
+        expect(defaultVariant([])).toBe('')
+    })
+})
+
 describe('resolveVariant', () => {
-    it('keeps a variant the item has', () => {
-        expect(resolveVariant('b:1', ['', 'b:1'])).toBe('b:1')
+    it('keeps a variant the item has, also the plain one', () => {
+        expect(resolveVariant('b:1', ['', 'b:1'], '')).toBe('b:1')
+        expect(resolveVariant('', ['', 'b:1'], 'b:1')).toBe('')
     })
 
-    it('falls back to the first variant, the cheapest, and to the plain item without variants', () => {
-        expect(resolveVariant('gone', ['b:1', ''])).toBe('b:1')
-        expect(resolveVariant(null, ['', 'b:1'])).toBe('')
-        expect(resolveVariant(null, [])).toBe('')
+    it('falls back for a missing or unknown variant', () => {
+        expect(resolveVariant(null, ['', 'b:1'], 'b:1')).toBe('b:1')
+        expect(resolveVariant('gone', ['', 'b:1'], '')).toBe('')
     })
+})
 
-    it('accepts the plain item when it is asked for', () => {
-        expect(resolveVariant('', ['', 'b:1'])).toBe('')
+describe('variantPrices', () => {
+    it('gives the price of the variant per faction and null where it is not listed or missing', () => {
+        const prices = variantPrices(
+            {
+                alliance: { variants: [v('', 900), v('b:5', 500)] },
+                horde: { variants: [v('', 700)] },
+                neutral: { variants: [v('b:5', null)] },
+            },
+            'b:5',
+        )
+        expect(prices).toEqual({ alliance: 500, horde: null, neutral: null })
     })
 })

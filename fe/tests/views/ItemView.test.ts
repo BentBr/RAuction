@@ -132,6 +132,13 @@ describe('ItemView', () => {
         expect(callsTo(HISTORY)).toHaveLength(0)
     })
 
+    it('shows the not known message for an id above the 32-bit range without asking the API', async () => {
+        respond({ item: THREE })
+        const { wrapper } = await mountItem('/items/2147483648')
+        expect(wrapper.text()).toContain('This item is not known in this ruleset.')
+        expect(callsTo(ITEM)).toHaveLength(0)
+    })
+
     it('shows other errors with a retry', async () => {
         get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
         respond({ item: THREE })
@@ -167,7 +174,7 @@ describe('ItemView variants', () => {
         expect(wrapper.find('.variant-select').exists()).toBe(false)
     })
 
-    it('offers the union of the variants, the plain item as Standard, and defaults to the cheapest', async () => {
+    it('offers the union of the variants, the plain item as Standard, and opens on the plain item when it is listed', async () => {
         respond({ item: withVariants })
         const { wrapper } = await mountItem()
         const select = wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } })
@@ -175,37 +182,48 @@ describe('ItemView variants', () => {
             { title: 'b:5', value: 'b:5' },
             { title: 'Standard', value: '' },
         ])
-        expect(select.props('modelValue')).toBe('b:5')
-        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: 'b:5', range: 'week' })
-        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: 'b:5' })
+        expect(select.props('modelValue')).toBe('')
+        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: '', range: 'week' })
+        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: '' })
+    })
+
+    it('opens on the cheapest listed variant when the plain item is listed nowhere', async () => {
+        const item = rulesetItemDetail(42, {
+            alliance: factionDetail(500, [variant('', null), variant('b:5', 500)]),
+            horde: factionDetail(700, [variant('b:7', 700)], { house_id: HORDE }),
+        })
+        respond({ item })
+        const { wrapper } = await mountItem()
+        expect(wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } }).props('modelValue')).toBe('b:5')
+        expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ variant: 'b:5' })
     })
 
     it('applies the variant from the URL to the history and the listings', async () => {
         respond({ item: withVariants })
-        await mountItem('/items/42?variant=')
-        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: '', range: 'week' })
-        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: '' })
+        await mountItem('/items/42?variant=b%3A5')
+        expect(callsTo(HISTORY)[0]?.params.query).toEqual({ variant: 'b:5', range: 'week' })
+        expect(callsTo(LISTINGS)[0]?.params.query).toMatchObject({ variant: 'b:5' })
     })
 
     it('ignores a variant the item does not have', async () => {
         respond({ item: withVariants })
         await mountItem('/items/42?variant=b%3A99')
-        expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ variant: 'b:5' })
+        expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ variant: '' })
     })
 
-    it('writes a chosen variant to the URL, resets the page, and drops the default again', async () => {
+    it('writes every chosen variant to the URL, also the default, and resets the page', async () => {
         respond({ item: withVariants })
         const { wrapper, router } = await mountItem('/items/42?page=3')
         const select = wrapper.findComponent({ name: 'VSelect', props: { label: 'Variant' } })
+        select.vm.$emit('update:modelValue', 'b:5')
+        await vi.waitFor(() => {
+            expect(router.currentRoute.value.query).toEqual({ variant: 'b:5' })
+        })
+        await flushPromises()
+        expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ variant: 'b:5' })
         select.vm.$emit('update:modelValue', '')
         await vi.waitFor(() => {
             expect(router.currentRoute.value.query).toEqual({ variant: '' })
-        })
-        await flushPromises()
-        expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ variant: '' })
-        select.vm.$emit('update:modelValue', 'b:5')
-        await vi.waitFor(() => {
-            expect(router.currentRoute.value.query).toEqual({})
         })
     })
 })
@@ -310,10 +328,45 @@ describe('ItemView price history', () => {
         })
         const { wrapper } = await mountItem()
         const table = wrapper.get('table.visually-hidden')
-        expect(table.text()).toContain('Lowest and latest price in the range per faction')
+        expect(table.text()).toContain('Lowest and latest value of the lowest price in the range, per faction')
         expect(table.findAll('tbody tr')[0]?.text()).toBe('Alliance5s 0c5s 0c')
         expect(table.findAll('tbody tr')[1]?.text()).toContain('No prices')
         expect(wrapper.get('.history-chart').attributes('aria-hidden')).toBe('true')
+    })
+
+    it('leaves factions without a point out of the tooltip', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        const { wrapper } = await mountItem()
+        const line = wrapper.findComponent({ name: 'line-stub' })
+        const options = line.props('options') as {
+            plugins: { tooltip: { filter: (item: { parsed: { y: number | null } }) => boolean } }
+        }
+        expect(options.plugins.tooltip.filter({ parsed: { y: 5 } })).toBe(true)
+        expect(options.plugins.tooltip.filter({ parsed: { y: null } })).toBe(false)
+    })
+
+    it('draws no empty charts and no range hint while the first load runs', async () => {
+        get.mockImplementation((path: string) =>
+            path === ITEM ? Promise.resolve({ data: { data: THREE } }) : new Promise(() => {}),
+        )
+        const { wrapper } = await mountItem()
+        expect(wrapper.find('.chart').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('Estimated sales are given per day.')
+        expect(wrapper.text()).not.toContain('No price history')
+        expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
+    })
+
+    it('names the metric shown in the text alternative', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        const { wrapper } = await mountItem()
+        await wrapper
+            .findAll('button')
+            .find((button) => button.text() === 'Median price')
+            ?.trigger('click')
+        await flushPromises()
+        const table = wrapper.get('table.visually-hidden')
+        expect(table.text()).toContain('median price')
+        expect(table.findAll('tbody tr')[0]?.text()).toBe('Alliance10s 50c11s 50c')
     })
 
     it('says so when there is no history', async () => {
@@ -392,6 +445,17 @@ describe('ItemView listings', () => {
         })
         await flushPromises()
         expect(wrapper.findAll('section[aria-label="Current listings"] tbody tr')).toHaveLength(0)
+    })
+
+    it('opens on the faction that lists the chosen variant, not on the item-level cheapest', async () => {
+        const item = rulesetItemDetail(42, {
+            alliance: factionDetail(100, [variant('', 100)]),
+            horde: factionDetail(900, [variant('', null), variant('b:5', 900)], { house_id: HORDE }),
+        })
+        respond({ item, listings: { [HORDE]: [listing(900)], [ALLIANCE]: [listing(100)] } })
+        await mountItem('/items/42?variant=b%3A5')
+        expect(callsTo(LISTINGS)).toHaveLength(1)
+        expect(callsTo(LISTINGS)[0]?.params.path['house_id']).toBe(HORDE)
     })
 
     it('shows an unknown time left as it is', async () => {

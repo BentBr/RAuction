@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { buildHistorySeries, summarizePrices } from '@/utils/history'
+import { buildHistorySeries, historyFormats, summarizePrices } from '@/utils/history'
 
 import { historyPoint } from '../helpers/fixtures'
 
@@ -71,5 +71,25 @@ describe('summarizePrices', () => {
     it('is null without prices', () => {
         expect(summarizePrices([])).toBeNull()
         expect(summarizePrices([null, null])).toBeNull()
+    })
+})
+
+describe('historyFormats', () => {
+    const midnight = Date.parse('2026-12-01T00:00:00Z')
+
+    it('writes a date without a time in UTC, so the day does not move west of Greenwich', () => {
+        const { axis, tooltip } = historyFormats(false)
+        expect(axis.resolvedOptions().timeZone).toBe('UTC')
+        expect(tooltip.resolvedOptions().timeZone).toBe('UTC')
+        expect(axis.format(midnight)).toContain('1')
+        expect(tooltip.format(midnight)).toContain('2026')
+    })
+
+    it('writes the time of a per-scan point in the browser zone', () => {
+        const { axis, tooltip } = historyFormats(true)
+        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+        expect(axis.resolvedOptions().timeZone).toBe(zone)
+        expect(tooltip.resolvedOptions().timeZone).toBe(zone)
+        expect(tooltip.format(midnight)).toMatch(/\d{1,2}:\d{2}/)
     })
 })

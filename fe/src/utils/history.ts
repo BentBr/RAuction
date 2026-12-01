@@ -62,3 +62,25 @@ export function summarizePrices(prices: readonly (number | null)[]): { lowest: n
     const latest = present.at(-1)
     return latest === undefined ? null : { lowest: Math.min(...present), latest }
 }
+
+/**
+ * How times read on the chart axis and in tooltips. Daily points sit at midnight UTC, so a date
+ * without a time is written in UTC (a viewer west of Greenwich would otherwise see the day before);
+ * per-scan points carry a time and use the browser's zone.
+ */
+export function historyFormats(withTime: boolean): { tooltip: Intl.DateTimeFormat; axis: Intl.DateTimeFormat } {
+    return withTime
+        ? {
+              tooltip: new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+              axis: new Intl.DateTimeFormat(undefined, {
+                  day: 'numeric',
+                  month: 'short',
+                  hour: '2-digit',
+                  minute: '2-digit',
+              }),
+          }
+        : {
+              tooltip: new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeZone: 'UTC' }),
+              axis: new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }),
+          }
+}

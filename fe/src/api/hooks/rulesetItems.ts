@@ -4,6 +4,8 @@ import { type MaybeRefOrGetter, toValue } from 'vue'
 import { client } from '../client'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
 import type { Page, RulesetItem, RulesetItemDetail, RulesetItemQuery } from '../types'
+import { isItemId } from '@/utils/number'
+
 import { unwrap } from '../unwrap'
 
 /**
@@ -40,7 +42,7 @@ export function useRulesetItems(
 export function useRulesetItem(rulesetKey: MaybeRefOrGetter<string | null>, itemId: MaybeRefOrGetter<number>) {
     return useQuery({
         queryKey: ['rulesetItem', rulesetKey, itemId],
-        enabled: () => toValue(rulesetKey) !== null,
+        enabled: () => toValue(rulesetKey) !== null && isItemId(toValue(itemId)),
         queryFn: async (): Promise<RulesetItemDetail> => {
             const key = toValue(rulesetKey)
             if (key === null) throw new Error('no ruleset selected')

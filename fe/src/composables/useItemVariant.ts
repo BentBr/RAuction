@@ -5,10 +5,10 @@ import { resolveVariant } from '@/utils/variants'
 
 /**
  * Which variant of an item a page shows, kept in the URL (`?variant=b:5,12742`). A variant the item
- * does not have falls back to the default (the cheapest listed one, the plain item on a tie); the default is not
- * written to the URL. A new choice starts again at the first page.
+ * does not have falls back to `fallback`. Every choice is written to the URL, also the one that equals
+ * the default, so a reload or a shared link shows the same variant. A new choice starts again at the first page.
  */
-export function useItemVariant(variants: MaybeRefOrGetter<readonly string[]>) {
+export function useItemVariant(variants: MaybeRefOrGetter<readonly string[]>, fallback: MaybeRefOrGetter<string>) {
     const route = useRoute()
     const router = useRouter()
 
@@ -17,14 +17,13 @@ export function useItemVariant(variants: MaybeRefOrGetter<readonly string[]>) {
         const value = Array.isArray(raw) ? raw[0] : raw
         return typeof value === 'string' ? value : null
     })
-    const variant = computed(() => resolveVariant(requested.value, toValue(variants)))
+    const variant = computed(() => resolveVariant(requested.value, toValue(variants), toValue(fallback)))
 
     async function setVariant(next: string): Promise<void> {
         const rest = { ...route.query }
         delete rest['variant']
         delete rest['page']
-        const isDefault = next === resolveVariant(null, toValue(variants))
-        await router.replace({ query: { ...rest, ...(isDefault ? {} : { variant: next }) } })
+        await router.replace({ query: { ...rest, variant: next } })
     }
 
     return { variant, setVariant }

@@ -14,8 +14,8 @@ import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
 import { useRulesetStore } from '@/stores/ruleset'
 import { FACTIONS } from '@/utils/faction'
-import { cheapestFactions, listingFactionCount } from '@/utils/itemFigures'
-import { mergeVariants } from '@/utils/variants'
+import { isItemId } from '@/utils/number'
+import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
 import { useRoute } from 'vue-router'
 
 const { t } = useI18n()
@@ -25,29 +25,42 @@ const store = useRulesetStore()
 const itemId = computed(() => Number(route.params['itemId']))
 const query = useRulesetItem(() => store.rulesetKey, itemId)
 const item = computed(() => query.data.value)
-const unknown = computed(() => query.error.value instanceof ApiError && query.error.value.status === 404)
+// An id the API cannot take is an item no ruleset knows.
+const unknown = computed(
+    () => !isItemId(itemId.value) || (query.error.value instanceof ApiError && query.error.value.status === 404),
+)
 
 usePageTitle(() => item.value?.name ?? null)
 
-const variants = computed(() =>
-    mergeVariants(item.value ? FACTIONS.map((faction) => item.value?.[faction].variants ?? []) : []),
-)
-const { variant, setVariant } = useItemVariant(variants)
+const variantLists = computed(() => FACTIONS.map((faction) => item.value?.[faction].variants ?? []))
+const variants = computed(() => mergeVariants(variantLists.value))
+const { variant, setVariant } = useItemVariant(variants, () => defaultVariant(variantLists.value))
 
 const houses = computed(() => ({
     alliance: item.value?.alliance.house_id ?? null,
     horde: item.value?.horde.house_id ?? null,
     neutral: item.value?.neutral.house_id ?? null,
 }))
+
+// The listings are those of the chosen variant: whether a house lists it, and where it is cheapest.
+const prices = computed(() => {
+    const current = item.value
+    return current === undefined
+        ? null
+        : variantPrices({ alliance: current.alliance, horde: current.horde, neutral: current.neutral }, variant.value)
+})
 const listingHouses = computed(() =>
     FACTIONS.flatMap((faction) => {
-        const detail = item.value?.[faction]
-        return detail?.house_id == null ? [] : [{ faction, houseId: detail.house_id, empty: detail.min_price === null }]
+        const houseId = item.value?.[faction].house_id ?? null
+        return houseId === null ? [] : [{ faction, houseId, empty: (prices.value?.[faction] ?? null) === null }]
     }),
 )
 const cheapest = computed(() => {
-    const current = item.value
-    return current === undefined || listingFactionCount(current) === 0 ? null : (cheapestFactions(current)[0] ?? null)
+    const listed = FACTIONS.flatMap((faction) => {
+        const price = prices.value?.[faction] ?? null
+        return price === null ? [] : [{ faction, price }]
+    })
+    return listed.sort((a, b) => a.price - b.price)[0]?.faction ?? null
 })
 </script>
 

@@ -9,12 +9,14 @@ import { useFactionLabel } from '@/composables/useFactionLabel'
 import { useMoneyText } from '@/composables/useMoneyText'
 import { FACTIONS } from '@/utils/faction'
 import { formatCount } from '@/utils/number'
-import type { HistorySeries } from '@/utils/history'
+import { type HistorySeries, historyFormats } from '@/utils/history'
 
 /**
  * Three lines (prices, shown as gold, silver and copper) or three bar series (estimated units
- * sold) over the shared time axis. The chart is drawn for sight only: the numbers are given as
- * text next to it (`HistorySummary`). Colours come from the active theme.
+ * sold) over the shared time axis. The x axis is categorical: the points are evenly spaced in the
+ * order of their timestamps, not in proportion to the time between them. The chart is drawn for
+ * sight only: the numbers are given as text next to it (`HistorySummary`). Colours come from the
+ * active theme.
  */
 const props = defineProps<{
     kind: 'price' | 'sold'
@@ -27,28 +29,13 @@ const colors = useChartColors()
 const factionLabel = useFactionLabel()
 const moneyText = useMoneyText()
 
-const stamp = computed(
-    () =>
-        new Intl.DateTimeFormat(undefined, {
-            dateStyle: 'medium',
-            ...(props.withTime ? { timeStyle: 'short' as const } : {}),
-        }),
-)
-const axisStamp = computed(
-    () =>
-        new Intl.DateTimeFormat(
-            undefined,
-            props.withTime
-                ? { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }
-                : { day: 'numeric', month: 'short' },
-        ),
-)
+const formats = computed(() => historyFormats(props.withTime))
 
 function valueText(value: number): string {
     return props.kind === 'price' ? moneyText(value) : formatCount(value)
 }
 
-const labels = computed(() => props.series.times.map((time) => axisStamp.value.format(time)))
+const labels = computed(() => props.series.times.map((time) => formats.value.axis.format(time)))
 const column = (faction: (typeof FACTIONS)[number]): (number | null)[] =>
     props.kind === 'price' ? props.series.price[faction] : props.series.sold[faction]
 
@@ -83,10 +70,12 @@ const options = computed(
             plugins: {
                 legend: { labels: { color: colors.value.text } },
                 tooltip: {
+                    // A faction without a point at this time has nothing to say.
+                    filter: (item) => item.parsed.y !== null,
                     callbacks: {
                         title: (items) => {
                             const time = props.series.times[items[0]?.dataIndex ?? -1]
-                            return time === undefined ? '' : stamp.value.format(time)
+                            return time === undefined ? '' : formats.value.tooltip.format(time)
                         },
                         label: (item) =>
                             `${item.dataset.label ?? ''}: ${typeof item.parsed.y === 'number' ? valueText(item.parsed.y) : ''}`,

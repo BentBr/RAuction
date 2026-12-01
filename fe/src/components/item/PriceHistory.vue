@@ -101,12 +101,12 @@ function chooseMetric(next: PriceMetric | null): void {
             <ApiErrorAlert :error="histories[faction].error.value" @retry="histories[faction].refetch()" />
         </div>
         <p v-if="noData" class="text-body-2 text-medium-emphasis py-4">{{ t('item.history.empty') }}</p>
-        <template v-else>
+        <template v-else-if="series.times.length > 0">
             <HistoryChart kind="price" :series="series" :with-time="withTime" />
             <h3 class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
             <HistoryChart v-if="hasSold" kind="sold" :series="series" :with-time="withTime" />
             <p v-else class="text-body-2 text-medium-emphasis">{{ t('item.history.soldPerDayOnly') }}</p>
-            <HistorySummary :series="series" />
+            <HistorySummary :series="series" :metric="metric" />
         </template>
     </section>
 </template>
