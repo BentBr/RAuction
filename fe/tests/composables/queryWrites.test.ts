@@ -49,3 +49,20 @@ describe('URL writes from several components of one page', () => {
         expect(router.currentRoute.value.query).toEqual({ size: '100', faction: 'neutral' })
     })
 })
+
+describe('URL writes after the route changed', () => {
+    it('drops a write made for a route that is no longer current', async () => {
+        const { result, router } = await useComposable(writers, '/items')
+        await router.push('/scans?page=2')
+        await result.paging.setSize(25)
+        await result.faction.setFaction('horde')
+        expect(router.currentRoute.value.fullPath).toBe('/scans?page=2')
+    })
+
+    it('still writes while the route is the one it was made on', async () => {
+        const { result, router } = await useComposable(writers, '/items')
+        await router.replace({ query: { search: 'x' } })
+        await result.paging.setSize(25)
+        expect(router.currentRoute.value.query).toEqual({ search: 'x', size: '25' })
+    })
+})
