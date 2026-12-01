@@ -3,10 +3,11 @@ import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
-import type { DealPage, RulesetDealQuery } from '../types'
+import type { DealPage, DealThresholds, RulesetDealQuery } from '../types'
 import { unwrap } from '../unwrap'
 
 const STALE_MS = 60_000
+const DEFAULTS_STALE_MS = 3_600_000
 
 /**
  * One page of a ruleset's suggested buys, best first. Idle while no ruleset is selected or `params`
@@ -33,6 +34,29 @@ export function useRulesetDeals(
                     client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query } }),
                 )
                 return { items: body.data, meta: body.meta, settings: body.settings }
+            },
+        }
+    })
+}
+
+/**
+ * The server's default thresholds of the suggested buys, read from a one-row page of a ruleset's
+ * deals without any setting, so they are known whatever the filtered request does (it is not sent
+ * for an invalid setting, and an error carries no settings). Idle while no ruleset is selected.
+ */
+export function useDealDefaults(rulesetKey: MaybeRefOrGetter<string | null>) {
+    return useQuery(() => {
+        const key = toValue(rulesetKey)
+        return {
+            queryKey: ['dealDefaults', key],
+            enabled: key !== null,
+            staleTime: DEFAULTS_STALE_MS,
+            queryFn: async (): Promise<DealThresholds> => {
+                if (key === null) throw new Error('no ruleset selected')
+                const body = await unwrap(
+                    client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query: { size: 1 } } }),
+                )
+                return body.settings.defaults
             },
         }
     })

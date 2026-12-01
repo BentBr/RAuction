@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { DealThresholds } from '@/api/types'
-import { useRulesetDeals } from '@/api/hooks/rulesetDeals'
+import { useDealDefaults, useRulesetDeals } from '@/api/hooks/rulesetDeals'
 import { toDealQuery } from '@/api/dealQuery'
 import { dealRejection } from '@/api/dealRejection'
 import QueryState from '@/components/common/QueryState.vue'
@@ -12,31 +11,29 @@ import DealFilters from '@/components/deals/DealFilters.vue'
 import DealsTable from '@/components/deals/DealsTable.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
 import { usePagination } from '@/composables/usePagination'
+import { needsDealDefaults } from '@/utils/dealSettings'
 import { useActiveRuleset } from '@/composables/useActiveRuleset'
 
 const { t } = useI18n()
 const activeRuleset = useActiveRuleset()
 const { page, size } = usePagination()
 
-// The server defaults come with every response and do not depend on the selection, so the last
-// ones stay while another selection loads; before the first response there are none.
-const defaults = ref<DealThresholds | null>(null)
+// The defaults are loaded on their own, so they are known whatever the filtered request does.
+const defaultsQuery = useDealDefaults(activeRuleset)
+const defaults = computed(() => defaultsQuery.data.value ?? null)
 const { faction, settings } = useDealFilters(defaults)
 
-const query = computed(() => toDealQuery(faction.value, settings.value, page.value, size.value, defaults.value))
+// A lone days value is judged against the other one's default: no request until the defaults are known.
+const holding = computed(() => defaultsQuery.isPending.value && needsDealDefaults(settings.value))
+const query = computed(() =>
+    holding.value ? null : toDealQuery(faction.value, settings.value, page.value, size.value, defaults.value),
+)
 const deals = useRulesetDeals(activeRuleset, query)
 const { data } = deals
-watch(
-    () => data.value?.settings.defaults,
-    (latest) => {
-        if (latest !== undefined) defaults.value = latest
-    },
-    { immediate: true },
-)
 
 // The server knows the limits of the settings; its complaint about one belongs to that setting.
 const rejection = computed(() => dealRejection(deals.error.value))
-const invalidSettings = computed(() => query.value === null)
+const invalidSettings = computed(() => query.value === null && !holding.value)
 </script>
 
 <template>
@@ -45,7 +42,8 @@ const invalidSettings = computed(() => query.value === null)
         <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.intro') }}</p>
         <RulesetGate>
             <DealFilters :rejection="rejection" :defaults="defaults" />
-            <v-alert v-if="invalidSettings" type="warning" density="compact" :text="t('deals.fixSettings')" />
+            <v-progress-linear v-if="holding" class="deals-holding" indeterminate height="2" color="primary" />
+            <v-alert v-else-if="invalidSettings" type="warning" density="compact" :text="t('deals.fixSettings')" />
             <QueryState
                 v-else-if="rejection === null"
                 :error="deals.error.value"

@@ -4,6 +4,8 @@ import {
     dealSettingsToApi,
     defaultText,
     discountTenths,
+    effectiveDealSettings,
+    needsDealDefaults,
     EMPTY_DEAL_SETTINGS,
     formatTenths,
     hasDealSettings,
@@ -184,5 +186,33 @@ describe('validateDealSettings against the defaults', () => {
 
     it('reports a range error before an order error', () => {
         expect(validateDealSettings(settings({ minDays: '99' }), DEFAULTS)).toEqual({ minDays: 'range' })
+    })
+})
+
+describe('effectiveDealSettings', () => {
+    it('takes a valid typed value and the default for the rest, marking what the user set', () => {
+        const effective = effectiveDealSettings(settings({ minDiscount: '30', minSold: 'x' }), DEFAULTS)
+        expect(effective.map(({ field, value, set }) => `${field}:${value}:${String(set)}`)).toEqual([
+            'minDiscount:30:true',
+            'minSold:20:false',
+            'maxShare:20.5:false',
+            'windowDays:14:false',
+            'minDays:5:false',
+        ])
+    })
+
+    it('leaves out what is neither typed nor known', () => {
+        expect(effectiveDealSettings(settings({ windowDays: '7' }), null)).toEqual([
+            { field: 'windowDays', value: '7', set: true },
+        ])
+    })
+})
+
+describe('needsDealDefaults', () => {
+    it('is true only when exactly one of the days fields is filled', () => {
+        expect(needsDealDefaults(settings({ minDays: '3' }))).toBe(true)
+        expect(needsDealDefaults(settings({ windowDays: '3' }))).toBe(true)
+        expect(needsDealDefaults(settings({ windowDays: '3', minDays: '2' }))).toBe(false)
+        expect(needsDealDefaults(settings({ minSold: '3' }))).toBe(false)
     })
 })

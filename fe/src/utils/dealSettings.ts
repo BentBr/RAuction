@@ -168,3 +168,27 @@ export function discountTenths(price: number, reference: number): number | null 
 export function formatTenths(tenths: number): string {
     return `${String(Math.floor(tenths / 10))}.${String(tenths % 10)}`
 }
+
+/** One setting as it applies: its value as the form shows it, and whether the user set it. */
+export interface EffectiveSetting {
+    field: DealField
+    value: string
+    set: boolean
+}
+
+/**
+ * The values in effect: a valid typed value, else the server default (left out while the defaults
+ * are not known).
+ */
+export function effectiveDealSettings(settings: DealSettings, defaults: DealDefaults | null): EffectiveSetting[] {
+    return DEAL_FIELDS.flatMap((field): EffectiveSetting[] => {
+        const typed = valueOf(settings, field)
+        if (typed !== null) return [{ field, value: String(typed), set: true }]
+        return defaults === null ? [] : [{ field, value: defaultText(field, defaults), set: false }]
+    })
+}
+
+/** Exactly one of the two days fields holds a value: judging it needs the other one's default. */
+export function needsDealDefaults(settings: DealSettings): boolean {
+    return (settings.windowDays === '') !== (settings.minDays === '')
+}

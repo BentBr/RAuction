@@ -7,7 +7,14 @@ import type { RulesetDeal } from '@/api/types'
 import { NO_VALUE } from '@/utils/duration'
 
 import { rulesetDeal } from '../helpers/fixtures'
-import { dealCalls as dealCallsOf, DEALS, lastDealQuery, mountDealsPage, respondDeals } from '../helpers/dealsPage'
+import {
+    dealCalls as dealCallsOf,
+    DEALS,
+    dealsBody,
+    lastDealQuery,
+    mountDealsPage,
+    respondDeals,
+} from '../helpers/dealsPage'
 import { pageQuery, switchRuleset } from '../helpers/mount'
 
 const get = vi.hoisted(() => vi.fn())
@@ -85,8 +92,12 @@ describe('DealsView', () => {
     })
 
     it('shows the error and retries', async () => {
-        get.mockRejectedValueOnce(new ApiError(503, { code: 'unavailable', message: 'down' }))
-        respond([rulesetDeal(1)])
+        let failures = 1
+        get.mockImplementation((_path: string, options: { params: { query: { size?: number } } }) =>
+            options.params.query.size !== 1 && failures-- > 0
+                ? Promise.reject(new ApiError(503, { code: 'unavailable', message: 'down' }))
+                : Promise.resolve({ data: dealsBody([rulesetDeal(1)]) }),
+        )
         const { wrapper } = await mountDeals()
         expect(wrapper.text()).toContain('The service is unavailable')
         await wrapper.get('[role="alert"] button').trigger('click')
@@ -195,10 +206,10 @@ describe('DealsView filters', () => {
         expect(wrapper.text()).toContain('A Horde or Alliance player can also buy in the neutral Blackwater house.')
     })
 
-    it('keeps the settings collapsed, with the server defaults as placeholders, when none is set', async () => {
+    it('opens the settings by default, with the server defaults as placeholders', async () => {
         const { wrapper } = await mountDeals()
         const panel = wrapper.get('.v-expansion-panel')
-        expect(panel.classes()).not.toContain('v-expansion-panel--active')
+        expect(panel.classes()).toContain('v-expansion-panel--active')
         const inputs = wrapper.findAll('.deal-settings input')
         expect(inputs.map((input) => input.attributes('placeholder'))).toEqual([
             'Default: 25',
@@ -209,7 +220,7 @@ describe('DealsView filters', () => {
         ])
     })
 
-    it('opens the settings when one is set', async () => {
+    it('keeps the settings open when one is set', async () => {
         const { wrapper } = await mountDeals('/deals?min_days=2')
         expect(wrapper.get('.v-expansion-panel').classes()).toContain('v-expansion-panel--active')
     })

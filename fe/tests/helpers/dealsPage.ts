@@ -23,9 +23,20 @@ export function respondDeals(get: Mock, deals: RulesetDeal[], total = deals.leng
     get.mockResolvedValue({ data: dealsBody(deals, total) })
 }
 
-/** The options of every deals request the mocked client got. */
-export function dealCalls(get: Mock): { params: { path: { key: string }; query: Record<string, unknown> } }[] {
+type DealCall = { params: { path: { key: string }; query: Record<string, unknown> } }
+
+function allDealCalls(get: Mock): DealCall[] {
     return get.mock.calls.filter(([path]) => path === DEALS).map(([, options]) => options)
+}
+
+/** The deals requests of the page's filters and paging (not the one-row request for the defaults). */
+export function dealCalls(get: Mock): DealCall[] {
+    return allDealCalls(get).filter((call) => call.params.query['size'] !== 1)
+}
+
+/** The one-row requests that read the server defaults. */
+export function defaultsCalls(get: Mock): DealCall[] {
+    return allDealCalls(get).filter((call) => call.params.query['size'] === 1)
 }
 
 /** The query of the latest deals request. */
