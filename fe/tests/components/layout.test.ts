@@ -155,6 +155,26 @@ describe('AppShell', () => {
         expect(wrapper.get('main').attributes('id')).toBe('main')
     })
 
+    it('moves focus to the main content with the skip link and leaves the address alone', async () => {
+        const { wrapper, router } = await mountApp(AppShell, { route: '/items?ruleset=pvp&page=2' })
+        await flushPromises()
+        await wrapper.get('a.skip-link').trigger('click')
+        expect(document.activeElement).toBe(wrapper.get('main').element)
+        expect(router.currentRoute.value.hash).toBe('')
+        expect(router.currentRoute.value.fullPath).toBe('/items?ruleset=pvp&page=2')
+        expect(window.location.hash).toBe('')
+    })
+
+    it('labels the ruleset picker and keeps the label once a ruleset is chosen', async () => {
+        respondWithRulesets([ruleset('pvp', { name: 'PvP' })])
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper } = await mountApp(RulesetPicker)
+        await flushPromises()
+        expect(wrapper.text()).toContain('PvP')
+        expect(wrapper.get('label.v-label').text()).toBe('Ruleset')
+        expect(wrapper.get('.v-field--active, .v-field--dirty').exists()).toBe(true)
+    })
+
     it('sets the document title per route', async () => {
         const { router } = await mountApp(AppShell, { route: '/scans' })
         await flushPromises()

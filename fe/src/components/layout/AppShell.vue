@@ -15,6 +15,11 @@ useApplyTheme()
 useRulesetQueryReset()
 useRulesetUrl()
 
+/** Move focus to the main content without putting `#main` in the address. */
+function skipToMain(): void {
+    document.getElementById('main')?.focus()
+}
+
 const links = [
     { to: '/deals', label: 'nav.deals' },
     { to: '/items', label: 'nav.items' },
@@ -25,7 +30,7 @@ const links = [
 
 <template>
     <v-app>
-        <a class="skip-link" href="#main">{{ t('nav.skip') }}</a>
+        <a class="skip-link" href="#main" @click.prevent="skipToMain">{{ t('nav.skip') }}</a>
         <v-app-bar flat border="b" density="compact">
             <v-app-bar-title class="app-title">{{ t('app.name') }}</v-app-bar-title>
             <template #append>
