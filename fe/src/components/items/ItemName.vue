@@ -17,7 +17,7 @@ const props = defineProps<{
     quality: string | null
     iconUrl: string | null
     variant?: string
-    faction?: Faction
+    faction?: Faction | undefined
 }>()
 
 const rulesetTo = useRulesetTo()

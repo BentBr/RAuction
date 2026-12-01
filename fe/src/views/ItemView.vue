@@ -15,16 +15,26 @@ import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
 import { useRulesetTo } from '@/composables/useRulesetTo'
 import { useActiveRuleset } from '@/composables/useActiveRuleset'
+import { previousPage } from '@/router/previousPage'
 import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
 import { defaultVariant, mergeVariants, variantPrices } from '@/utils/variants'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const activeRuleset = useActiveRuleset()
 const rulesetTo = useRulesetTo()
+
+// The list the user came from, with its filters, when the previous entry is the item list; else the plain list.
+const backToList = computed(() => {
+    void route.fullPath // the page the user came from changes with the address
+    const previous = previousPage(router)
+    const isList = previous !== null && previous.split(/[?#]/)[0] === '/items'
+    return isList ? previous : rulesetTo({ name: 'items' })
+})
 
 const itemId = computed(() => Number(route.params['itemId']))
 const query = useRulesetItem(activeRuleset, itemId)
@@ -67,7 +77,7 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
         <RulesetGate>
             <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')">
                 <template #append>
-                    <v-btn :to="rulesetTo({ name: 'items' })">{{ t('item.backToList') }}</v-btn>
+                    <v-btn :to="backToList">{{ t('item.backToList') }}</v-btn>
                 </template>
             </v-alert>
             <QueryState

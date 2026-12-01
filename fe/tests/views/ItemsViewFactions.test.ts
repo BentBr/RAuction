@@ -147,4 +147,16 @@ describe('ItemsView faction selection', () => {
             expect(pageQuery(router)).toEqual({ factions: 'horde,neutral', sort: 'price_horde' })
         })
     })
+
+    it('opens the item page on the house when exactly one house is selected', async () => {
+        const { wrapper } = await mountItemsPage('/items?factions=horde')
+        expect(wrapper.get('tbody a').attributes('href')).toBe('/items/1?faction=horde&ruleset=pvp')
+    })
+
+    it('leaves the house to the item page when two or three houses are selected', async () => {
+        const two = await mountItemsPage('/items?factions=horde,neutral')
+        expect(two.wrapper.get('tbody a').attributes('href')).toBe('/items/1?ruleset=pvp')
+        const three = await mountItemsPage('/items')
+        expect(three.wrapper.get('tbody a').attributes('href')).toBe('/items/1?ruleset=pvp')
+    })
 })

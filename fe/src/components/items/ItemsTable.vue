@@ -32,6 +32,8 @@ const { page, size, setPage, setSize } = usePagination()
 /** The houses that count; with only one, comparing them (spread, cheapest at) means nothing. */
 const factions = computed(() => filters.value.factions)
 const comparing = computed(() => factions.value.length > 1)
+/** With one house selected the item page opens on that house. */
+const single = computed(() => (factions.value.length === 1 ? factions.value[0] : undefined))
 
 const headers = computed(() => [
     { key: 'name', title: t('items.columns.item'), sortable: true, minWidth: ITEM_COLUMN_MIN_WIDTH },
@@ -102,7 +104,13 @@ function changeSort(next: SortItem[]): void {
             />
         </template>
         <template #item.name="{ item }">
-            <ItemName :item-id="item.item_id" :name="item.name" :quality="item.quality" :icon-url="item.icon_url" />
+            <ItemName
+                :item-id="item.item_id"
+                :name="item.name"
+                :quality="item.quality"
+                :icon-url="item.icon_url"
+                :faction="single"
+            />
         </template>
         <template v-for="faction in factions" :key="faction" #[`item.${FACTION_SORT[faction]}`]="{ item }">
             <FactionPriceCell :figures="item[faction]" :emphasised="isEmphasised(item, faction, factions)" />

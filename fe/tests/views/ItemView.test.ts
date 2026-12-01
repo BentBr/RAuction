@@ -2,7 +2,8 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import { pageQuery } from '../helpers/mount'
+import ItemView from '@/views/ItemView.vue'
+import { mountApp, pageQuery } from '../helpers/mount'
 import { factionDetail, rulesetItemDetail, variant } from '../helpers/fixtures'
 import { HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
 
@@ -62,6 +63,26 @@ describe('ItemView', () => {
         expect(wrapper.text()).toContain('This item is not known in this ruleset.')
         expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp')
         expect(callsTo(HISTORY)).toHaveLength(0)
+    })
+
+    it('links back to the list with the filters the user came from', async () => {
+        respond({ item: new ApiError(404, { code: 'not_found', message: 'item' }) })
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper, router } = await mountApp(ItemView, {
+            route: '/items?ruleset=pvp&factions=horde&quality=RARE&page=2',
+        })
+        await router.push('/items/42?ruleset=pvp&faction=horde')
+        await flushPromises()
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp&factions=horde&quality=RARE&page=2')
+    })
+
+    it('links back to the plain list when the previous entry is not the item list', async () => {
+        respond({ item: new ApiError(404, { code: 'not_found', message: 'item' }) })
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        const { wrapper, router } = await mountApp(ItemView, { route: '/deals?ruleset=pvp&page=3' })
+        await router.push('/items/42?ruleset=pvp')
+        await flushPromises()
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp')
     })
 
     it('shows the not known message for an id above the 32-bit range without asking the API', async () => {
