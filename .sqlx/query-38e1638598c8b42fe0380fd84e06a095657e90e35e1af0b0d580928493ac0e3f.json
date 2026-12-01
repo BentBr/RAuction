@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM item_stats WHERE ctid IN (SELECT ctid FROM item_stats WHERE at < $1 AND scan_id NOT IN (SELECT DISTINCT ON (house_id, kind) id FROM scans WHERE status = 'ok' ORDER BY house_id, kind, source_modified_at DESC NULLS LAST) ORDER BY at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38e1638598c8b42fe0380fd84e06a095657e90e35e1af0b0d580928493ac0e3f"
+}

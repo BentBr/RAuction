@@ -109,7 +109,7 @@ async fn due(
     let ids = match pass {
         Pass::Missing => {
             let retry_before = now.checked_sub(RETRY_AFTER).unwrap_or(OffsetDateTime::UNIX_EPOCH);
-            items_to_resolve(db, now, retry_before, limit).await?
+            items_to_resolve(db, retry_before, limit).await?
         }
         Pass::Recheck { days } => {
             let checked_before = now

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM item_stats WHERE ctid IN (SELECT child.row_id FROM scans, LATERAL (SELECT ctid AS row_id FROM item_stats WHERE scan_id = scans.id LIMIT $2) child WHERE scans.started_at < $1 AND scans.id NOT IN (SELECT DISTINCT ON (house_id, kind) id FROM scans WHERE status = 'ok' ORDER BY house_id, kind, source_modified_at DESC NULLS LAST) ORDER BY scans.started_at LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5872c400c71485eb248309ec4c53d4c88e725edee1044d8db5c0b37f632bdb73"
+}

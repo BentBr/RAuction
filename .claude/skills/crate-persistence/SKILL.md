@@ -44,16 +44,18 @@ source-modified time where `ok`), `listings` (keyed by house and auction ID), `s
   `name_checked_at` is strictly before `checked_before`, oldest first;
   `catalogue::record_name_checked(pool, item, now)` moves only the check time (a miss in every
   namespace never blanks the name). Rows stored before `name_source` existed are `catalogue`.
-- `catalogue::items_to_resolve(pool, now, retry_before, limit)`: listed item IDs (an active listing or an
-  `item_daily` row of today or yesterday, UTC from `now`; older history is not read) with no `items` row, or only a placeholder (empty name; a named row is never returned) whose `lookup_failed_at` is before
-  `retry_before`. `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
+- `catalogue::items_to_resolve(pool, retry_before, limit)`: placeholder rows (empty name, listed or not; a
+  named row is never returned) whose `lookup_failed_at` is before `retry_before`, plus item IDs with an active
+  listing or an `item_daily` row since the day before `retry_before` (the retry period plus a day, derived from
+  the argument; older history is not read) that have no `items` row at all.
+  `catalogue::record_lookup_failed(pool, item, now)` stores an empty placeholder row
   with class and subclass -1 (class 0 is Consumable), or moves the failure time of the placeholder
-  that is there; a row that has a name is not touched. Placeholders still appear in
-  `items_missing_icon(pool, now, limit)` (same recent-listed rule), so their icon lookup runs.
+  that is there; a row that has a name is not touched. `items_missing_icon(pool, limit)` returns every
+  `items` row without an icon, listed or not (placeholders included, so their icon lookup runs).
 - `prune::prune_batch(pool, now, &Retention, limit)` deletes at most `limit` expired rows per table,
   oldest first, each statement committing on its own, and returns `Pruned` counts with `more` set when
   a table delivered a full batch. A row exactly on the boundary stays; active listings are never pruned.
-  `item_daily` rows older than `item_daily_days` (by UTC day, index `item_daily_day`) go oldest day first. A scan past the scans window first loses its statistics and sales (whatever their own age) within the same per table limit and is deleted only when it has none, so its `ON DELETE CASCADE` never does bulk work.
+  `item_daily` rows older than `item_daily_days` (by UTC day, index `item_daily_day`) go oldest day first. The newest `ok` scan of each house and kind (the one the item lists read current prices from) never loses its `item_stats`, however old, so it is not deleted either. A scan past the scans window first loses its statistics and sales (whatever their own age) within the same per table limit and is deleted only when it has none, so its `ON DELETE CASCADE` never does bulk work.
 
 ## Read queries (`crates/persistence/src/read/`, `rauction_persistence::read`)
 
@@ -84,7 +86,7 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
 - `current_listings(db, house, item, &Variant, Page)`: active listings by unit price then auction ID,
   with the total.
 - `history(db, house, item, &Variant, HistoryRange, now)` (days are UTC days of `now`): `Day` (24 h) and `Week` read `item_stats`
-  per scan (no `sold_qty`); `Month` (30 days), `Quarter` (90) and `All` read `item_daily`, points at
+  per scan (no `sold_qty`); `Month` (30 days), `Quarter` (90) and `All` (every stored day, so at most the `item_daily` retention, 400 days by default) read `item_daily`, points at
   midnight UTC. A day's row also reflects scans of that day after `now`.
 - `deal_candidates(db, house, &DealParams, today)`: data only, scoring is `rauction_domain::score`. The
   window is the `window_days` complete UTC days before `today`; reference price is the median of daily medians,

@@ -125,45 +125,27 @@ async fn upsert_items_keeps_the_last_duplicate_in_one_call() {
 }
 
 #[tokio::test]
-async fn items_missing_icon_only_returns_listed_items_without_an_icon() {
+async fn items_missing_icon_returns_every_row_without_an_icon_listed_or_not() {
     let db = TestDb::new().await;
     upsert_items(
         &db.pool,
         &[
             item(1, "Listed"),
-            item(2, "Never listed"),
-            item(3, "Listed, gone"),
-            item(4, "Has icon"),
-            item(5, "Resolved to none"),
+            item(2, "Not listed any more"),
+            item(3, "Has icon"),
+            item(4, "Resolved to none"),
         ],
         t0(),
     )
     .await
     .unwrap();
-    list_items(&db, &[1, 3, 4, 5]).await;
-    set_icon(&db.pool, ItemId(4), Some("https://example.test/4.jpg")).await.unwrap();
-    set_icon(&db.pool, ItemId(5), None).await.unwrap();
+    list_items(&db, &[1]).await;
+    set_icon(&db.pool, ItemId(3), Some("https://example.test/3.jpg")).await.unwrap();
+    set_icon(&db.pool, ItemId(4), None).await.unwrap();
 
-    let missing = items_missing_icon(&db.pool, t0(), 10).await.unwrap();
-    assert_eq!(missing, vec![ItemId(1), ItemId(3)], "never-listed, iconed and '' are skipped");
-    assert_eq!(icon_of(&db, 5).await.as_deref(), Some(""), "None is stored as an empty string");
-    db.teardown().await;
-}
-
-#[tokio::test]
-async fn items_missing_icon_counts_items_that_were_only_in_item_daily() {
-    let db = TestDb::new().await;
-    upsert_items(&db.pool, &[item(1, "Was listed"), item(2, "Never")], t0()).await.unwrap();
-    sqlx::query!(
-        "INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, \
-         avg_quantity) VALUES (1, '2026-11-29', 1, '', 10, 10, 1)"
-    )
-    .execute(&db.pool)
-    .await
-    .unwrap();
-
-    let missing = items_missing_icon(&db.pool, t0(), 10).await.unwrap();
-    assert_eq!(missing, vec![ItemId(1)], "item_daily history counts as was listed");
+    let missing = items_missing_icon(&db.pool, 10).await.unwrap();
+    assert_eq!(missing, vec![ItemId(1), ItemId(2)], "an icon or an empty icon settles a row");
+    assert_eq!(icon_of(&db, 4).await.as_deref(), Some(""), "None is stored as an empty string");
     db.teardown().await;
 }
 
@@ -173,9 +155,9 @@ async fn items_missing_icon_respects_the_limit_and_orders_by_id() {
     upsert_items(&db.pool, &[item(3, "c"), item(1, "a"), item(2, "b")], t0()).await.unwrap();
     list_items(&db, &[1, 2, 3]).await;
 
-    let missing = items_missing_icon(&db.pool, t0(), 2).await.unwrap();
+    let missing = items_missing_icon(&db.pool, 2).await.unwrap();
     assert_eq!(missing, vec![ItemId(1), ItemId(2)], "first two by id");
-    assert!(items_missing_icon(&db.pool, t0(), 0).await.unwrap().is_empty(), "limit 0");
+    assert!(items_missing_icon(&db.pool, 0).await.unwrap().is_empty(), "limit 0");
     db.teardown().await;
 }
 
@@ -263,14 +245,14 @@ async fn items_to_resolve_are_listed_ids_without_a_row_in_id_order() {
     .await
     .unwrap();
 
-    let ids = items_to_resolve(&db.pool, t0(), retry_before(t0()), 10).await.unwrap();
+    let ids = items_to_resolve(&db.pool, retry_before(t0()), 10).await.unwrap();
 
     assert_eq!(
         ids,
         vec![ItemId(3), ItemId(4), ItemId(5)],
         "listed or in item_daily, no row, by id"
     );
-    let limited = items_to_resolve(&db.pool, t0(), retry_before(t0()), 2).await.unwrap();
+    let limited = items_to_resolve(&db.pool, retry_before(t0()), 2).await.unwrap();
     assert_eq!(limited, vec![ItemId(3), ItemId(4)], "limit applies");
     db.teardown().await;
 }
@@ -292,24 +274,16 @@ async fn a_failed_lookup_leaves_a_placeholder_that_is_retried_only_after_seven_d
     assert_eq!(row.lookup_failed_at, Some(failed_at), "failure time recorded");
     assert_eq!(row.icon_url, None, "the icon is still to be looked up");
 
-    let day_6 = failed_at + time::Duration::days(6);
-    let day_7 = failed_at + time::Duration::days(7);
-    let day_8 = failed_at + time::Duration::days(8);
-    assert!(
-        items_to_resolve(&db.pool, t0(), retry_before(day_6), 10).await.unwrap().is_empty(),
-        "day 6"
-    );
-    assert!(
-        items_to_resolve(&db.pool, t0(), retry_before(day_7), 10).await.unwrap().is_empty(),
-        "exactly 7 days"
-    );
+    let at = |days: i64| failed_at + time::Duration::days(days);
+    let due = |days: i64| {
+        let pool = &db.pool;
+        async move { items_to_resolve(pool, retry_before(at(days)), 10).await.unwrap() }
+    };
+    assert!(due(6).await.is_empty(), "day 6");
+    assert!(due(7).await.is_empty(), "exactly 7 days");
+    assert_eq!(due(8).await, vec![ItemId(7)], "day 8: due again");
     assert_eq!(
-        items_to_resolve(&db.pool, t0(), retry_before(day_8), 10).await.unwrap(),
-        vec![ItemId(7)],
-        "day 8: due again"
-    );
-    assert_eq!(
-        items_missing_icon(&db.pool, t0(), 10).await.unwrap(),
+        items_missing_icon(&db.pool, 10).await.unwrap(),
         vec![ItemId(7)],
         "the icon lookup runs for a placeholder"
     );
@@ -326,7 +300,7 @@ async fn a_named_item_with_an_old_failure_time_is_not_resolved_again() {
         .await
         .unwrap();
 
-    let ids = items_to_resolve(&db.pool, t0(), retry_before(t0() + time::Duration::days(30)), 10)
+    let ids = items_to_resolve(&db.pool, retry_before(t0() + time::Duration::days(30)), 10)
         .await
         .unwrap();
 
@@ -390,19 +364,50 @@ async fn daily_row(db: &TestDb, item: i32, day: time::Date) {
 }
 
 #[tokio::test]
-async fn only_items_seen_today_or_yesterday_are_looked_up_and_iconed() {
+async fn an_item_listed_once_whose_lookup_failed_is_retried_after_it_left_the_listings() {
     let db = TestDb::new().await;
-    upsert_items(&db.pool, &[item(2, "Yesterday"), item(3, "Three days ago")], t0()).await.unwrap();
-    // 1 has no catalogue row and was seen today; 2 yesterday; 3 and 4 only three days ago.
+    // Listed on day 0 only: a daily row, no active listing. The first lookup failed on day 0.
+    daily_row(&db, 7, t0().date()).await;
+    record_lookup_failed(&db.pool, ItemId(7), t0()).await.unwrap();
+
+    let day_6 = t0() + time::Duration::days(6);
+    let day_8 = t0() + time::Duration::days(8);
+    let early = items_to_resolve(&db.pool, retry_before(day_6), 10).await.unwrap();
+    let late = items_to_resolve(&db.pool, retry_before(day_8), 10).await.unwrap();
+
+    assert!(early.is_empty(), "not due before 7 days");
+    assert_eq!(late, vec![ItemId(7)], "due on day 8 although it is no longer listed");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn items_without_a_row_are_discovered_over_the_retry_period_and_a_day_more() {
+    let db = TestDb::new().await;
+    let seen = |days: i64| t0().date() - time::Duration::days(days);
+    daily_row(&db, 1, seen(3)).await;
+    daily_row(&db, 2, seen(8)).await;
+    daily_row(&db, 3, seen(9)).await;
+    daily_row(&db, 4, seen(30)).await;
+
+    let ids = items_to_resolve(&db.pool, retry_before(t0()), 10).await.unwrap();
+
+    assert_eq!(
+        ids,
+        vec![ItemId(1), ItemId(2)],
+        "3 and 8 days ago are inside the 8 day window, 9 and 30 are not read"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn named_items_are_not_queried_again_by_either_pass() {
+    let db = TestDb::new().await;
+    upsert_items(&db.pool, &[item(1, "Known")], t0()).await.unwrap();
+    set_icon(&db.pool, ItemId(1), Some("https://example.test/1.jpg")).await.unwrap();
     daily_row(&db, 1, t0().date()).await;
-    daily_row(&db, 2, t0().date() - time::Duration::days(1)).await;
-    daily_row(&db, 3, t0().date() - time::Duration::days(3)).await;
-    daily_row(&db, 4, t0().date() - time::Duration::days(3)).await;
+    let later = t0() + time::Duration::days(60);
 
-    let to_resolve = items_to_resolve(&db.pool, t0(), retry_before(t0()), 10).await.unwrap();
-    let missing_icon = items_missing_icon(&db.pool, t0(), 10).await.unwrap();
-
-    assert_eq!(to_resolve, vec![ItemId(1)], "item 4 was last seen three days ago: left alone");
-    assert_eq!(missing_icon, vec![ItemId(2)], "item 3 was last seen three days ago: left alone");
+    assert!(items_to_resolve(&db.pool, retry_before(later), 10).await.unwrap().is_empty());
+    assert!(items_missing_icon(&db.pool, 10).await.unwrap().is_empty());
     db.teardown().await;
 }

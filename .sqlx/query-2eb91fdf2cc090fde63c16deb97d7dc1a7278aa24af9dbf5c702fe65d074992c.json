@@ -1,26 +1,28 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM scans",
+  "query": "SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "id",
-        "type_info": "Int8",
+        "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "scans",
+            "table": "items",
             "name": "id"
           }
         }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Int8"
+      ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "47f1bba452dafcacedaccf0ea329a2ec70b21bf72a0a87e06d651c04bf287fde"
+  "hash": "2eb91fdf2cc090fde63c16deb97d7dc1a7278aa24af9dbf5c702fe65d074992c"
 }

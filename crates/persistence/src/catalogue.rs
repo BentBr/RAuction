@@ -140,43 +140,46 @@ pub async fn record_name_checked(
     Ok(())
 }
 
-/// The oldest `item_daily` day, counted back from today (UTC), that still makes an
-/// item "recently seen": today and yesterday.
-fn recent_day(now: OffsetDateTime) -> Result<Date, PersistenceError> {
-    now.to_offset(UtcOffset::UTC)
+/// The oldest `item_daily` day read to discover items that have no `items` row: the
+/// day before the UTC day of `retry_before`. A discovery window of the retry period
+/// plus a day means an item listed on any day since its last chance to be retried
+/// is found, while older history is never read.
+fn discovery_start(retry_before: OffsetDateTime) -> Result<Date, PersistenceError> {
+    retry_before
+        .to_offset(UtcOffset::UTC)
         .date()
         .previous_day()
-        .ok_or(PersistenceError::OutOfRange("recent day"))
+        .ok_or(PersistenceError::OutOfRange("discovery window"))
 }
 
-/// Up to `limit` listed item IDs, ascending, that are not resolved.
+/// Up to `limit` item IDs, ascending, that are not resolved.
 ///
-/// Listed means an active listing or an `item_daily` row of today or yesterday
-/// (UTC, from `now`), so the daily run reads recent data only and not the whole
-/// history; an item last seen earlier is picked up again when it is listed again.
-/// Not resolved means no
-/// `items` row at all, or only a placeholder (empty name) whose last failed lookup is before
-/// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet).
+/// Not resolved means a placeholder row (empty name) whose last failed lookup is before
+/// `retry_before` (a lookup that failed exactly at `retry_before` is not retried yet), listed
+/// or not, or no `items` row at all for an item that has an active listing or an
+/// `item_daily` row since the day before `retry_before`. That window is the retry period
+/// plus a day, derived from `retry_before`, so an item listed once and not found is
+/// looked at again after the retry period and the history older than that is not read.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn items_to_resolve(
     pool: &PgPool,
-    now: OffsetDateTime,
     retry_before: OffsetDateTime,
     limit: i64,
 ) -> Result<Vec<ItemId>, PersistenceError> {
-    let recent = recent_day(now)?;
+    let since = discovery_start(retry_before)?;
     let rows = sqlx::query!(
-        "SELECT ids.item_id AS \"item_id!\" \
-         FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
-               UNION SELECT item_id FROM item_daily WHERE day >= $3) ids \
-         LEFT JOIN items ON items.id = ids.item_id \
-         WHERE items.id IS NULL OR (items.name = '' AND items.lookup_failed_at < $1) \
-         ORDER BY ids.item_id LIMIT $2",
+        "SELECT candidates.item_id AS \"item_id!\" FROM ( \
+             SELECT id AS item_id FROM items WHERE name = '' AND lookup_failed_at < $1 \
+             UNION \
+             SELECT ids.item_id FROM (SELECT item_id FROM listings WHERE ended_at IS NULL \
+                                      UNION SELECT item_id FROM item_daily WHERE day >= $3) ids \
+             WHERE NOT EXISTS (SELECT 1 FROM items WHERE items.id = ids.item_id) \
+         ) candidates ORDER BY candidates.item_id LIMIT $2",
         retry_before,
         limit,
-        recent,
+        since,
     )
     .fetch_all(pool)
     .await?;
@@ -252,31 +255,22 @@ pub async fn upsert_classes(pool: &PgPool, classes: &[ItemClass]) -> Result<(), 
     Ok(())
 }
 
-/// Up to `limit` listed item IDs, ascending, that have no icon lookup yet.
+/// Up to `limit` item IDs, ascending, that have no icon lookup yet.
 ///
-/// Listed means an active listing or an `item_daily` row of today or yesterday
-/// (UTC, from `now`), so the daily run reads recent data only and not the whole
-/// history.
+/// Every `items` row without an icon qualifies, listed or not: a lookup that did not
+/// finish stays open until it does, however long ago the item was last listed.
+/// An item with a stored icon or an empty one (looked up, none exists) is settled.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn items_missing_icon(
     pool: &PgPool,
-    now: OffsetDateTime,
     limit: i64,
 ) -> Result<Vec<ItemId>, PersistenceError> {
-    let recent = recent_day(now)?;
-    let rows = sqlx::query!(
-        "SELECT id FROM items \
-         WHERE icon_url IS NULL \
-           AND id IN (SELECT item_id FROM listings WHERE ended_at IS NULL \
-                      UNION SELECT item_id FROM item_daily WHERE day >= $2) \
-         ORDER BY id LIMIT $1",
-        limit,
-        recent,
-    )
-    .fetch_all(pool)
-    .await?;
+    let rows =
+        sqlx::query!("SELECT id FROM items WHERE icon_url IS NULL ORDER BY id LIMIT $1", limit)
+            .fetch_all(pool)
+            .await?;
     Ok(rows.into_iter().map(|r| ItemId(r.id)).collect())
 }
 

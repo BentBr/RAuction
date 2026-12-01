@@ -71,7 +71,8 @@ fn cutoff(now: OffsetDateTime, days: u16) -> Result<OffsetDateTime, PersistenceE
 ///
 /// Up to `limit` rows older than their window go from each table, oldest first,
 /// measured from `now`. Statistics and sales of a scan past the scans window go
-/// too, within the same limit; a scan is deleted only when none are left. Daily
+/// too, within the same limit; a scan is deleted only when none are left. The newest
+/// `ok` scan of each house and kind keeps its statistics, so it is never deleted. Daily
 /// rows older than their window (by UTC day) go as well. Every
 /// statement commits on its own. A row exactly on the boundary stays. Call again
 /// while [`Pruned::more`] is true.
@@ -149,7 +150,9 @@ async fn delete_daily(
 /// Delete one bounded batch of `sales_est` and of `item_stats` rows; returns the
 /// counts in that order.
 ///
-/// Rows older than the statistics window go first. What is left of the batch
+/// The newest `ok` scan of each house and kind (the one the item lists read their current
+/// prices from) never loses its statistics, however old it is. Rows older than the
+/// statistics window go first. What is left of the batch
 /// removes rows of scans that are past the scans window, whatever their own age,
 /// so that a scan is empty by the time it is deleted. Each table loses at most
 /// `limit` rows in total.
@@ -170,7 +173,11 @@ async fn delete_children(
     .rows_affected();
     let aged_stats = sqlx::query!(
         "DELETE FROM item_stats WHERE ctid IN \
-         (SELECT ctid FROM item_stats WHERE at < $1 ORDER BY at LIMIT $2)",
+         (SELECT ctid FROM item_stats WHERE at < $1 \
+            AND scan_id NOT IN (SELECT DISTINCT ON (house_id, kind) id FROM scans \
+                                WHERE status = 'ok' \
+                                ORDER BY house_id, kind, source_modified_at DESC NULLS LAST) \
+          ORDER BY at LIMIT $2)",
         stats_cutoff,
         limit
     )
@@ -196,7 +203,11 @@ async fn delete_children(
          (SELECT child.row_id FROM scans, \
                  LATERAL (SELECT ctid AS row_id FROM item_stats WHERE scan_id = scans.id \
                           LIMIT $2) child \
-          WHERE scans.started_at < $1 ORDER BY scans.started_at LIMIT $2)",
+          WHERE scans.started_at < $1 \
+            AND scans.id NOT IN (SELECT DISTINCT ON (house_id, kind) id FROM scans \
+                                 WHERE status = 'ok' \
+                                 ORDER BY house_id, kind, source_modified_at DESC NULLS LAST) \
+          ORDER BY scans.started_at LIMIT $2)",
         scans_cutoff,
         stats_left
     )

@@ -90,6 +90,8 @@ async fn prune_deletes_by_the_three_windows_and_keeps_the_rest() {
     let db = TestDb::new().await;
     let old_scan = scan(&db.pool, days_ago(95), days_ago(95)).await;
     let recent_scan = scan(&db.pool, days_ago(20), days_ago(20)).await;
+    // The newest scan keeps its statistics whatever their age, so it is not the one tested.
+    let newest_scan = scan(&db.pool, days_ago(1), days_ago(1)).await;
     listing(&db.pool, 1, Some(days_ago(40))).await;
     listing(&db.pool, 2, Some(days_ago(20))).await;
     listing(&db.pool, 3, None).await;
@@ -108,9 +110,13 @@ async fn prune_deletes_by_the_three_windows_and_keeps_the_rest() {
 
     let pruned = prune_batch(&db.pool, NOW, &RETENTION, ALL).await.unwrap();
 
-    assert_eq!(count(&db.pool, "scans").await, 1, "scan older than 90 days gone");
-    let kept = sqlx::query_scalar!("SELECT id FROM scans").fetch_one(&db.pool).await.unwrap();
-    assert_eq!(kept, recent_scan, "the recent scan stays");
+    let kept =
+        sqlx::query_scalar!("SELECT id FROM scans ORDER BY id").fetch_all(&db.pool).await.unwrap();
+    assert_eq!(
+        kept,
+        vec![recent_scan, newest_scan],
+        "scan older than 90 days gone, the others stay"
+    );
     let auctions = sqlx::query_scalar!("SELECT auction_id FROM listings ORDER BY auction_id")
         .fetch_all(&db.pool)
         .await
@@ -155,6 +161,7 @@ async fn prune_keeps_rows_exactly_on_the_boundary() {
 async fn a_batch_deletes_the_oldest_rows_first_up_to_the_limit_and_the_rest_follow() {
     let db = TestDb::new().await;
     let recent_scan = scan(&db.pool, days_ago(5), days_ago(5)).await;
+    scan(&db.pool, days_ago(1), days_ago(1)).await;
     // 25 ended listings 31..=55 days old (past the window), two inside it, one active.
     for (auction, age) in (1_i64..).zip(31_i64..=55) {
         listing(&db.pool, auction, Some(days_ago(age))).await;
@@ -351,12 +358,13 @@ async fn an_expired_scan_without_children_goes_in_the_same_batch() {
     scan(&db.pool, days_ago(100), days_ago(100)).await;
     let with_children = scan(&db.pool, days_ago(99), days_ago(99)).await;
     bulk_stats(&db.pool, with_children, 3, days_ago(99)).await;
+    scan(&db.pool, days_ago(1), days_ago(1)).await;
 
     let pruned = prune_batch(&db.pool, NOW, &RETENTION, 10).await.unwrap();
 
     assert_eq!(pruned.scans, 2, "the childless scan and the one whose children just went");
     assert_eq!(pruned.item_stats, 3, "its children went first");
-    assert_eq!(count(&db.pool, "scans").await, 0, "both gone");
+    assert_eq!(count(&db.pool, "scans").await, 1, "both gone, the newest scan stays");
     db.teardown().await;
 }
 
