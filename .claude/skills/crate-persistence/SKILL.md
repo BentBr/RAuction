@@ -52,6 +52,7 @@ to the suffix variant key".
 ## API (`crates/persistence/src/lib.rs` re-exports the main items)
 
 - `connect(url)` returns the raw pool; `Db::connect(url)` wraps it in `Db`, which derefs to the pool.
+  Every pooled connection starts with `jit = off` (short statements; compiling costs more than it saves).
   `connect_with(url, &ConnectOptions)` / `Db::connect_with` add a Postgres `statement_timeout` (the API
   sets one). `connect_read_only` / `Db::connect_read_only` do the same and start every connection with `default_transaction_read_only = on` (the API's handle; Postgres refuses writes, SQLSTATE 25006). `PersistenceError::is_unavailable()` is true for a pool timeout or closed pool, a lost
   connection and Postgres classes 57 (statement timeout), 08 and 53300: callers answer 503, not 500.

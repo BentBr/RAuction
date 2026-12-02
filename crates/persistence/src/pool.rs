@@ -18,7 +18,7 @@ pub struct ConnectOptions {
     pub statement_timeout: Option<Duration>,
 }
 
-/// Open a connection pool to Postgres at `url`.
+/// Open a connection pool to Postgres at `url`. Its connections run without JIT compilation.
 ///
 /// # Errors
 /// [`PersistenceError::InvalidUrl`] when the URL cannot be parsed (the URL is
@@ -58,16 +58,16 @@ async fn open(
         .map_err(|_| PersistenceError::InvalidUrl("not a valid postgres url".to_owned()))?
         .application_name("rauction");
     // Session settings go with the startup packet, so every connection the pool opens has them.
-    let mut settings: Vec<(&str, String)> = Vec::new();
+    // Every statement here is short; compiling one costs more than it saves, and the planner
+    // turns compilation on by estimated cost alone.
+    let mut settings: Vec<(&str, String)> = vec![("jit", "off".to_owned())];
     if let Some(limit) = options.statement_timeout {
         settings.push(("statement_timeout", limit.as_millis().to_string()));
     }
     if read_only {
         settings.push(("default_transaction_read_only", "on".to_owned()));
     }
-    if !settings.is_empty() {
-        connection = connection.options(settings);
-    }
+    connection = connection.options(settings);
     let pool = PgPoolOptions::new()
         .max_connections(MAX_CONNECTIONS)
         .acquire_timeout(ACQUIRE_TIMEOUT)

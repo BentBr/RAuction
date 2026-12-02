@@ -226,7 +226,7 @@ async fn rank(
              ORDER BY kind, source_modified_at DESC NULLS LAST \
          ), cur AS ( \
              SELECT item_id, variant, min_price, quantity FROM item_stats \
-             WHERE scan_id IN (SELECT id FROM latest) \
+             WHERE scan_id = ANY(ARRAY(SELECT id FROM latest)) \
                AND (COALESCE($2::int4, $19::int4) IS NULL \
                     OR item_id = COALESCE($2::int4, $19::int4)) \
          ), totals AS ( \
