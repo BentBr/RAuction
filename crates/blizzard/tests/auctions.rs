@@ -106,14 +106,14 @@ async fn item_snapshot_parses_variants_prices_and_skips() {
     assert_eq!(bonus.time_left, TimeLeft::Short, "time left");
 
     let modifier = listings.iter().find(|l| l.auction_id == AuctionId(349_847_682)).unwrap();
-    assert_eq!(modifier.variant.as_str(), "m:28=5238", "modifier variant");
+    assert_eq!(modifier.variant, Variant::none(), "a scaling modifier is not a variant");
 
     let stack = listings.iter().find(|l| l.auction_id == AuctionId(900_000_001)).unwrap();
     assert_eq!((stack.quantity, stack.unit_price), (3, Copper(333)), "1000 / 3 floors to 333");
 
     let both = listings.iter().find(|l| l.auction_id == AuctionId(350_293_586)).unwrap();
     assert_eq!(both.bid, Some(Copper(20_000)), "stack bid as given");
-    assert_eq!(both.variant.as_str(), "b:12743;m:28=5242", "both parts");
+    assert_eq!(both.variant.as_str(), "b:12743", "the suffix without the scaling modifier");
 
     assert!(listings.iter().all(|l| l.auction_id != AuctionId(354_489_433)), "bid-only skipped");
     assert!(listings.iter().all(|l| l.auction_id != AuctionId(900_000_002)), "quantity 0 skipped");
@@ -217,7 +217,7 @@ async fn auctions_with_an_item_id_outside_the_positive_i32_range_are_skipped_and
 }
 
 #[tokio::test]
-async fn an_auction_with_a_modifier_or_bonus_value_beyond_i32_is_skipped_not_the_snapshot() {
+async fn a_bonus_value_beyond_i32_skips_the_auction_and_modifiers_never_matter() {
     let server = server_with_token().await;
     let items = r#"{"auctions":[
         {"id":1,"item":{"id":19019,"modifiers":[{"type":28,"value":5238}]},"buyout":100,"quantity":1,"time_left":"LONG"},
@@ -231,10 +231,33 @@ async fn an_auction_with_a_modifier_or_bonus_value_beyond_i32_is_skipped_not_the
     let snapshot = client.snapshot(HouseId(110), SnapshotKind::Items, None).await.unwrap();
     let (_, listings, skipped) = fresh(snapshot).unwrap();
 
-    let kept: Vec<i64> = listings.iter().map(|l| l.auction_id.0).collect();
-    assert_eq!(kept, vec![1, 5], "the auctions with in-range values are kept");
-    assert_eq!(skipped, 3, "only the three out-of-range auctions are counted as skipped");
-    assert_eq!(listings[0].variant.as_str(), "m:28=5238", "a normal modifier still forms the key");
+    let kept: Vec<(i64, &str)> =
+        listings.iter().map(|l| (l.auction_id.0, l.variant.as_str())).collect();
+    assert_eq!(
+        kept,
+        vec![(1, ""), (2, ""), (3, ""), (5, "")],
+        "modifiers are not read: every auction without bonus lists is the plain item"
+    );
+    assert_eq!(skipped, 1, "only the out-of-range bonus list is counted as skipped");
+}
+
+#[tokio::test]
+async fn auctions_differing_only_in_the_scaling_modifier_are_one_variant() {
+    let server = server_with_token().await;
+    let items = r#"{"auctions":[
+        {"id":1,"item":{"id":1443,"bonus_lists":[12719],"modifiers":[{"type":28,"value":5249}]},"buyout":100,"quantity":1,"time_left":"LONG"},
+        {"id":2,"item":{"id":1443,"bonus_lists":[12719],"modifiers":[{"type":28,"value":7566}]},"buyout":200,"quantity":1,"time_left":"LONG"},
+        {"id":3,"item":{"id":1443,"bonus_lists":[12719]},"buyout":300,"quantity":1,"time_left":"LONG"},
+        {"id":4,"item":{"id":1443,"modifiers":[{"type":28,"value":5248}]},"buyout":400,"quantity":1,"time_left":"LONG"},
+        {"id":5,"item":{"id":1443},"buyout":500,"quantity":1,"time_left":"LONG"}]}"#;
+    mount_get(&server, "/data/wow/ruleset/1/auctions/110", ok(items)).await;
+    let (client, _clock) = client(&server);
+
+    let snapshot = client.snapshot(HouseId(110), SnapshotKind::Items, None).await.unwrap();
+    let (_, listings, _) = fresh(snapshot).unwrap();
+
+    let keys: Vec<&str> = listings.iter().map(|l| l.variant.as_str()).collect();
+    assert_eq!(keys, vec!["b:12719", "b:12719", "b:12719", "", ""], "one key per suffix");
 }
 
 #[tokio::test]

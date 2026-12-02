@@ -90,7 +90,7 @@ async fn every_stored_column_counts_as_a_change() {
         Listing { bid: Some(Copper(400)), ..base.clone() },
         Listing { bid: None, ..base.clone() },
         Listing { time_left: TimeLeft::Long, ..base.clone() },
-        Listing { variant: Variant::from_parts(&[5], &[]), ..base.clone() },
+        Listing { variant: Variant::from_bonus_lists(&[5]), ..base.clone() },
         Listing { item_id: rauction_domain::ItemId(2), ..base.clone() },
     ];
     store(&db, t0(), &[base, keeper()]).await;

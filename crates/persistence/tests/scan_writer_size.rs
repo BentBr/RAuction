@@ -24,7 +24,7 @@ fn spread(n: i64) -> Vec<Listing> {
         .map(|id| {
             let item = i32::try_from(id / 4).unwrap();
             let variant =
-                if item % 2 == 0 { Variant::none() } else { Variant::from_parts(&[5], &[]) };
+                if item % 2 == 0 { Variant::none() } else { Variant::from_bonus_lists(&[5]) };
             Listing {
                 auction_id: AuctionId(id),
                 item_id: ItemId(item),

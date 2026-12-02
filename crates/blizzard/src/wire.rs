@@ -58,16 +58,8 @@ pub(crate) struct WireItem {
     /// Wide on purpose: a value outside `i32` skips the auction.
     #[serde(default)]
     pub(crate) bonus_lists: Vec<i64>,
-    #[serde(default)]
-    pub(crate) modifiers: Vec<WireModifier>,
-}
-
-#[derive(Debug, Deserialize)]
-pub(crate) struct WireModifier {
-    /// Wide on purpose: a type or value outside `i32` skips the auction, not the snapshot.
-    #[serde(rename = "type")]
-    pub(crate) kind: i64,
-    pub(crate) value: i64,
+    // `modifiers` (type 28, a content tuning id) are not read: the game lists auctions that
+    // differ only in them as one item, so they are no part of the variant key.
 }
 
 #[derive(Debug, Deserialize)]
