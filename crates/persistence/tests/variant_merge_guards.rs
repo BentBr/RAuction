@@ -2,7 +2,7 @@
 //! when both are complete. A day whose sales were pruned while statistics stayed (the kept newest
 //! scan of a house, an interrupted prune) and the first remaining day are merged by rule, so no
 //! sold unit and no sold-only row is lost; a house whose data starts with its newest scan is
-//! rebuilt.
+//! rebuilt when that day is today.
 
 #![expect(
     clippy::unwrap_used,
@@ -19,7 +19,7 @@ use rauction_domain::{Listing, TimeLeft, Variant};
 use scan::{listing, store};
 use sqlx::PgPool;
 use time::macros::{date, datetime};
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 
 const AMULET: i32 = 1443;
 
@@ -135,10 +135,10 @@ async fn the_first_remaining_day_is_merged_by_rule_even_with_all_its_statistics(
 }
 
 #[tokio::test]
-async fn the_day_of_a_house_whose_data_starts_with_its_newest_scan_is_rebuilt() {
+async fn the_day_of_a_house_whose_data_starts_with_its_newest_scan_today_is_rebuilt() {
     let old = TestDb::migrated_to(Some(20)).await;
     let fresh = TestDb::new().await;
-    let at = datetime!(2026-11-30 10:00 UTC);
+    let at = this_hour(&old.pool).await;
     let listings = |scaled: &str| {
         [amulet(51, scaled, 3, 500), amulet(52, "", 1, 700), amulet(53, "", 1, 800), keeper()]
     };
@@ -147,14 +147,41 @@ async fn the_day_of_a_house_whose_data_starts_with_its_newest_scan_is_rebuilt() 
 
     migrate(&old).await;
 
-    let day = date!(2026 - 11 - 30);
-    let migrated = amulet_day(&old.pool, day).await;
+    let migrated = amulet_day(&old.pool, at.date()).await;
     assert_eq!(
         migrated,
-        amulet_day(&fresh.pool, day).await,
+        amulet_day(&fresh.pool, at.date()).await,
         "rebuilt like a snapshot stored with the new key (a rule merge would give median 500)"
     );
     assert_eq!(migrated[0].2, 700, "the median over the listings 500, 700 and 800");
     old.teardown().await;
     fresh.teardown().await;
+}
+
+#[tokio::test]
+async fn an_old_single_day_whose_earlier_scans_are_gone_is_merged_by_rule() {
+    let db = TestDb::migrated_to(Some(20)).await;
+    let first = this_hour(&db.pool).await - Duration::days(30);
+    let ended = Listing { time_left: TimeLeft::Short, ..amulet(61, "m:28=1", 2, 500) };
+    // Auction 61 ends unsold (its time left was short) when the newest scan comes.
+    store(&db, first, &[ended, amulet(62, "", 1, 700), keeper()]).await;
+    store(&db, first + Duration::hours(1), &[amulet(62, "", 1, 700), keeper()]).await;
+    // Past both retentions the first scan lost its statistics and then its scan row; the newest
+    // scan keeps its statistics.
+    delete(&db.pool, "DELETE FROM item_stats WHERE at = $1", first).await;
+    delete(&db.pool, "DELETE FROM scans WHERE source_modified_at = $1", first).await;
+
+    migrate(&db).await;
+
+    assert_eq!(
+        amulet_day(&db.pool, first.date()).await,
+        vec![(String::new(), 500, 500, 3, 0, 0, None)],
+        "merged by rule: the units of auction 61 stay (a rebuild would keep only 700)"
+    );
+    db.teardown().await;
+}
+
+/// The start of the current hour by the database clock, which the migration reads too.
+async fn this_hour(pool: &PgPool) -> OffsetDateTime {
+    sqlx::query_scalar("SELECT date_trunc('hour', now())").fetch_one(pool).await.unwrap()
 }

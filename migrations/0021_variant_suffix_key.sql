@@ -84,7 +84,11 @@ WHERE variant LIKE '%m:%';
 --       kept newest scan: that first day may have lost scans whose rows were deleted already, and
 --       a day before it can only hold kept statistics. A house whose only statistics are kept
 --       newest scans has an exact day only when it has no daily row before that day (its very
---       first scans);
+--       first scans) and the day is less than 8 days old: the earlier scans of a kept scan's day
+--       lose their statistics after the statistics retention and their scan rows after the
+--       scans retention, and then (a) can no longer see them. Both retentions are at least 8
+--       days (`rauction-config` refuses less), so no scan row of such a young day can have been
+--       deleted and (a) sees every scan of it;
 --   (c) it is later than the first day of the house's oldest remaining sale (sales go oldest
 --       first, so every sale after that day is still there, while that day itself can be cut in
 --       the middle), or the house's daily rows of that day record no sold unit, so nothing can be
@@ -123,8 +127,9 @@ LEFT JOIN first_stats f ON f.house_id = d.house_id
 LEFT JOIN first_sales fs ON fs.house_id = d.house_id
 WHERE d.complete
   AND CASE WHEN f.day IS NOT NULL THEN d.day > f.day
-           ELSE NOT EXISTS (SELECT 1 FROM item_daily x
-                            WHERE x.house_id = d.house_id AND x.day < d.day)
+           ELSE d.day > (now() AT TIME ZONE 'UTC')::date - 8
+                AND NOT EXISTS (SELECT 1 FROM item_daily x
+                                WHERE x.house_id = d.house_id AND x.day < d.day)
       END
   AND (d.day > fs.day
        OR NOT EXISTS (SELECT 1 FROM item_daily x

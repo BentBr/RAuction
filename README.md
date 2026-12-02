@@ -146,27 +146,41 @@ docker compose -f compose.prod.yaml pull
 docker compose -f compose.prod.yaml up -d
 ```
 
-Why: a scanner of the older version that is still running while the migrator works would write
-keys in the old form; after the migration the constraints refuse them, so its snapshots fail
-instead of being stored. The API's reads would wait on the migration's table locks and answer 503
-until it finishes. The migrator runs before the new scanner and API start (`depends_on`).
+Why the scanner: the migration runs in one transaction and rewrites rows of `listings`,
+`sales_est`, `item_stats` and `item_daily`. A scanner of the older version that keeps running would
+wait on those rows' locks, and the listings and statistics it commits in the meantime carry keys
+in the old form that the rewrite has already passed. The check constraints added at the end then
+find those keys and the whole migration fails and rolls back; once the migration has committed, the
+constraints refuse its snapshots instead. Why the API: the old API image takes a variant key as
+plain text, so after the commit a key in the old form (an open page, a bookmark) would select
+nothing instead of being read as the new key, and its reads wait on the constraints' locks at the
+end (its statement timeout answers 503 meanwhile). `up -d` replaces it with the new image, which
+starts only after the migrator succeeded (`depends_on`).
 
-Duration and downtime: the migration locks `listings`, `sales_est`, `item_stats` and `item_daily`
-for its whole run, so the site has no data for as long as it takes. Its time grows with the number
-of statistics rows and listings. Read both before the upgrade (planner estimates, instant):
+Locks: the updates and deletes take row locks only, so reads go on and see the data as it was
+before the migration until it commits. The four `ADD CONSTRAINT` statements at the end take an
+exclusive lock on their table that lasts until the commit, a few seconds (6 s with the analyse in
+the measurement below), during which reads of those tables wait. With the scanner and the API
+stopped the site shows no data for the whole run, so the downtime is the duration.
+
+Duration: it grows with the rows of `item_stats`, `listings` and `item_daily`. Read the three
+before the upgrade (planner estimates, instant):
 
 ```bash
-docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT relname, reltuples::bigint FROM pg_class WHERE relname IN ('"'"'item_stats'"'"', '"'"'listings'"'"')"'
+docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT relname, reltuples::bigint FROM pg_class WHERE relname IN ('"'"'item_stats'"'"', '"'"'listings'"'"', '"'"'item_daily'"'"')"'
 ```
 
 Measured with Postgres limited to one CPU and 512 MB, on a copy of real old-form scanner data
 expanded to 7.5 million listings, 6.6 million statistics rows (24 hourly scans), 1.1 million daily
-rows and 0.7 million sales: 5 minutes 21 seconds (listings 68 s, sales 5 s, statistics 167 s,
-daily rows 58 s merged and 11 s rebuilt, constraints and analyse 6 s). That is about 25 seconds per
-million statistics rows plus 9 seconds per million listings, plus about a tenth for the rest.
-Production keeps up to `RETENTION_ITEM_STATS_DAYS` (8) days of hourly scans, which can be several
-times the measured statistics rows: 20 million statistics rows and 7 million listings come to
-roughly 10 to 11 minutes. Keep the scanner and the API stopped until the migrator has exited.
+rows and 0.7 million sales: 321 s in total. Listings took 68 s (about 9 s per million listings),
+statistics 167 s (about 25 s per million statistics rows). The statements that read `item_daily`
+took 76 s (finding the keys to merge 4 s, choosing the days to rebuild 3 s, the merge 58 s, the
+rebuild 11 s): about 70 s per million daily rows, since every one of them reads the whole table,
+which keeps up to `RETENTION_ITEM_DAILY_DAYS` (400) days. Sales, the constraints and the analyse took
+the remaining 10 s. Estimate: 25 s × million statistics rows + 9 s × million listings + 70 s ×
+million daily rows + 10 s. Production keeps up to `RETENTION_ITEM_STATS_DAYS` (8) days of hourly
+scans, which can be several times the measured statistics rows: 20 million statistics rows, 7
+million listings and 3 million daily rows come to about 500 + 63 + 210 + 10 s, roughly 13 minutes.
 
 Disk: the rewritten rows are new row versions, so the tables grow by about a third until
 autovacuum reuses the space (3.1 GB grew by 0.95 GB in the measurement); the sorts spill temporary
