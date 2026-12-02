@@ -22,6 +22,21 @@ times per kind), `scans` (status `ok`, `failed`, `rejected`; unique per house, k
 source-modified time where `ok`), `listings` (keyed by house and auction ID), `sales_est`,
 `item_stats`, `item_daily`, `item_classes`, `item_subclasses`, `items`, `item_tooltips`.
 
+The `variant` column of `listings`, `sales_est`, `item_stats` and `item_daily` (the only tables
+with one) holds the suffix key of `rauction_domain::Variant` (bonus lists only). Migration 0021
+(`variant_suffix_key.sql`) defines `variant_suffix_key(text)`, which strips the `m:` part of an
+older key and leaves a new key unchanged, rewrote every stored key once and merged the rows that
+then shared a key, each table in one set-based statement: listings and sales only change their key
+(rows per auction, keyed by house and auction or by `id`); `item_stats` per scan and `item_daily`
+per day take the least minimum, the sums of quantity, listing count, average quantity, sold units
+and sold count, and as median the median of the merged medians weighted by quantity (the sold
+median weighted by sold units, null when none had one). That median is an approximation for the
+merged past rows only. Tests: `tests/variant_merge.rs` (exact merged values),
+`tests/variant_keys.rs` (SQL and Rust agree on every real old key, fixture
+`tests/data/old_variant_keys.txt`), `tests/scan_writer_variant.rs` (a listing stored under the
+old key is unchanged by the next snapshot after the migration). On the development data (3.8
+million listings, 1.6 million statistics rows) it took 43 to 65 s under 1 CPU and 512 MB.
+
 ## API (`crates/persistence/src/lib.rs` re-exports the main items)
 
 - `connect(url)` returns the raw pool; `Db::connect(url)` wraps it in `Db`, which derefs to the pool.
@@ -170,7 +185,9 @@ Offline by default (`.cargo/config.toml`). After changing a `query!`, run `rdt s
 ## How to test
 
 Each test creates `rauction_test_<unique>` next to the database in `DATABASE_URL` through
-`crates/persistence/tests/common/mod.rs`, migrates it and drops it at the end. Run
+`crates/persistence/tests/common/mod.rs`, migrates it and drops it at the end
+(`TestDb::migrated_to(Some(version))` stops at an older migration, so a migration test seeds rows
+in the old schema and then applies the rest with `sqlx::migrate!(...).run`). Run
 `./scripts/cargo-in-network.sh test -p rauction-persistence --test <file>`. Use fixed timestamps. The
 200 000 listing size check is `#[ignore]` and runs on demand with `-- --ignored`.
 

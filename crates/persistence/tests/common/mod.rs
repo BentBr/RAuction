@@ -34,6 +34,12 @@ fn database_url() -> String {
 
 impl TestDb {
     pub async fn new() -> Self {
+        Self::migrated_to(None).await
+    }
+
+    /// A database with the migrations up to and including `version` (all with `None`); the
+    /// migration tests seed rows in an older schema and then apply the rest with `migrate`.
+    pub async fn migrated_to(version: Option<i64>) -> Self {
         let url = database_url();
         let admin = PgPoolOptions::new()
             .max_connections(1)
@@ -52,7 +58,12 @@ impl TestDb {
 
         let test_url = options_to_url(&url, &name);
         let pool = connect(&test_url).await.expect("connect to the test database");
-        sqlx::migrate!("../../migrations").run(&pool).await.expect("apply migrations");
+        let migrator = sqlx::migrate!("../../migrations");
+        match version {
+            Some(version) => migrator.run_to(version, &pool).await,
+            None => migrator.run(&pool).await,
+        }
+        .expect("apply migrations");
         let read_only = Db::from(
             connect_read_only(&test_url, &ConnectOptions::default())
                 .await
