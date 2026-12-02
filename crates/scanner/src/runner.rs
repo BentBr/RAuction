@@ -171,16 +171,16 @@ impl Scanner {
         checked.outcome
     }
 
-    /// An endpoint that failed and has nothing stored waits a whole interval:
-    /// "no snapshot yet" means "check now", which must not turn a persistent
-    /// failure into a loop.
+    /// An endpoint with nothing stored waits a whole interval, whether it failed or the house
+    /// has never published: "no snapshot yet" means "check now", which must not turn a
+    /// persistent failure or an empty house into a loop.
     fn next_after(
         &self,
         outcome: Outcome,
         seen: Option<OffsetDateTime>,
         now: OffsetDateTime,
     ) -> OffsetDateTime {
-        if outcome == Outcome::Failed && seen.is_none() {
+        if seen.is_none() && matches!(outcome, Outcome::Failed | Outcome::Unchanged) {
             return now.checked_add(Duration::seconds(self.schedule.interval_secs)).unwrap_or(now);
         }
         next_check(seen, now, &self.schedule)

@@ -15,7 +15,7 @@ use rauction_persistence::{
     Db, MarketRow, ScanResult, StoreOptions, markets, record_failure, store_snapshot_with,
 };
 use time::OffsetDateTime;
-use tracing::{error, warn};
+use tracing::{debug, error, warn};
 
 use crate::error::ScannerError;
 use crate::store::{StoreSetup, log_stored};
@@ -129,6 +129,12 @@ pub async fn check_endpoint(
                     record(db, endpoint, started_at, &message, since).await
                 }
             }
+        }
+        // A house that never published answers 404 for its snapshots: nothing to store and no
+        // fault, so only the checked time moves and no scan row is written.
+        Err(SourceError::Status(404)) if since.is_none() => {
+            debug!(%house, kind = kind.as_str(), "no snapshot published yet");
+            touch(db, endpoint, started_at, None).await
         }
         Err(e) => {
             log_source_error(endpoint, &e);
