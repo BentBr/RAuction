@@ -2,7 +2,7 @@
 
 use rauction_config::DealSettings;
 use rauction_domain::views::Page;
-use rauction_domain::{Bps, DealParams, Faction, ah_cut_for};
+use rauction_domain::{Bps, DealFilter, DealParams, Faction, ah_cut_for};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -123,6 +123,7 @@ impl DealsRequest {
                 Some(given) => given,
                 None => ratio(defaults.max_share_bps)?,
             },
+            filter: DealFilter::default(),
             ah_cut: ah_cut_for(
                 faction,
                 ratio(defaults.ah_cut_bps)?,

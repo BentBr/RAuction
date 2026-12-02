@@ -15,6 +15,27 @@ pub struct DealParams {
     pub min_discount: Bps,
     pub max_share: Bps,
     pub ah_cut: Bps,
+    pub filter: DealFilter,
+}
+
+/// Optional narrowing of the suggested buys; every field left `None` filters nothing.
+///
+/// The category (`class_id`, `subclass_id`) is applied where the candidates are read; the
+/// rest is applied by [`score`] to the deal it builds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DealFilter {
+    /// Only items of this item class.
+    pub class_id: Option<i32>,
+    /// Only items of this subclass (of `class_id`).
+    pub subclass_id: Option<i32>,
+    /// Only items with an estimated sold per day of at most this.
+    pub max_sold_per_day: Option<u32>,
+    /// Only deals whose `buy_up_to` is at least this.
+    pub price_min: Option<Copper>,
+    /// Only deals whose `buy_up_to` is at most this.
+    pub price_max: Option<Copper>,
+    /// The most one deal may cost: the quantity is cut to the units that fit.
+    pub max_cost: Option<Copper>,
 }
 
 /// The auction house cut of a market: the neutral houses charge `neutral`, every other house
@@ -51,6 +72,8 @@ pub struct Deal {
     pub reference_price: Copper,
     pub sold_per_day: u32,
     pub days: u16,
+    /// The quantity was reduced to stay within the maximum cost.
+    pub capped_by_cost: bool,
 }
 
 /// Score one item. `None` when it is not a suggested buy (too little history
@@ -61,10 +84,17 @@ pub struct Deal {
 ///
 /// Walks `cheapest` (unit price ascending) while the price is at or below
 /// `reference - min_discount`, taking units until the cap
-/// `floor(sold_per_day * max_share)` is reached.
+/// `floor(sold_per_day * max_share)` is reached. With a `max_cost` the units are also limited
+/// to the cheapest ones whose total fits it (the deal is flagged `capped_by_cost` when that
+/// removed units; none fitting is no deal), and cost and profit are those of the reduced
+/// quantity. The sold, price and cost filters of [`DealParams::filter`] apply as well; the
+/// price bounds test the final `buy_up_to`.
 #[must_use]
 pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
     if input.days < params.min_days || input.sold_per_day < params.min_sold_per_day {
+        return None;
+    }
+    if params.filter.max_sold_per_day.is_some_and(|max| input.sold_per_day > max) {
         return None;
     }
     if input.reference_price.0 <= 0 || input.cheapest.iter().any(|&(price, _)| price.0 <= 0) {
@@ -74,8 +104,19 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
         .reference_price
         .0
         .checked_sub(input.reference_price.apply_bps(params.min_discount).0)?;
-    let (quantity, cost, buy_up_to) =
-        take_cheapest(&input.cheapest, threshold, cap(input.sold_per_day, params.max_share)?)?;
+    let taken = take_cheapest(
+        &input.cheapest,
+        threshold,
+        cap(input.sold_per_day, params.max_share)?,
+        params.filter.max_cost,
+    )?;
+    let Taken { quantity, cost, last_price: buy_up_to, capped_by_cost } = taken;
+    let price = Copper(buy_up_to);
+    if params.filter.price_min.is_some_and(|min| price < min)
+        || params.filter.price_max.is_some_and(|max| price > max)
+    {
+        return None;
+    }
     let net_unit =
         input.reference_price.apply_bps(Bps::new(Bps::FULL.checked_sub(params.ah_cut.get())?)?);
     let profit = net_unit.0.checked_mul(i64::from(quantity))?.checked_sub(cost)?;
@@ -92,6 +133,7 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
         reference_price: input.reference_price,
         sold_per_day: input.sold_per_day,
         days: input.days,
+        capped_by_cost,
     })
 }
 
@@ -101,26 +143,56 @@ fn cap(sold_per_day: u32, max_share: Bps) -> Option<u32> {
     u32::try_from(scaled.checked_div(u64::from(Bps::FULL))?).ok()
 }
 
-/// `(quantity, cost, price of the last unit)` of the units at or below
-/// `threshold`, at most `cap`; `None` when no unit qualifies or on overflow.
-fn take_cheapest(cheapest: &[(Copper, u32)], threshold: i64, cap: u32) -> Option<(u32, i64, i64)> {
+/// What [`take_cheapest`] took.
+struct Taken {
+    quantity: u32,
+    cost: i64,
+    /// The unit price of the last unit taken.
+    last_price: i64,
+    capped_by_cost: bool,
+}
+
+/// The units at or below `threshold`, at most `cap` and, with a `max_cost`, at most the
+/// cheapest ones that cost that much together; `None` when no unit qualifies or on overflow.
+fn take_cheapest(
+    cheapest: &[(Copper, u32)],
+    threshold: i64,
+    cap: u32,
+    max_cost: Option<Copper>,
+) -> Option<Taken> {
     let mut quantity: u32 = 0;
     let mut cost: i64 = 0;
     let mut last_price: Option<i64> = None;
+    let mut capped_by_cost = false;
     for &(Copper(price), available) in cheapest {
         let remaining = cap.checked_sub(quantity)?;
-        let take = available.min(remaining);
+        let mut take = available.min(remaining);
         if price > threshold || remaining == 0 {
             break;
         }
         if take == 0 {
             continue;
         }
-        cost = cost.checked_add(price.checked_mul(i64::from(take))?)?;
-        quantity = quantity.checked_add(take)?;
-        last_price = Some(price);
+        let mut out_of_budget = false;
+        if let Some(Copper(budget)) = max_cost {
+            let affordable = budget.checked_sub(cost)?.checked_div(price)?;
+            let affordable = u32::try_from(affordable.max(0)).unwrap_or(u32::MAX);
+            if affordable < take {
+                take = affordable;
+                capped_by_cost = true;
+                out_of_budget = true;
+            }
+        }
+        if take > 0 {
+            cost = cost.checked_add(price.checked_mul(i64::from(take))?)?;
+            quantity = quantity.checked_add(take)?;
+            last_price = Some(price);
+        }
+        if out_of_budget {
+            break;
+        }
     }
-    last_price.map(|price| (quantity, cost, price))
+    last_price.map(|last_price| Taken { quantity, cost, last_price, capped_by_cost })
 }
 
 /// The ranking order of two deals: expected profit descending, then item id, then variant
@@ -153,6 +225,7 @@ mod tests {
             min_discount: Bps::new(2500).unwrap(),
             max_share: Bps::new(2000).unwrap(),
             ah_cut: Bps::new(500).unwrap(),
+            filter: DealFilter::default(),
         }
     }
 
@@ -208,6 +281,7 @@ mod tests {
             reference_price: Copper(1),
             sold_per_day: 1,
             days: 1,
+            capped_by_cost: false,
         }
     }
 
@@ -318,5 +392,125 @@ mod tests {
         let ranked = rank(vec![deal_with(1, 10), deal_with(3, 30), deal_with(2, 30)]);
         let ids: Vec<i32> = ranked.iter().map(|d| d.item_id.0).collect();
         assert_eq!(ids, vec![2, 3, 1], "profit desc, ties by item id asc");
+    }
+
+    fn filtered(filter: DealFilter) -> DealParams {
+        DealParams { filter, ..params() }
+    }
+
+    fn capped(max_cost: i64) -> DealParams {
+        filtered(DealFilter { max_cost: Some(Copper(max_cost)), ..DealFilter::default() })
+    }
+
+    /// Sold 75 a day: the share cap is 15 units, 10 at 600 and 5 at 700 for 9500.
+    fn wide() -> DealInput {
+        with_sold(75)
+    }
+
+    #[test]
+    fn no_filter_leaves_the_deal_uncapped() {
+        let d = score(&wide(), &params()).unwrap();
+        assert_eq!((d.quantity, d.cost, d.capped_by_cost), (15, Copper(9500), false));
+    }
+
+    #[test]
+    fn a_cost_cap_that_fits_exactly_keeps_every_unit() {
+        let d = score(&wide(), &capped(9500)).unwrap();
+        assert_eq!((d.quantity, d.cost, d.buy_up_to), (15, Copper(9500), Copper(700)));
+        assert!(!d.capped_by_cost, "nothing was removed");
+    }
+
+    #[test]
+    fn a_cost_cap_above_the_full_cost_changes_nothing() {
+        let d = score(&wide(), &capped(1_000_000)).unwrap();
+        assert_eq!((d.quantity, d.cost, d.capped_by_cost), (15, Copper(9500), false));
+    }
+
+    #[test]
+    fn one_copper_under_the_full_cost_drops_one_unit() {
+        let d = score(&wide(), &capped(9499)).unwrap();
+        assert_eq!(
+            (d.quantity, d.cost, d.buy_up_to, d.expected_profit),
+            (14, Copper(8800), Copper(700), Copper(4500)),
+            "10 at 600 and 4 at 700; profit 14 * 950 - 8800"
+        );
+        assert!(d.capped_by_cost);
+    }
+
+    #[test]
+    fn a_cost_cap_inside_the_first_listing_takes_the_units_that_fit() {
+        let d = score(&wide(), &capped(5999)).unwrap();
+        assert_eq!(
+            (d.quantity, d.cost, d.buy_up_to, d.expected_profit),
+            (9, Copper(5400), Copper(600), Copper(3150)),
+            "9 x 600 is 5400, a tenth unit would make 6000"
+        );
+        assert!(d.capped_by_cost);
+    }
+
+    #[test]
+    fn a_cost_cap_ending_exactly_on_a_listing_boundary_stops_there() {
+        let d = score(&wide(), &capped(6699)).unwrap();
+        assert_eq!((d.quantity, d.cost, d.buy_up_to), (10, Copper(6000), Copper(600)), "699 < 700");
+        assert!(d.capped_by_cost, "the 5 units at 700 were left out");
+    }
+
+    #[test]
+    fn a_cost_cap_below_one_unit_is_no_deal() {
+        assert!(score(&wide(), &capped(599)).is_none(), "the cheapest unit costs 600");
+        assert!(score(&wide(), &capped(600)).is_some(), "one unit at 600 fits");
+        assert!(score(&wide(), &capped(0)).is_none(), "a cap of zero fits nothing");
+        assert!(score(&wide(), &capped(-5)).is_none(), "a negative cap fits nothing");
+    }
+
+    #[test]
+    fn a_cost_cap_is_not_flagged_when_the_listings_ran_out_first() {
+        let input = DealInput { sold_per_day: 500, cheapest: vec![(Copper(600), 3)], ..base() };
+        let d = score(&input, &capped(10_000)).unwrap();
+        assert_eq!((d.quantity, d.capped_by_cost), (3, false), "only 3 are listed");
+    }
+
+    #[test]
+    fn the_cost_cap_survives_huge_values() {
+        let input = DealInput { cheapest: vec![(Copper(i64::MAX / 2), 10)], ..base() };
+        let p = DealParams { min_discount: Bps::new(0).unwrap(), ..capped(i64::MAX) };
+        let wealthy = DealInput { reference_price: Copper(i64::MAX), ..input };
+        assert!(score(&wealthy, &p).is_none(), "overflow of the profit is no deal, not a panic");
+    }
+
+    #[test]
+    fn max_sold_per_day_is_inclusive() {
+        let at =
+            |max| filtered(DealFilter { max_sold_per_day: Some(max), ..DealFilter::default() });
+        assert!(score(&base(), &at(50)).is_some(), "50 is allowed at a maximum of 50");
+        assert!(score(&base(), &at(49)).is_none(), "50 is above 49");
+        assert!(score(&base(), &at(0)).is_none(), "a maximum of 0 leaves the minimum of 20 unmet");
+    }
+
+    #[test]
+    fn price_bounds_test_the_unit_price_to_pay_inclusively() {
+        let bounds = |min: Option<i64>, max: Option<i64>| {
+            filtered(DealFilter {
+                price_min: min.map(Copper),
+                price_max: max.map(Copper),
+                ..DealFilter::default()
+            })
+        };
+        assert!(score(&base(), &bounds(Some(600), Some(600))).is_some(), "600 on both bounds");
+        assert!(score(&base(), &bounds(Some(601), None)).is_none(), "below the minimum");
+        assert!(score(&base(), &bounds(None, Some(599))).is_none(), "above the maximum");
+        assert!(score(&wide(), &bounds(None, Some(650))).is_none(), "buy up to 700");
+        assert!(score(&wide(), &bounds(None, Some(700))).is_some());
+    }
+
+    #[test]
+    fn the_price_bounds_see_the_price_after_the_cost_cap() {
+        let both = filtered(DealFilter {
+            price_max: Some(Copper(650)),
+            max_cost: Some(Copper(6000)),
+            ..DealFilter::default()
+        });
+        let d = score(&wide(), &both).unwrap();
+        assert_eq!((d.quantity, d.buy_up_to), (10, Copper(600)), "the 700 units were cut first");
     }
 }

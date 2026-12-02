@@ -240,7 +240,7 @@ impl DealCache {
 
 #[cfg(test)]
 mod tests {
-    use rauction_domain::{Bps, Copper, ItemId, Variant};
+    use rauction_domain::{Bps, Copper, DealFilter, ItemId, Variant};
     use time::macros::{date, datetime};
 
     use super::*;
@@ -256,6 +256,7 @@ mod tests {
             min_discount: Bps::new(2500).unwrap(),
             max_share: Bps::new(2000).unwrap(),
             ah_cut: Bps::new(500).unwrap(),
+            filter: DealFilter::default(),
         }
     }
 
@@ -288,6 +289,7 @@ mod tests {
             reference_price: Copper(1),
             sold_per_day: 1,
             days: 1,
+            capped_by_cost: false,
         }])
     }
 
