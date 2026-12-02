@@ -79,6 +79,8 @@ const fields = computed(() =>
         const rejected = props.rejection !== null && 'field' in props.rejection && props.rejection.field === field
         return {
             field,
+            // The look-back days set two figures at once, which the field's name alone does not tell.
+            hint: field === 'windowDays' ? t('deals.settings.windowDaysHint') : undefined,
             error:
                 kind === 'range'
                     ? [t('deals.settings.rangeError', { min, max })]
@@ -103,12 +105,14 @@ const fields = computed(() =>
                 <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.settings.defaultsHint') }}</p>
                 <div class="deal-settings">
                     <DigitsField
-                        v-for="{ field, error } in fields"
+                        v-for="{ field, hint, error } in fields"
                         :key="field"
                         :model-value="settings[field]"
                         :label="t(`deals.settings.${field}`)"
                         :placeholder="placeholder(field)"
                         :error-messages="error"
+                        :hint="hint"
+                        :persistent-hint="hint !== undefined"
                         :max-length="MAX_FIELD_LENGTH"
                         persistent-placeholder
                         density="compact"
