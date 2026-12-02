@@ -3,8 +3,22 @@ import { type MaybeRefOrGetter, toValue } from 'vue'
 
 import { client } from '../client'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
-import type { History, HistoryRange } from '../types'
+import type { Faction, History, HistoryRange } from '../types'
 import { unwrap } from '../unwrap'
+
+/**
+ * The history of an item variant in each of the three houses of a ruleset. Every faction is a
+ * query of its own, so one can fail or load while the others are shown.
+ */
+export function useFactionHistories(
+    houses: MaybeRefOrGetter<Record<Faction, number | null>>,
+    itemId: MaybeRefOrGetter<number>,
+    variant: MaybeRefOrGetter<string>,
+    range: MaybeRefOrGetter<HistoryRange>,
+) {
+    const of = (faction: Faction) => useHistory(() => toValue(houses)[faction], itemId, variant, range)
+    return { alliance: of('alliance'), horde: of('horde'), neutral: of('neutral') }
+}
 
 /**
  * The price history of an item variant in a market, oldest point first, with the range its points

@@ -94,7 +94,14 @@ function errorsOf(field: DealField): string[] {
     return rejected ? [t('deals.settings.rejectedValue')] : []
 }
 
-const numberFields = computed(() => DEAL_NUMBER_FIELDS.map((field) => ({ field, error: errorsOf(field) })))
+const numberFields = computed(() =>
+    DEAL_NUMBER_FIELDS.map((field) => ({
+        field,
+        // The look-back days set two figures at once, which the field's name alone does not tell.
+        hint: field === 'windowDays' ? t('deals.settings.windowDaysHint') : undefined,
+        error: errorsOf(field),
+    })),
+)
 
 /** An amount field's messages; its range is in copper, which is what the amount input cannot go outside of. */
 function amountErrors(field: DealAmountField): string[] {
@@ -123,12 +130,14 @@ const amountOf = (field: DealAmountField): number | null => fieldValue(settings.
                 <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.settings.defaultsHint') }}</p>
                 <div class="deal-settings">
                     <DigitsField
-                        v-for="{ field, error } in numberFields"
+                        v-for="{ field, hint, error } in numberFields"
                         :key="field"
                         :model-value="settings[field]"
                         :label="t(`deals.settings.${field}`)"
                         :placeholder="placeholder(field)"
                         :error-messages="error"
+                        :hint="hint"
+                        :persistent-hint="hint !== undefined"
                         :max-length="MAX_FIELD_LENGTH"
                         persistent-placeholder
                         density="compact"

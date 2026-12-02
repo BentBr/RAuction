@@ -34,6 +34,7 @@ export default {
             priceOrder: 'The highest price must not be below the lowest price.',
             maxShare: 'Maximum share of daily sales (%)',
             windowDays: 'Look-back days',
+            windowDaysHint: 'The usual price and the estimated sales per day are both computed over these days.',
             minDays: 'Minimum days with data',
             rangeError: 'Enter a whole number from {min} to {max}.',
             rejectedValue: 'The server rejected this value.',
