@@ -9,8 +9,8 @@ paths:
 
 Repository rules enforced as tests. Each module in `crates/arch-tests/src/` holds pure checker
 functions that take repo content and return `Violation`s (`file`, `detail`); the integration tests in
-`crates/arch-tests/tests/` run them against the real repository. `cargo test --workspace` (pre-push and
-CI) therefore enforces them. The crate depends on no internal crate and is excluded from coverage.
+`crates/arch-tests/tests/` run them against the real repository. `cargo test -p rauction-arch-tests`
+(pre-push) and `cargo test --workspace` (CI) therefore enforce them. The crate depends on no internal crate and is excluded from coverage.
 
 ## Rules and where they live
 
