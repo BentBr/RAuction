@@ -79,7 +79,13 @@ function rowKey(deal: RulesetDeal): string {
         </template>
         <template #item.quantity="{ item }">
             <span class="tabular">{{ formatCount(item.quantity) }}</span>
-            <span v-if="item.capped_by_cost" class="deal-capped" tabindex="0" :aria-label="t('deals.cappedByCost')">
+            <span
+                v-if="item.capped_by_cost"
+                class="deal-capped"
+                role="img"
+                tabindex="0"
+                :aria-label="t('deals.cappedByCost')"
+            >
                 <v-icon :icon="mdiInformationOutline" size="small" />
                 <v-tooltip activator="parent" location="bottom" :text="t('deals.cappedByCost')" />
             </span>

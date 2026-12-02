@@ -197,15 +197,16 @@ pub struct RulesetDealsQuery {
     /// Maximum estimated units sold per day (0 to 1000000), not below the minimum in effect.
     #[param(minimum = 0, maximum = 1_000_000)]
     pub max_sold_per_day: Option<u32>,
-    /// Lowest unit price to pay (`buy_up_to`) in copper, inclusive.
+    /// Lowest unit price to pay (`buy_up_to`) in copper, inclusive. It applies to the price
+    /// actually paid, after `max_cost` has cut the quantity.
     #[param(minimum = 0)]
     pub price_min: Option<i64>,
-    /// Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`.
+    /// Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`. It
+    /// applies to the price actually paid, after `max_cost` has cut the quantity.
     #[param(minimum = 0)]
     pub price_max: Option<i64>,
     /// The most one deal may cost in copper (at least 1). A deal that costs more is reduced to
-    /// the cheapest units that fit (`capped_by_cost`); one of which not even a unit fits is
-    /// left out.
+    /// the cheapest units that fit (`capped_by_cost`). A deal of which not even one unit fits the budget is left out.
     #[param(minimum = 1)]
     pub max_cost: Option<i64>,
     /// Page, counting from 1 (default 1).

@@ -12,7 +12,7 @@ import DealsIntro from '@/components/deals/DealsIntro.vue'
 import DealsTable from '@/components/deals/DealsTable.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
 import { usePagination } from '@/composables/usePagination'
-import { needsDealDefaults } from '@/utils/dealSettings'
+import { hasDealSettings, needsDealDefaults } from '@/utils/dealSettings'
 import { useActiveRuleset } from '@/composables/useActiveRuleset'
 
 const { t } = useI18n()
@@ -49,6 +49,8 @@ const { data } = deals
 
 // The server knows the limits of the settings; its complaint about one belongs to that setting.
 const rejection = computed(() => dealRejection(deals.error.value))
+// Any choice or setting narrows the list, so an empty one is not about missing history.
+const filtered = computed(() => faction.value !== null || classId.value !== null || hasDealSettings(settings.value))
 const invalidSettings = computed(() => query.value === null && !holding.value)
 </script>
 
@@ -68,7 +70,7 @@ const invalidSettings = computed(() => query.value === null && !holding.value)
                 :fetching="deals.isFetching.value"
                 :has-data="data !== undefined"
                 :empty="data !== undefined && data.items.length === 0 && data.meta.total === 0"
-                :empty-text="t('deals.empty')"
+                :empty-text="filtered ? t('deals.emptyFiltered') : t('deals.empty')"
                 @retry="deals.refetch()"
             >
                 <DealsTable :deals="data?.items ?? []" :total="data?.meta.total ?? 0" />

@@ -191,10 +191,10 @@ describe('DealsView category and limits', () => {
 
         it('shows an error and sends no request for an investment of zero or junk', async () => {
             const zero = await mountDealsPage('/deals?max_cost=0')
-            expect(zero.wrapper.text()).toContain('Enter an amount of at least 1 copper.')
+            expect(zero.wrapper.text()).toContain('Enter an amount from 1 to 999999999999999 copper.')
             expect(dealCalls()).toHaveLength(0)
             const junk = await mountDealsPage('/deals?price_min=abc')
-            expect(junk.wrapper.text()).toContain('Enter an amount of at least 0 copper.')
+            expect(junk.wrapper.text()).toContain('Enter an amount from 0 to 999999999999999 copper.')
             expect(dealCalls()).toHaveLength(0)
         })
     })
@@ -243,6 +243,24 @@ describe('DealsView category and limits', () => {
         })
     })
 
+    describe('empty list', () => {
+        it('keeps the history hint without a filter or setting', async () => {
+            respondDeals(get, [])
+            const { wrapper } = await mountDealsPage()
+            expect(wrapper.text()).toContain('Prices need a few days of history first.')
+        })
+
+        it.each(['/deals?faction=horde', '/deals?class=2', '/deals?max_cost=5000', '/deals?min_sold=30'])(
+            'says that nothing matches the filters for %s',
+            async (route) => {
+                respondDeals(get, [])
+                const { wrapper } = await mountDealsPage(route)
+                expect(wrapper.text()).toContain('No suggested buys match these filters.')
+                expect(wrapper.text()).not.toContain('Prices need a few days of history first.')
+            },
+        )
+    })
+
     describe('quantity reduced by the investment cap', () => {
         it('marks a capped deal with a note and leaves the others alone', async () => {
             respondDeals(get, [rulesetDeal(1, { capped_by_cost: true }), rulesetDeal(2)])
@@ -250,6 +268,7 @@ describe('DealsView category and limits', () => {
             const rows = wrapper.findAll('tbody tr')
             const note = rows[0]?.find('.deal-capped')
             expect(note?.exists()).toBe(true)
+            expect(note?.attributes('role')).toBe('img')
             expect(note?.attributes('aria-label')).toBe('Quantity reduced to fit the maximum investment')
             expect(rows[1]?.find('.deal-capped').exists()).toBe(false)
         })

@@ -296,7 +296,7 @@
           "deals"
         ],
         "summary": "Suggested buys of a market, most profitable first.",
-        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it). The result is cached per market and parameters until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.\n\nOptional filters narrow the list before ranking and paging, so `meta.total` counts the\nfiltered deals, and `settings.applied` echoes them (`null` when not given): `class` and\n`subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below\nthe minimum in effect) the items selling at most that, `price_min` and `price_max` the\ndeals whose `buy_up_to` is within the bounds. `max_cost` is the most one deal may cost: a\ndeal that costs more keeps the cheapest units that fit (cost and profit are those of the\nreduced quantity and `capped_by_cost` is `true`); a deal of which no unit fits is left out.",
+        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it). The candidates are cached per market and the parameters of their query until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.\n\nOptional filters narrow the list before ranking and paging, so `meta.total` counts the\nfiltered deals, and `settings.applied` echoes them (`null` when not given): `class` and\n`subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below\nthe minimum in effect) the items selling at most that, `price_min` and `price_max` the\ndeals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a\ndeal that costs more keeps the cheapest units that fit (cost and profit are those of the\nreduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.",
         "operationId": "list_deals",
         "parameters": [
           {
@@ -404,7 +404,7 @@
           {
             "name": "price_min",
             "in": "query",
-            "description": "Lowest unit price to pay (`buy_up_to`) in copper, inclusive.",
+            "description": "Lowest unit price to pay (`buy_up_to`) in copper, inclusive. It applies to the price\nactually paid, after `max_cost` has cut the quantity.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -415,7 +415,7 @@
           {
             "name": "price_max",
             "in": "query",
-            "description": "Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`.",
+            "description": "Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`. It\napplies to the price actually paid, after `max_cost` has cut the quantity.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -426,7 +426,7 @@
           {
             "name": "max_cost",
             "in": "query",
-            "description": "The most one deal may cost in copper (at least 1). A deal that costs more is reduced to\nthe cheapest units that fit (`capped_by_cost`); one of which not even a unit fits is\nleft out.",
+            "description": "The most one deal may cost in copper (at least 1). A deal that costs more is reduced to\nthe cheapest units that fit (`capped_by_cost`). A deal of which not even one unit fits the budget is left out.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1326,7 +1326,7 @@
           {
             "name": "price_min",
             "in": "query",
-            "description": "Lowest unit price to pay (`buy_up_to`) in copper, inclusive.",
+            "description": "Lowest unit price to pay (`buy_up_to`) in copper, inclusive. It applies to the price\nactually paid, after `max_cost` has cut the quantity.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1337,7 +1337,7 @@
           {
             "name": "price_max",
             "in": "query",
-            "description": "Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`.",
+            "description": "Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`. It\napplies to the price actually paid, after `max_cost` has cut the quantity.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1348,7 +1348,7 @@
           {
             "name": "max_cost",
             "in": "query",
-            "description": "The most one deal may cost in copper (at least 1). A deal that costs more is reduced to\nthe cheapest units that fit (`capped_by_cost`); one of which not even a unit fits is\nleft out.",
+            "description": "The most one deal may cost in copper (at least 1). A deal that costs more is reduced to\nthe cheapest units that fit (`capped_by_cost`). A deal of which not even one unit fits the budget is left out.",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1924,7 +1924,7 @@
       },
       "DealThresholdsDto": {
         "type": "object",
-        "description": "The five thresholds of the suggested buys and the optional filters. The auction house cut is\nnot one of them: it is not a request setting. The filters are `null` when not given and in\nthe server defaults.",
+        "description": "The five thresholds of the suggested buys and the optional filters.\n\nThe auction house cut is not one of them: it is not a request setting. The filters are\n`null` when not given and in the server defaults.",
         "required": [
           "min_discount_bps",
           "min_sold_per_day",

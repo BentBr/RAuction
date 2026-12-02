@@ -10,6 +10,7 @@ export default {
         class: 'Class',
         subclass: 'Subclass',
         cappedByCost: 'Quantity reduced to fit the maximum investment',
+        emptyFiltered: 'No suggested buys match these filters.',
         empty: 'No suggested buys right now. Prices need a few days of history first.',
         pageTotal: 'This page: cost {cost}, expected profit {profit} (estimated).',
         settings: {
@@ -28,7 +29,7 @@ export default {
             priceMin: 'Lowest price per item',
             priceMax: 'Highest price per item',
             maxCost: 'Maximum investment',
-            amountError: 'Enter an amount of at least {min} copper.',
+            amountError: 'Enter an amount from {min} to {max} copper.',
             belowMinSold: 'Must not be below the minimum sold per day.',
             priceOrder: 'The highest price must not be below the lowest price.',
             maxShare: 'Maximum share of daily sales (%)',

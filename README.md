@@ -336,9 +336,9 @@ but its quantity and its estimated sold per day span all variants; per-variant f
 item's `variants`. Estimated sold per day is the units sold over the last 14 complete UTC days divided by the number of
 those days on which the house has any data (so an item listed on 2 of 14 days is averaged over 14, not 2),
 rounded down; it is 0 when the house has no complete day yet. An item without a catalogue name is called `Item #<id>`. Suggested buys take
-a few hundred milliseconds to find on a large market, so the scored result is cached in memory per
-market and parameters until the market's newest scan changes, the UTC date changes or 5 minutes pass; identical concurrent
-requests share one computation.
+a few hundred milliseconds to find on a large market, so the candidates are cached in memory per
+market and the parameters of their query (window, minimum days, minimum sold, minimum discount, category) until the market's newest scan changes, the UTC date changes or 5 minutes pass; identical concurrent
+requests share one computation. Scoring, the sold, price and cost filters and the ranking run per request.
 
 Security notes: the API has no authentication, so it binds to the compose network and is reached
 through the frontend's proxy or a reverse proxy, never published to the internet as it is. It connects

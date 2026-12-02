@@ -37,16 +37,16 @@ pub async fn deal_candidates(
                     floor(sum(sold_qty)::numeric / count(*))::int8 AS sold_per_day \
              FROM item_daily \
              WHERE house_id = $1 AND day >= $2 AND day < $3 \
+               AND ($7::int4 IS NULL OR EXISTS ( \
+                   SELECT 1 FROM items i \
+                   WHERE i.id = item_daily.item_id AND i.class_id = $7 \
+                     AND ($8::int4 IS NULL OR i.subclass_id = $8))) \
              GROUP BY item_id, variant \
          ), cutoff AS ( \
              SELECT w.*, w.reference - floor(w.reference::numeric * $6::int8 / 10000)::int8 \
                         AS threshold \
              FROM win w \
              WHERE w.days >= $4::int4 AND w.sold_per_day >= $5::int8 AND w.reference > 0 \
-               AND ($7::int4 IS NULL OR EXISTS ( \
-                   SELECT 1 FROM items i \
-                   WHERE i.id = w.item_id AND i.class_id = $7 \
-                     AND ($8::int4 IS NULL OR i.subclass_id = $8))) \
          ) \
          SELECT t.item_id AS \"item_id!\", t.variant AS \"variant!\", \
                 t.reference AS \"reference!\", t.days AS \"days!\", \

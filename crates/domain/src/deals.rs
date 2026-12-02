@@ -470,12 +470,48 @@ mod tests {
         assert_eq!((d.quantity, d.capped_by_cost), (3, false), "only 3 are listed");
     }
 
+    fn taken(
+        cheapest: &[(i64, u32)],
+        cap: u32,
+        max_cost: Option<i64>,
+    ) -> Option<(u32, i64, i64, bool)> {
+        let levels: Vec<(Copper, u32)> = cheapest.iter().map(|&(p, q)| (Copper(p), q)).collect();
+        take_cheapest(&levels, i64::MAX, cap, max_cost.map(Copper))
+            .map(|t| (t.quantity, t.cost, t.last_price, t.capped_by_cost))
+    }
+
     #[test]
-    fn the_cost_cap_survives_huge_values() {
-        let input = DealInput { cheapest: vec![(Copper(i64::MAX / 2), 10)], ..base() };
-        let p = DealParams { min_discount: Bps::new(0).unwrap(), ..capped(i64::MAX) };
-        let wealthy = DealInput { reference_price: Copper(i64::MAX), ..input };
-        assert!(score(&wealthy, &p).is_none(), "overflow of the profit is no deal, not a panic");
+    fn a_budget_of_i64_max_takes_what_fits_without_overflowing() {
+        let near_max = i64::MAX - 1;
+        assert_eq!(
+            taken(&[(near_max, 3)], 20, Some(i64::MAX)),
+            Some((1, near_max, near_max, true)),
+            "one unit fits, the other two do not"
+        );
+        assert_eq!(
+            taken(&[(1, 5)], 20, Some(i64::MAX)),
+            Some((5, 5, 1, false)),
+            "a huge budget buys every listed unit"
+        );
+        assert!(taken(&[(near_max, 3)], 20, None).is_none(), "three such units overflow the cost");
+        assert!(taken(&[(i64::MAX, 2)], 20, Some(i64::MAX - 1)).is_none(), "not even one fits");
+    }
+
+    #[test]
+    fn a_cap_that_leaves_the_price_range_removes_the_deal() {
+        let min_650 =
+            filtered(DealFilter { price_min: Some(Copper(650)), ..DealFilter::default() });
+        assert_eq!(
+            score(&wide(), &min_650).unwrap().buy_up_to,
+            Copper(700),
+            "uncapped it pays 700"
+        );
+        let capped_min = filtered(DealFilter {
+            price_min: Some(Copper(650)),
+            max_cost: Some(Copper(6000)),
+            ..DealFilter::default()
+        });
+        assert!(score(&wide(), &capped_min).is_none(), "capped to 600 it is below the minimum");
     }
 
     #[test]

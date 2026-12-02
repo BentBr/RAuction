@@ -17,6 +17,8 @@ mod daily_fixtures;
 mod fixtures;
 #[path = "support/http.rs"]
 mod http;
+#[path = "../../persistence/tests/common/read_reset_fixtures.rs"]
+mod reset_fixtures;
 #[expect(dead_code, reason = "this file uses part of the shared fixtures")]
 #[path = "../../persistence/tests/common/read_ruleset_fixtures.rs"]
 mod ruleset_fixtures;
@@ -225,24 +227,31 @@ async fn invalid_filters_are_400_naming_the_parameter() {
 }
 
 #[actix_web::test]
-async fn each_filter_is_a_cache_entry_of_its_own() {
+async fn the_post_filters_reuse_the_cached_candidates_and_the_category_does_not() {
     let (db, state) = seeded(&fixed_clock()).await;
-    let queries = [
-        "",
-        "class=2",
-        "class=2&subclass=7",
-        "max_sold_per_day=60",
-        "price_min=1",
-        "price_max=900",
-        "max_cost=5000",
-    ];
+    assert_eq!(ids(&ok(&state, DEALS).await), vec![3, 1, 2], "scored on the first request");
+    // Without history a fresh candidate query finds nothing, so a result here came from memory.
+    reset_fixtures::clear_daily(&db).await;
 
-    for (index, query) in queries.iter().enumerate() {
-        ok(&state, &format!("{DEALS}?{query}")).await;
-        assert_eq!(state.deal_cache.len(), index + 1, "{query}");
+    for query in [
+        "max_cost=5000",
+        "max_cost=3000",
+        "max_sold_per_day=60",
+        "max_sold_per_day=70",
+        "price_min=1",
+        "price_min=2",
+        "price_max=900",
+        "price_max=901",
+        "max_share_bps=10000",
+    ] {
+        let body = ok(&state, &uri(query)).await;
+        assert!(!ids(&body).is_empty(), "{query}: the candidates are reused: {body}");
+        assert_eq!(state.deal_cache.len(), 1, "{query}");
     }
-    ok(&state, &format!("{DEALS}?class=2")).await;
-    assert_eq!(state.deal_cache.len(), queries.len(), "a repeated request reuses its entry");
+    assert!(ids(&ok(&state, &uri("class=2")).await).is_empty(), "a category queries again");
+    assert_eq!(state.deal_cache.len(), 2);
+    assert!(ids(&ok(&state, &uri("class=2&subclass=7")).await).is_empty());
+    assert_eq!(state.deal_cache.len(), 3, "and so does a subclass");
     db.teardown().await;
 }
 
