@@ -2,8 +2,20 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import { historyPoint } from '../helpers/fixtures'
-import { ALLIANCE, HISTORY, HORDE, ITEM, itemPage, NEUTRAL, THREE } from '../helpers/itemPage'
+import { historyPoint, salesPoint } from '../helpers/fixtures'
+import {
+    ALLIANCE,
+    chartData,
+    chartValues,
+    hasChart,
+    HISTORY,
+    HORDE,
+    ITEM,
+    itemPage,
+    NEUTRAL,
+    SALES,
+    THREE,
+} from '../helpers/itemPage'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
@@ -13,33 +25,29 @@ const { respond, callsTo, mountItem } = itemPage(get)
 type Page = Awaited<ReturnType<typeof mountItem>>['wrapper']
 
 const NOW = '2026-12-10T15:00:00Z'
+const T1 = '2026-12-10T10:00:00Z'
+const T2 = '2026-12-10T11:00:00Z'
+const T3 = '2026-12-10T12:00:00Z'
+const TIME_OF_DAY = /\d{1,2}:\d{2}/
 const dayAt = (date: number): string => `2026-12-${String(date).padStart(2, '0')}T00:00:00Z`
-/** One daily point per December day from `from` to `to`; the day of the month is its sold figure. */
-const daily = (from: number, to: number) =>
-    Array.from({ length: to - from + 1 }, (_, index) =>
-        historyPoint(dayAt(from + index), 1000, { estimated_sold: from + index }),
-    )
-/** Per-scan points of today, which carry no sold figure. */
-const scans = (price: number) => [
-    historyPoint('2026-12-10T10:00:00Z', price),
-    historyPoint('2026-12-10T11:00:00Z', price + 100),
-]
+/** Two scans of today with a price. */
+const scans = (price: number) => [historyPoint(T1, price), historyPoint(T2, price + 100)]
+/** The sales of the same two scans. */
+const scanSales = (first: number, second: number) => [salesPoint(T1, first), salesPoint(T2, second)]
+/** One daily sales point per December day from `from` to `to`; the day of the month is its sold figure. */
+const dailySales = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => salesPoint(dayAt(from + index), from + index))
+const dailyPrices = (from: number, to: number) =>
+    Array.from({ length: to - from + 1 }, (_, index) => historyPoint(dayAt(from + index), 1000))
+const down = () => new ApiError(503, { code: 'unavailable', message: 'down' })
 
-function chartData(wrapper: Page, kind: 'line' | 'bar') {
-    return JSON.parse(wrapper.get(`.chart-${kind}`).attributes('data-chart') ?? '{}') as {
-        labels: string[]
-        datasets: { data: (number | null)[]; backgroundColor?: string[] }[]
-    }
-}
-const bars = (wrapper: Page) => chartData(wrapper, 'bar').datasets.map((set) => set.data)
+const soldTable = (wrapper: Page) => wrapper.get('.sold-history table')
 const soldRows = (wrapper: Page) =>
-    wrapper
-        .findAll('table')
-        .find((table) => table.text().includes('Estimated units sold per day'))
-        ?.findAll('tbody th')
-        .map((row) => row.text()) ?? []
-const rangesOf = (house: number) =>
-    callsTo(HISTORY)
+    soldTable(wrapper)
+        .findAll('tbody th')
+        .map((row) => row.text())
+const rangesOf = (path: string, house = ALLIANCE) =>
+    callsTo(path)
         .filter((call) => call.params.path['house_id'] === house)
         .map((call) => call.params.query['range'])
 const click = (wrapper: Page, label: string) =>
@@ -47,8 +55,16 @@ const click = (wrapper: Page, label: string) =>
         .findAll('button')
         .find((button) => button.text() === label)
         ?.trigger('click')
+/** Answer the item, and one of the two history routes; the other one never answers. */
+function answerOnly(path: string, points: unknown[]): void {
+    get.mockImplementation((asked: string) => {
+        if (asked === ITEM) return Promise.resolve({ data: { data: THREE } })
+        if (asked === path) return Promise.resolve({ data: { data: points } })
+        return new Promise(() => undefined)
+    })
+}
 
-describe('ItemView estimated sales per day', () => {
+describe('ItemView estimated sales', () => {
     beforeEach(() => {
         get.mockReset()
         vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(NOW) })
@@ -57,157 +73,230 @@ describe('ItemView estimated sales per day', () => {
         vi.useRealTimers()
     })
 
-    it('shows the last seven UTC days of the month for a week, today included', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
+    it('draws the sales as lines per faction, like the prices', async () => {
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: scans(500), [HORDE]: scans(700) },
+            sales: { [ALLIANCE]: scanSales(0, 3), [HORDE]: scanSales(2, 0) },
+        })
         const { wrapper } = await mountItem()
-        expect(rangesOf(ALLIANCE)).toEqual(['week', 'month'])
-        expect(bars(wrapper)[0]).toEqual([4, 5, 6, 7, 8, 9, 10])
-        expect(chartData(wrapper, 'bar').labels).toHaveLength(7)
-        expect(wrapper.text()).toContain('Units sold per day (estimated)')
-    })
-
-    it('shows yesterday and today so far for a day', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
-        const { wrapper } = await mountItem('/items/42?range=day')
-        expect(rangesOf(ALLIANCE)).toEqual(['day', 'month'])
-        expect(bars(wrapper)[0]).toEqual([9, 10])
-        const rows = soldRows(wrapper)
-        expect(rows).toHaveLength(2)
-        expect(rows.map((row) => row.includes('today so far'))).toEqual([false, true])
-    })
-
-    it('draws the bar of today lighter in a week', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
-        const { wrapper } = await mountItem()
-        const fills = chartData(wrapper, 'bar').datasets[0]?.backgroundColor ?? []
-        expect(fills).toHaveLength(7)
-        expect(new Set(fills.slice(0, 6)).size).toBe(1)
-        expect(fills[6]).not.toBe(fills[0])
-        expect(soldRows(wrapper).map((row) => row.includes('today so far'))).toEqual([
-            ...Array<boolean>(6).fill(false),
-            true,
+        const sold = chartData(wrapper, 'sold')
+        expect(sold.datasets.map((set) => set.label)).toEqual(['Alliance', 'Horde', 'Blackwater'])
+        expect(chartValues(wrapper, 'sold')).toEqual([
+            [0, 3],
+            [2, 0],
+            [null, null],
         ])
+        expect(sold.datasets.map((set) => set.borderColor)).toEqual(
+            chartData(wrapper, 'price').datasets.map((set) => set.borderColor),
+        )
     })
 
-    it('gives the sold bars a day axis of their own, apart from the per-scan price axis', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(8, 10) } })
-        const { wrapper } = await mountItem()
-        const TIME_OF_DAY = /\d{1,2}:\d{2}/
-        expect(chartData(wrapper, 'line').labels).toHaveLength(2)
-        expect(chartData(wrapper, 'line').labels.every((label) => TIME_OF_DAY.test(label))).toBe(true)
-        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([500, 600])
-        expect(chartData(wrapper, 'bar').labels).toHaveLength(3)
-        expect(chartData(wrapper, 'bar').labels.some((label) => TIME_OF_DAY.test(label))).toBe(false)
+    it.each(['day', 'week', 'all'])('asks prices and sales for the range %s', async (range) => {
+        respond({ item: THREE })
+        await mountItem(`/items/42?range=${range}`)
+        for (const house of [ALLIANCE, HORDE, NEUTRAL]) {
+            expect(rangesOf(HISTORY, house)).toEqual([range])
+            expect(rangesOf(SALES, house)).toEqual([range])
+        }
+        expect(callsTo(SALES)[0]?.params).toEqual({
+            path: { house_id: ALLIANCE, item_id: 42 },
+            query: { variant: '', range },
+        })
     })
 
-    it('leaves a day without a row out and a faction without a row that day empty', async () => {
+    it('switches both charts when the range changes', async () => {
         respond({
             item: THREE,
             history: { [ALLIANCE]: scans(500) },
-            month: {
-                [ALLIANCE]: [...daily(5, 5), ...daily(8, 8), ...daily(10, 10)],
-                [HORDE]: daily(8, 8),
-            },
+            sales: { [ALLIANCE]: scanSales(1, 2) },
         })
         const { wrapper } = await mountItem()
-        expect(bars(wrapper)).toEqual([
-            [5, 8, 10],
-            [null, 8, null],
+        expect(wrapper.text()).toContain('Units sold per scan (estimated)')
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: dailyPrices(8, 10) },
+            sales: { [ALLIANCE]: dailySales(8, 10) },
+        })
+        await click(wrapper, 'All')
+        await vi.waitFor(() => {
+            expect(chartValues(wrapper, 'sold')[0]).toEqual([8, 9, 10])
+        })
+        await flushPromises()
+        expect(chartValues(wrapper, 'price')[0]).toEqual([1000, 1000, 1000])
+        expect(rangesOf(HISTORY)).toEqual(['week', 'all'])
+        expect(rangesOf(SALES)).toEqual(['week', 'all'])
+        expect(wrapper.text()).toContain('Units sold per day (estimated)')
+        await click(wrapper, 'Day')
+        await flushPromises()
+        expect(rangesOf(HISTORY)).toEqual(['week', 'all', 'day'])
+        expect(rangesOf(SALES)).toEqual(['week', 'all', 'day'])
+        expect(wrapper.text()).toContain('Units sold per scan (estimated)')
+    })
+
+    it('puts both charts on one time axis, with a point for a scan in which the variant sold out', async () => {
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: scans(500), [HORDE]: [historyPoint(T3, 900)] },
+            // At T3 the Alliance house lists the variant no more: it has a sales point and no price.
+            sales: { [ALLIANCE]: [...scanSales(0, 2), salesPoint(T3, 5)], [HORDE]: [salesPoint(T3, 1)] },
+        })
+        const { wrapper } = await mountItem()
+        const price = chartData(wrapper, 'price')
+        const sold = chartData(wrapper, 'sold')
+        expect(price.labels).toHaveLength(3)
+        expect(sold.labels).toEqual(price.labels)
+        expect(price.labels.every((label) => TIME_OF_DAY.test(label))).toBe(true)
+        expect(chartValues(wrapper, 'price')).toEqual([
+            [500, 600, null],
+            [null, null, 900],
+            [null, null, null],
+        ])
+        expect(chartValues(wrapper, 'sold')).toEqual([
+            [0, 2, 5],
+            [null, null, 1],
             [null, null, null],
         ])
     })
 
-    it('says so when the period has no estimated sales', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 3) } })
+    it('keeps the axis of the sales for a variant with sales and no price point in the range', async () => {
+        respond({ item: THREE, sales: { [ALLIANCE]: [salesPoint(T1, 4)] } })
+        const { wrapper } = await mountItem('/items/42?range=day')
+        expect(hasChart(wrapper, 'price')).toBe(false)
+        expect(wrapper.text()).toContain('No price history for this variant in the range yet.')
+        expect(chartValues(wrapper, 'sold')[0]).toEqual([4])
+        expect(wrapper.text()).not.toContain('No estimated sales')
+    })
+
+    it('says what a point is in the heading and names the block by it', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, sales: { [ALLIANCE]: scanSales(1, 2) } })
+        const { wrapper } = await mountItem('/items/42?range=day')
+        const block = wrapper.get('section.sold-history')
+        const heading = wrapper.get(`#${block.attributes('aria-labelledby') ?? ''}`)
+        expect(heading.element.tagName).toBe('H3')
+        expect(heading.text()).toBe('Units sold per scan (estimated)')
+        expect(block.attributes('aria-busy')).toBe('false')
+        expect(block.find('[role="progressbar"]').exists()).toBe(false)
+    })
+
+    it('gives the total per faction as text and lists no scans', async () => {
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: scans(500) },
+            sales: { [ALLIANCE]: scanSales(1200, 300), [HORDE]: scanSales(0, 0) },
+        })
         const { wrapper } = await mountItem()
-        expect(wrapper.find('.chart-line').exists()).toBe(true)
-        expect(wrapper.find('.chart-bar').exists()).toBe(false)
+        const table = soldTable(wrapper)
+        expect(table.text()).toContain('Estimated units sold in the range, per faction')
+        expect(soldRows(wrapper)).toEqual([])
+        expect(table.get('tfoot tr').text()).toBe('Total in range1,5000—')
+        expect(table.text()).not.toContain('today so far')
+    })
+
+    it('draws every stored day for all, on a date axis, and marks today as unfinished', async () => {
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: dailyPrices(8, 10) },
+            sales: { [ALLIANCE]: dailySales(8, 10), [HORDE]: dailySales(9, 9) },
+        })
+        const { wrapper } = await mountItem('/items/42?range=all')
+        expect(wrapper.text()).toContain('Units sold per day (estimated)')
+        expect(chartValues(wrapper, 'sold')).toEqual([
+            [8, 9, 10],
+            [null, 9, null],
+            [null, null, null],
+        ])
+        const sold = chartData(wrapper, 'sold')
+        expect(sold.labels).toEqual(chartData(wrapper, 'price').labels)
+        expect(sold.labels.some((label) => TIME_OF_DAY.test(label))).toBe(false)
+        const points = sold.datasets[0]?.pointBackgroundColor ?? []
+        expect(points[1]).toBe(points[0])
+        expect(points[2]).not.toBe(points[0])
+        expect(soldRows(wrapper).map((row) => row.includes('today so far'))).toEqual([false, false, true])
+        expect(soldTable(wrapper).get('tfoot tr').text()).toBe('Total in range279—')
+    })
+
+    it('does not mark the scans of today as unfinished', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, sales: { [ALLIANCE]: scanSales(1, 2) } })
+        const { wrapper } = await mountItem()
+        expect(new Set(chartData(wrapper, 'sold').datasets[0]?.pointBackgroundColor).size).toBe(1)
+    })
+
+    it('says so when the variant was listed and nothing sold', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, sales: { [ALLIANCE]: scanSales(0, 0) } })
+        const { wrapper } = await mountItem()
+        expect(hasChart(wrapper, 'price')).toBe(true)
+        expect(hasChart(wrapper, 'sold')).toBe(false)
+        expect(wrapper.get('.sold-history').text()).toContain('No estimated sales in this period.')
+    })
+
+    it('says so when the range has no sales point at all', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) } })
+        const { wrapper } = await mountItem()
+        expect(hasChart(wrapper, 'sold')).toBe(false)
         expect(wrapper.text()).toContain('No estimated sales in this period.')
+    })
+})
+
+describe('ItemView estimated sales while loading and after an error', () => {
+    beforeEach(() => {
+        get.mockReset()
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(NOW) })
+    })
+    afterEach(() => {
+        vi.useRealTimers()
     })
 
     it('draws the prices while the sales still load, without the empty text', async () => {
-        const answer = (path: string, options: { params: { query?: { range?: string } } }) => {
-            if (path === ITEM) return Promise.resolve({ data: { data: THREE } })
-            if (path === HISTORY && options.params.query?.range === 'week') {
-                return Promise.resolve({ data: { data: scans(500) } })
-            }
-            return new Promise(() => undefined)
-        }
-        get.mockImplementation(answer)
+        answerOnly(HISTORY, scans(500))
         const { wrapper } = await mountItem()
-        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([500, 600])
-        expect(wrapper.find('.history-charts--busy').exists()).toBe(false)
-        expect(wrapper.find('.chart-bar').exists()).toBe(false)
+        expect(chartValues(wrapper, 'price')[0]).toEqual([500, 600])
+        expect(wrapper.find('.price-history .history-charts--busy').exists()).toBe(false)
+        expect(wrapper.find('.price-history [role="progressbar"]').exists()).toBe(false)
+        expect(hasChart(wrapper, 'sold')).toBe(false)
         expect(wrapper.text()).not.toContain('No estimated sales')
         expect(wrapper.find('.sold-history [role="progressbar"]').exists()).toBe(true)
         expect(wrapper.get('.sold-history').attributes('aria-busy')).toBe('true')
     })
 
-    it('names the sold block by its heading and is not busy once the sales have arrived', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
+    it('does not hold the sales back while the prices still load', async () => {
+        answerOnly(SALES, scanSales(1, 2))
         const { wrapper } = await mountItem()
-        const block = wrapper.get('section.sold-history')
-        expect(block.attributes('aria-label')).toBeUndefined()
-        const heading = wrapper.get(`#${block.attributes('aria-labelledby') ?? ''}`)
-        expect(heading.element.tagName).toBe('H3')
-        expect(heading.text()).toBe('Units sold per day (estimated)')
-        expect(block.attributes('aria-busy')).toBe('false')
-        expect(block.find('[role="progressbar"]').exists()).toBe(false)
+        expect(hasChart(wrapper, 'price')).toBe(false)
+        expect(wrapper.text()).not.toContain('No price history')
+        expect(wrapper.find('.price-history [role="progressbar"]').exists()).toBe(true)
+        expect(chartValues(wrapper, 'sold')[0]).toEqual([1, 2])
+        expect(wrapper.get('.sold-history').attributes('aria-busy')).toBe('false')
     })
 
-    it('shows the sales of yesterday for an item with no price point in the range', async () => {
-        respond({ item: THREE, month: { [ALLIANCE]: daily(1, 9) } })
-        const { wrapper } = await mountItem('/items/42?range=day')
-        expect(wrapper.find('.chart-line').exists()).toBe(false)
-        expect(wrapper.text()).toContain('No price history for this variant in the range yet.')
-        expect(bars(wrapper)[0]).toEqual([9])
-        expect(wrapper.text()).not.toContain('No estimated sales')
-    })
-
-    it('shows the sales when every price request fails', async () => {
-        const down = new ApiError(503, { code: 'unavailable', message: 'down' })
+    it('shows the sales when every price request fails, and says the prices are missing', async () => {
         respond({
             item: THREE,
-            history: { [ALLIANCE]: down, [HORDE]: down, [NEUTRAL]: down },
-            month: { [ALLIANCE]: daily(1, 10), [HORDE]: [], [NEUTRAL]: [] },
+            history: { [ALLIANCE]: down(), [HORDE]: down(), [NEUTRAL]: down() },
+            sales: { [ALLIANCE]: scanSales(1, 2) },
         })
         const { wrapper } = await mountItem()
-        expect(wrapper.find('.chart-line').exists()).toBe(false)
-        expect(wrapper.findAll('[role="alert"]')).toHaveLength(3)
+        expect(hasChart(wrapper, 'price')).toBe(false)
+        expect(wrapper.findAll('.price-history [role="alert"]')).toHaveLength(3)
+        expect(wrapper.get('.price-history').text()).toContain('The price history could not be loaded.')
+        expect(wrapper.text()).not.toContain('No price history')
         expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(false)
-        expect(bars(wrapper)[0]).toEqual([4, 5, 6, 7, 8, 9, 10])
-    })
-
-    it('does not hold the sales back while the prices still load', async () => {
-        get.mockImplementation((path: string, options: { params: { query?: { range?: string } } }) => {
-            if (path === ITEM) return Promise.resolve({ data: { data: THREE } })
-            if (path === HISTORY && options.params.query?.range === 'month') {
-                return Promise.resolve({ data: { data: daily(1, 10) } })
-            }
-            return new Promise(() => undefined)
-        })
-        const { wrapper } = await mountItem()
-        expect(wrapper.find('.chart-line').exists()).toBe(false)
-        expect(bars(wrapper)[0]).toEqual([4, 5, 6, 7, 8, 9, 10])
-        expect(wrapper.get('.sold-history').attributes('aria-busy')).toBe('false')
+        expect(chartValues(wrapper, 'sold')[0]).toEqual([1, 2])
     })
 
     it('keeps the prices and the other factions when the sales of one faction fail, and retries them', async () => {
         respond({
             item: THREE,
             history: { [ALLIANCE]: scans(500), [HORDE]: scans(700) },
-            month: {
-                [ALLIANCE]: new ApiError(503, { code: 'unavailable', message: 'down' }),
-                [HORDE]: daily(9, 10),
-            },
+            sales: { [ALLIANCE]: down(), [HORDE]: scanSales(9, 10) },
         })
         const { wrapper } = await mountItem()
-        expect(chartData(wrapper, 'line').datasets.map((set) => set.data)).toEqual([
+        expect(chartValues(wrapper, 'price')).toEqual([
             [500, 600],
             [700, 800],
             [null, null],
         ])
-        expect(bars(wrapper)).toEqual([
+        expect(chartValues(wrapper, 'sold')).toEqual([
             [null, null],
             [9, 10],
             [null, null],
@@ -215,138 +304,109 @@ describe('ItemView estimated sales per day', () => {
         const alerts = wrapper.findAll('[role="alert"]')
         expect(alerts).toHaveLength(1)
         expect(alerts[0]?.text()).toContain('The service is unavailable')
-        expect(wrapper.text()).not.toContain('No estimated sales')
         // The alert stands in the sold block and says that it is the sales that are missing.
         expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(true)
         expect(wrapper.get('.sold-history').text()).toContain('The estimated sales could not be loaded.')
+        expect(wrapper.text()).not.toContain('The price history could not be loaded.')
+        expect(wrapper.text()).not.toContain('No estimated sales')
 
         respond({
             item: THREE,
             history: { [ALLIANCE]: scans(500), [HORDE]: scans(700) },
-            month: { [ALLIANCE]: daily(10, 10), [HORDE]: daily(9, 10) },
+            sales: { [ALLIANCE]: scanSales(0, 4), [HORDE]: scanSales(9, 10) },
         })
         await alerts[0]
             ?.findAll('button')
             .find((button) => button.text() === 'Retry')
             ?.trigger('click')
         await flushPromises()
-        expect(rangesOf(ALLIANCE)).toEqual(['week', 'month', 'month'])
-        expect(bars(wrapper)[0]).toEqual([null, 10])
+        expect(rangesOf(SALES)).toEqual(['week', 'week'])
+        expect(rangesOf(HISTORY)).toEqual(['week'])
+        expect(chartValues(wrapper, 'sold')[0]).toEqual([0, 4])
         expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     })
 
     it('shows only the errors when the sales of every faction fail', async () => {
-        const down = new ApiError(503, { code: 'unavailable', message: 'down' })
         respond({
             item: THREE,
             history: { [ALLIANCE]: scans(500) },
-            month: { [ALLIANCE]: down, [HORDE]: down, [NEUTRAL]: down },
+            sales: { [ALLIANCE]: down(), [HORDE]: down(), [NEUTRAL]: down() },
         })
         const { wrapper } = await mountItem()
-        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([500, 600])
-        expect(wrapper.findAll('[role="alert"]')).toHaveLength(3)
-        expect(wrapper.find('.chart-bar').exists()).toBe(false)
+        expect(chartValues(wrapper, 'price')[0]).toEqual([500, 600])
+        expect(wrapper.findAll('.sold-history [role="alert"]')).toHaveLength(3)
+        expect(hasChart(wrapper, 'sold')).toBe(false)
         expect(wrapper.text()).not.toContain('No estimated sales')
-    })
-})
-
-describe('ItemView estimated sales per day in a daily range', () => {
-    beforeEach(() => {
-        get.mockReset()
-        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse(NOW) })
-    })
-    afterEach(() => {
-        vi.useRealTimers()
-    })
-
-    it('draws every day of a month from the request the price lines make', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: daily(1, 10), [HORDE]: daily(9, 9) } })
-        const { wrapper } = await mountItem('/items/42?range=month')
-        expect(rangesOf(ALLIANCE)).toEqual(['month'])
-        expect(bars(wrapper)).toEqual([
-            [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
-            [null, null, null, null, null, null, null, null, 9, null],
-            Array<null>(10).fill(null),
-        ])
-        expect(chartData(wrapper, 'bar').labels).toEqual(chartData(wrapper, 'line').labels)
-        const fills = chartData(wrapper, 'bar').datasets[0]?.backgroundColor ?? []
-        expect(fills[9]).not.toBe(fills[8])
-        expect(soldRows(wrapper).map((row) => row.includes('today so far'))).toEqual([
-            ...Array<boolean>(9).fill(false),
-            true,
-        ])
-    })
-
-    it('draws a quarter and all uncut', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: daily(1, 10) } })
-        const quarter = await mountItem('/items/42?range=quarter')
-        expect(rangesOf(ALLIANCE)).toEqual(['quarter'])
-        expect(bars(quarter.wrapper)[0]).toHaveLength(10)
-        quarter.wrapper.unmount()
-        get.mockClear()
-        const all = await mountItem('/items/42?range=all')
-        expect(rangesOf(ALLIANCE)).toEqual(['all'])
-        expect(bars(all.wrapper)[0]).toHaveLength(10)
-    })
-
-    it('shows a failed faction once, with the price lines', async () => {
-        respond({
-            item: THREE,
-            history: { [ALLIANCE]: new ApiError(503, { code: 'unavailable', message: 'down' }), [HORDE]: daily(9, 10) },
-        })
-        const { wrapper } = await mountItem('/items/42?range=month')
-        expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-        expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(false)
-        expect(wrapper.text()).not.toContain('The estimated sales could not be loaded.')
-        expect(bars(wrapper)[1]).toEqual([9, 10])
     })
 
     it('does not claim there were no sales when a faction failed and the others have none', async () => {
-        respond({
-            item: THREE,
-            history: { [ALLIANCE]: new ApiError(503, { code: 'unavailable', message: 'down' }) },
-        })
-        const { wrapper } = await mountItem('/items/42?range=month')
+        respond({ item: THREE, sales: { [ALLIANCE]: down(), [HORDE]: scanSales(0, 0) } })
+        const { wrapper } = await mountItem('/items/42?range=all')
         expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
-        expect(wrapper.find('.chart-bar').exists()).toBe(false)
+        expect(hasChart(wrapper, 'sold')).toBe(false)
         expect(wrapper.text()).not.toContain('No estimated sales')
         expect(wrapper.text()).toContain('Units sold per day (estimated)')
     })
 
-    it('says so when the daily points carry no estimated sales', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: [historyPoint(dayAt(9), 1000)] } })
-        const { wrapper } = await mountItem('/items/42?range=month')
-        expect(wrapper.find('.chart-bar').exists()).toBe(false)
-        expect(wrapper.text()).toContain('No estimated sales in this period.')
-    })
-
-    it('draws the month of prices from the points the week already loaded for its sales', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
+    it('keeps the sold chart of the range before, dimmed, while another range loads', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, sales: { [ALLIANCE]: scanSales(1, 2) } })
         const { wrapper } = await mountItem()
-        await click(wrapper, 'Month')
+        get.mockReturnValue(new Promise(() => undefined))
+        await click(wrapper, 'All')
         await vi.waitFor(() => {
-            expect(chartData(wrapper, 'line').datasets[0]?.data).toHaveLength(10)
+            expect(wrapper.find('.sold-history .history-charts--busy').exists()).toBe(true)
         })
-        await flushPromises()
-        expect(bars(wrapper)[0]).toHaveLength(10)
-        expect(rangesOf(ALLIANCE)).toEqual(['week', 'month'])
+        expect(chartValues(wrapper, 'sold')[0]).toEqual([1, 2])
+        // The heading and the axis still describe the points on screen.
+        expect(wrapper.text()).toContain('Units sold per scan (estimated)')
+        expect(chartData(wrapper, 'sold').labels.every((label) => TIME_OF_DAY.test(label))).toBe(true)
+        expect(wrapper.text()).not.toContain('No estimated sales')
+    })
+})
+
+describe('ItemView history charts side by side', () => {
+    beforeEach(() => {
+        get.mockReset()
     })
 
-    it('cuts the month already loaded when the range changes to a week, without asking again', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
-        const { wrapper } = await mountItem('/items/42?range=month')
-        expect(bars(wrapper)[0]).toHaveLength(10)
-        await click(wrapper, 'Week')
-        await vi.waitFor(() => {
-            expect(bars(wrapper)[0]).toEqual([4, 5, 6, 7, 8, 9, 10])
-        })
+    interface Axis {
+        width: number
+    }
+    const fitOf = (wrapper: Page, index: number) =>
+        (
+            wrapper.findAllComponents({ name: 'line-stub' })[index]?.props('options') as {
+                scales: { y: { afterFit: (axis: Axis) => void } }
+            }
+        ).scales.y.afterFit
+    /** Lay a chart out with the width its own value labels need; gives the width the axis takes. */
+    function fit(wrapper: Page, index: number, needed: number): number {
+        const axis = { width: needed }
+        fitOf(wrapper, index)(axis)
+        return axis.width
+    }
+
+    it('gives the value axes of both charts the width of the wider one, so the points line up', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, sales: { [ALLIANCE]: scanSales(1, 2) } })
+        const { wrapper } = await mountItem()
+        expect(fit(wrapper, 0, 81.2)).toBe(82)
+        expect(fit(wrapper, 1, 30)).toBe(30)
         await flushPromises()
-        expect(rangesOf(ALLIANCE)).toEqual(['month', 'week'])
+        expect(fit(wrapper, 1, 30)).toBe(82)
+        expect(fit(wrapper, 0, 82)).toBe(82)
+    })
+
+    it('gives the room of the sold chart back when it is gone', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, sales: { [ALLIANCE]: scanSales(1, 2) } })
+        const { wrapper } = await mountItem()
+        fit(wrapper, 1, 120)
+        await flushPromises()
+        expect(fit(wrapper, 0, 60)).toBe(120)
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) } })
         await click(wrapper, 'Day')
         await vi.waitFor(() => {
-            expect(bars(wrapper)[0]).toEqual([9, 10])
+            expect(hasChart(wrapper, 'sold')).toBe(false)
         })
         await flushPromises()
-        expect(rangesOf(ALLIANCE)).toEqual(['month', 'week', 'day'])
+        expect(fit(wrapper, 0, 60)).toBe(60)
     })
 })

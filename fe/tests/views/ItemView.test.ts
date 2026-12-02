@@ -5,7 +5,7 @@ import { ApiError } from '@/api/errors'
 import ItemView from '@/views/ItemView.vue'
 import { mountApp, pageQuery, switchRuleset } from '../helpers/mount'
 import { factionDetail, rulesetItemDetail, variant } from '../helpers/fixtures'
-import { HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
+import { HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, SALES, THREE } from '../helpers/itemPage'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
@@ -50,12 +50,14 @@ describe('ItemView', () => {
         expect(cards[0]?.text()).toContain('No data for this auction house yet.')
         expect(cards[2]?.text()).toContain('Not listed')
         expect(wrapper.text()).not.toContain('Cheapest')
-        expect(
-            callsTo(HISTORY)
-                .map((call) => call.params.path['house_id'])
-                .sort(),
-            // The prices of the week and the daily points behind the sold bars, only of the houses that exist.
-        ).toEqual([HORDE, HORDE, NEUTRAL, NEUTRAL])
+        // The prices and the sales are asked only of the houses that exist.
+        for (const path of [HISTORY, SALES]) {
+            expect(
+                callsTo(path)
+                    .map((call) => call.params.path['house_id'])
+                    .sort(),
+            ).toEqual([HORDE, NEUTRAL])
+        }
     })
 
     it('shows the not known message with a link back for a 404', async () => {
@@ -208,7 +210,7 @@ describe('ItemView variants', () => {
         })
         await wrapper.findAll('[aria-label="Time range"] button')[2]?.trigger('click')
         await vi.waitFor(() => {
-            expect(router.currentRoute.value.fullPath).toBe('/items/2?ruleset=pvp&variant=b:5&range=month')
+            expect(router.currentRoute.value.fullPath).toBe('/items/2?ruleset=pvp&variant=b:5&range=all')
         })
     })
 

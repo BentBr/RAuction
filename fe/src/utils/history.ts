@@ -1,17 +1,23 @@
 import { FACTIONS, type FactionKey } from './faction'
 import { dateFormat } from './locale'
 
-/** The part of a history point the chart reads. */
-export interface HistoryPointLike {
+/** The part of a price point the chart reads. */
+export interface PricePointLike {
     /** RFC 3339 timestamp. */
     at: string
     min_price: number
     median_price: number
-    estimated_sold: number | null
 }
 
-/** The ranges a price history can be asked for (the contract's `HistoryRange`), shortest first. */
-export const HISTORY_RANGES = ['day', 'week', 'month', 'quarter', 'all'] as const
+/** The part of a sales point the chart reads. */
+export interface SalesPointLike {
+    /** RFC 3339 timestamp. */
+    at: string
+    estimated_sold: number
+}
+
+/** The ranges a history can be asked for (the contract's `HistoryRange`), shortest first. */
+export const HISTORY_RANGES = ['day', 'week', 'all'] as const
 export type HistoryRangeName = (typeof HISTORY_RANGES)[number]
 export const DEFAULT_RANGE: HistoryRangeName = 'week'
 
@@ -19,77 +25,95 @@ export const PRICE_METRICS = ['min', 'median'] as const
 export type PriceMetric = (typeof PRICE_METRICS)[number]
 export const DEFAULT_METRIC: PriceMetric = 'min'
 export type FactionSeries<T> = Record<FactionKey, T>
-type FactionPoints = Partial<Record<FactionKey, readonly HistoryPointLike[] | undefined>>
+type FactionPoints<Point> = Partial<Record<FactionKey, readonly Point[] | undefined>>
 
-/** The three factions' histories on one shared time axis; a faction without a point at a time has `null` there. */
+/**
+ * The prices and the estimated sales of the three factions on one shared time axis; a faction
+ * without a value at a time has `null` there.
+ */
 export interface HistorySeries {
     /** Timestamps in milliseconds, oldest first. */
     times: number[]
     price: FactionSeries<(number | null)[]>
-    /** Estimated units sold; `null` where the point carries none (no bar). */
+    /** Estimated units sold per point. */
     sold: FactionSeries<(number | null)[]>
 }
 
-function emptyColumns(): FactionSeries<(number | null)[]> {
-    return { alliance: [], horde: [], neutral: [] }
+/** Whether the points of a range are one per scan (with a time of day) and not one per UTC day. */
+export function isPerScan(range: HistoryRangeName): boolean {
+    return range !== 'all'
 }
 
 /**
- * Merge the histories of the three factions on their timestamps. Every faction is scanned at its
- * own moments, so the axis is the union of all timestamps and a faction has `null` where it has no
- * point. A faction that is missing or empty only gets `null`. Prices are the minimum or the
- * median per point, as chosen.
+ * The range the charts draw. While another range loads, the answers on screen are still those of
+ * the range before: that one is drawn until the first answer of the requested range is there, so
+ * points per scan and points per day never share an axis.
  */
-export function buildHistorySeries(points: FactionPoints, metric: PriceMetric): HistorySeries {
+export function shownRange(loaded: readonly HistoryRangeName[], requested: HistoryRangeName): HistoryRangeName {
+    return loaded.includes(requested) ? requested : (loaded[0] ?? requested)
+}
+
+/** The points by their time in ms; a point whose time cannot be read is dropped. */
+function byTime<Point extends { at: string }>(points: readonly Point[] | undefined): Map<number, Point> {
+    const map = new Map<number, Point>()
+    for (const point of points ?? []) {
+        const time = Date.parse(point.at)
+        if (!Number.isNaN(time)) map.set(time, point)
+    }
+    return map
+}
+
+/**
+ * Merge the price points and the sales points of the three factions on their timestamps. Every
+ * faction is scanned at its own moments, and a scan in which a variant sold out has a sales point
+ * but no price point, so the axis is the union of all timestamps of both kinds: the price chart
+ * and the sold chart then line up point for point. A value that is missing at a time is `null`.
+ * Prices are the minimum or the median per point, as chosen.
+ */
+export function buildHistorySeries(
+    prices: FactionPoints<PricePointLike>,
+    sales: FactionPoints<SalesPointLike>,
+    metric: PriceMetric,
+): HistorySeries {
     const parsed = FACTIONS.map((faction) => ({
         faction,
-        points: (points[faction] ?? []).map((point) => ({ ...point, time: Date.parse(point.at) })),
+        prices: byTime(prices[faction]),
+        sales: byTime(sales[faction]),
     }))
-    const times = [...new Set(parsed.flatMap(({ points: list }) => list.map(({ time }) => time)))]
-        .filter((time) => !Number.isNaN(time))
-        .sort((a, b) => a - b)
-    const series: HistorySeries = { times, price: emptyColumns(), sold: emptyColumns() }
-    for (const { faction, points: list } of parsed) {
-        const byTime = new Map(list.map((point) => [point.time, point]))
-        series.price[faction] = times.map((time) => {
-            const point = byTime.get(time)
+    const times = [...new Set(parsed.flatMap((entry) => [...entry.prices.keys(), ...entry.sales.keys()]))].sort(
+        (a, b) => a - b,
+    )
+    const series: HistorySeries = {
+        times,
+        price: { alliance: [], horde: [], neutral: [] },
+        sold: { alliance: [], horde: [], neutral: [] },
+    }
+    for (const entry of parsed) {
+        series.price[entry.faction] = times.map((time) => {
+            const point = entry.prices.get(time)
             return point === undefined ? null : metric === 'min' ? point.min_price : point.median_price
         })
-        series.sold[faction] = times.map((time) => byTime.get(time)?.estimated_sold ?? null)
+        series.sold[entry.faction] = times.map((time) => entry.sales.get(time)?.estimated_sold ?? null)
     }
     return series
 }
 
+/** Whether any faction has a value in these columns that `counts` accepts. */
+export function hasValue(
+    columns: FactionSeries<(number | null)[]>,
+    counts: (value: number) => boolean = () => true,
+): boolean {
+    return FACTIONS.some((faction) => columns[faction].some((value) => value !== null && counts(value)))
+}
+
+/** The sum of a column; `null` when it has no value. */
+export function sumColumn(values: readonly (number | null)[]): number | null {
+    const present = values.filter((value): value is number => value !== null)
+    return present.length === 0 ? null : present.reduce((sum, value) => sum + value, 0)
+}
+
 const DAY_MS = 86_400_000
 const utcDay = (timeMs: number): number => Math.floor(timeMs / DAY_MS)
-
-/**
- * Where the estimated sales of a range come from. Only daily points carry them, so the per-scan
- * ranges read the month of daily points and keep its last days: today and yesterday for a day,
- * the last seven UTC days for a week. A daily range is read as it is (`days` is `null`).
- */
-export function soldHistoryPlan(range: HistoryRangeName): { range: HistoryRangeName; days: number | null } {
-    switch (range) {
-        case 'day':
-            return { range: 'month', days: 2 }
-        case 'week':
-            return { range: 'month', days: 7 }
-        default:
-            return { range, days: null }
-    }
-}
-
-/**
- * The points of the last `days` UTC days up to and including the day of `nowMs`, in their order.
- * A day without a point stays absent; a point whose time cannot be read is dropped.
- */
-export function lastUtcDays<T extends { at: string }>(points: readonly T[], days: number, nowMs: number): T[] {
-    const today = utcDay(nowMs)
-    return points.filter((point) => {
-        const day = utcDay(Date.parse(point.at))
-        return day > today - days && day <= today
-    })
-}
 
 /** Whether a time (ms) lies on the same UTC day as `nowMs`: the day whose figures are still incomplete. */
 export function isCurrentUtcDay(timeMs: number, nowMs: number): boolean {

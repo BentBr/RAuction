@@ -14,6 +14,7 @@ import type {
     RulesetItem,
     RulesetItemDetail,
     RulesetMarket,
+    SalesPoint,
     Scan,
     Tooltip,
 } from '@/api/types'
@@ -182,7 +183,12 @@ export function rulesetItemDetail(
 
 /** A point of a price history at `at`. */
 export function historyPoint(at: string, minPrice: number, overrides: Partial<HistoryPoint> = {}): HistoryPoint {
-    return { at, min_price: minPrice, median_price: minPrice + 50, quantity: 10, estimated_sold: null, ...overrides }
+    return { at, min_price: minPrice, median_price: minPrice + 50, quantity: 10, ...overrides }
+}
+
+/** A point of a sales history at `at`: the estimated units sold in that scan or on that day. */
+export function salesPoint(at: string, sold: number): SalesPoint {
+    return { at, estimated_sold: sold }
 }
 
 /** An active listing. */

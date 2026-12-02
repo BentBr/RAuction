@@ -38,6 +38,7 @@ export type Category = Schemas['CategoryDto']
 export type Listing = Schemas['ListingDto']
 export type TimeLeft = Schemas['TimeLeft']
 export type HistoryPoint = Schemas['HistoryPointDto']
+export type SalesPoint = Schemas['SalesPointDto']
 export type HistoryRange = Complete<
     Known<Schemas['HistoryRange'], Member<typeof HISTORY_RANGES>>,
     Schemas['HistoryRange']
@@ -55,10 +56,10 @@ export type PageMeta = Schemas['PageMeta']
 export type ErrorBody = Schemas['ErrorBody']
 export type ErrorCode = Schemas['ErrorCode']
 
-/** The points of a price history with the range they were fetched for. */
-export interface History {
+/** The points of a price history or a sales history with the range they were fetched for. */
+export interface RangedPoints<Point> {
     range: HistoryRange
-    points: HistoryPoint[]
+    points: Point[]
 }
 
 /** A page of rows with the paging block of the list envelope. */
