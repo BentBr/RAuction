@@ -138,7 +138,7 @@ services:
 
     # The frontend: nginx serves the built app and proxies /api/ to the api service. The only
     # published port; bind it to a reverse proxy (default loopback only, HTTP_BIND=0.0.0.0 opens it).
-    # That proxy must forward the client's Accept-Encoding: the API compresses its answers by it.
+    # That proxy must forward the client's Accept-Encoding: answers are compressed by it.
     fe:
         image: ghcr.io/bentbr/rauction-fe:${RAUCTION_VERSION:-latest}
         logging: *logging

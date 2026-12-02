@@ -93,7 +93,7 @@ The running installation at https://rauction.slothlike.eu is deployed from `comp
 next to Postgres. It is independent of `compose.yaml`: no builds, no tooling services. The only
 published port is the frontend, on `${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}` (put a TLS-terminating
 reverse proxy in front of it, or set `HTTP_BIND=0.0.0.0`; the proxy must forward the client's `Accept-Encoding`,
-because the API picks zstd or gzip by it). The `api` service is not published: the
+because zstd or gzip is picked by it). The `api` service is not published: the
 `fe` service (nginx) proxies `/api/` to it as `api:8080` on the compose network, and it
 gets only the non-secret settings (never the Blizzard credentials). Put a `.env` next to it (see Configuration; at least
 `POSTGRES_PASSWORD`, `BNET_CLIENT_ID`, `BNET_CLIENT_SECRET`) and keep it out of git.
@@ -410,8 +410,12 @@ requests share one computation. Scoring, the sold, price and cost filters and th
 Compression: the API encodes every answer itself, also errors, the health answer and the OpenAPI document, as the
 request's `Accept-Encoding` asks: zstd or gzip (deflate too), the client's highest q-value first and zstd before gzip
 on a tie; without the header, or with only `identity` or encodings it does not offer (brotli), the body is sent
-as it is. There is no minimum size. Every answer carries `Vary: Accept-Encoding`. A proxy in front must forward
-the client's `Accept-Encoding` and must not compress an answer again.
+as it is. There is no minimum size. Every answer carries `Vary: Accept-Encoding`. That is what a client talking
+to the API host gets. Behind the frontend's nginx the work is split: for a client that accepts zstd nginx asks
+the API for zstd and passes the answer on untouched; for any other client it asks for no encoding and gzips the
+plain answer itself, at its own higher level and under its own rules (200, 403 and 404 answers of at least 256
+bytes), or sends it plain to a client that accepts neither. A proxy in front of that must forward the client's
+`Accept-Encoding` and must not compress an answer again.
 
 Security notes: the API has no authentication, so it binds to the compose network and is reached
 through the frontend's proxy or a reverse proxy, never published to the internet as it is. It connects
@@ -511,8 +515,8 @@ devices) and inline in an "Item details" panel on the item page. Node, pnpm and 
 Run `openapi-codegen` after `install` and after every change of `fe/openapi.json`. The frontend image
 (`.docker/fe/Dockerfile`) builds the app and serves it with nginx (`.docker/fe/nginx.conf`: single-page
 fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`, gzip for
-every text response of its own, with the build's text files compressed once at build time; the API's answers
-are passed on as the API encoded them).
+every text response including the API's JSON, with the build's text files compressed once at build time; for a
+client that accepts zstd the API is asked for zstd and its answer is passed on as it comes).
 Coverage must stay at 90 % for lines, statements, functions and branches (`./scripts/fe-coverage.sh run`).
 
 ## Tests
