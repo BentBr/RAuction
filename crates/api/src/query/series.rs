@@ -1,4 +1,4 @@
-//! Query strings of one item's listings and price history.
+//! Query strings of one item's listings and of its price and sales history.
 
 use rauction_domain::Variant;
 use rauction_domain::views::{HistoryRange, Page};
@@ -44,7 +44,7 @@ impl QueryParams for ListingsQuery {
     }
 }
 
-/// Query string of `GET /markets/{house_id}/items/{item_id}/history`.
+/// Query string of `GET /markets/{house_id}/items/{item_id}/history` and `.../sales`.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct HistoryQuery {
@@ -91,13 +91,9 @@ mod tests {
 
     #[test]
     fn every_range_and_a_variant_are_understood() {
-        for (name, range) in [
-            ("day", HistoryRange::Day),
-            ("week", HistoryRange::Week),
-            ("month", HistoryRange::Month),
-            ("quarter", HistoryRange::Quarter),
-            ("all", HistoryRange::All),
-        ] {
+        for (name, range) in
+            [("day", HistoryRange::Day), ("week", HistoryRange::Week), ("all", HistoryRange::All)]
+        {
             assert_eq!(history(&format!("range={name}")).unwrap().range, range, "{name}");
         }
         assert_eq!(history("variant=b%3A5%2C12742").unwrap().variant.as_str(), "b:5,12742");
@@ -115,7 +111,9 @@ mod tests {
 
     #[test]
     fn a_bad_range_or_a_long_variant_is_rejected() {
-        assert!(history("range=bogus").is_err(), "range");
+        for range in ["bogus", "month", "quarter", "Week", ""] {
+            assert!(history(&format!("range={range}")).is_err(), "range {range:?}");
+        }
         assert!(history(&format!("variant={}", "b".repeat(201))).is_err(), "variant");
     }
 }

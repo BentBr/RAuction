@@ -118,7 +118,7 @@ pub struct ListingRow {
     pub first_seen_at: OffsetDateTime,
 }
 
-/// How far back the price history reaches.
+/// How far back the price history and the sales history reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
@@ -127,28 +127,32 @@ pub enum HistoryRange {
     Day,
     /// The last 7 days, one point per scan.
     Week,
-    /// The last 30 days, one point per day.
-    Month,
-    /// The last 90 days, one point per day.
-    Quarter,
-    /// Every stored day: at most the daily retention (`RETENTION_ITEM_DAILY_DAYS`).
+    /// Every stored day, one point per day: at most the daily retention
+    /// (`RETENTION_ITEM_DAILY_DAYS`).
     All,
 }
 
 impl HistoryRange {
     /// Every range, shortest first.
-    pub const ALL: [Self; 5] = [Self::Day, Self::Week, Self::Month, Self::Quarter, Self::All];
+    pub const ALL: [Self; 3] = [Self::Day, Self::Week, Self::All];
 }
 
-/// One point of the price history. Per-scan points have no `sold_qty`; daily
-/// points carry the estimated units sold that day and their `at` is midnight UTC.
+/// One point of the price history: a scan, or a UTC day (`at` is its midnight)
+/// with the day's lowest and median price and average quantity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistoryPoint {
     pub at: OffsetDateTime,
     pub min_price: i64,
     pub median_price: i64,
     pub quantity: i64,
-    pub sold_qty: Option<i64>,
+}
+
+/// One point of the sales history: the estimated units sold in a scan, or in a
+/// UTC day (`at` is its midnight). A scan's `at` is the one its price point has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SalesPoint {
+    pub at: OffsetDateTime,
+    pub sold_qty: i64,
 }
 
 /// One stored scan of a house.

@@ -813,7 +813,7 @@
           "items"
         ],
         "summary": "The price history of one item and variant, oldest point first.",
-        "description": "`day` (24 hours) and `week` give one point per scan; `month` (30 days), `quarter`\n(90 days) and `all` give one point per UTC day at midnight; `all` is every stored day, so it\nreaches back no further than the daily retention (`RETENTION_ITEM_DAILY_DAYS`, 400 days by default). Only daily points carry\n`estimated_sold` (the estimated units sold that day); it is an estimate. The series is\nbounded by its range and is not paged; a known item with no points gives an empty list,\nan unknown item is 404.",
+        "description": "`day` (24 hours) and `week` (7 days) give one point per scan; `all` gives one point per UTC\nday at midnight for every stored day, so it reaches back no further than the daily retention\n(`RETENTION_ITEM_DAILY_DAYS`, 400 days by default). The estimated sales of the same ranges\nare the `sales` route. The series is bounded by its range and is not paged; a known item\nwith no points gives an empty list, an unknown item is 404.",
         "operationId": "item_history",
         "parameters": [
           {
@@ -986,6 +986,108 @@
           },
           "400": {
             "description": "A parameter is malformed or out of range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown market or item",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database cannot be reached or answered too slowly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/markets/{house_id}/items/{item_id}/sales": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "The estimated sales of one item and variant, oldest point first.",
+        "description": "The ranges are those of the price history and cover the same time. `day` (24 hours) and\n`week` (7 days) give one point per scan in which the item and variant was listed or had an\nestimated sale: `estimated_sold` is the units sold in that scan, 0 when it was listed and\nnothing sold. A scan in which it sold out and is no longer listed has a point here and none\nin the price history; a scan that has both carries the same `at` in both. `all` gives one\npoint per UTC day at midnight for every stored day, so it reaches back no further than the\ndaily retention (`RETENTION_ITEM_DAILY_DAYS`, 400 days by default); the current day is\nstill growing. Sales are estimated, not observed. The series is bounded by its range and is\nnot paged; a known item with no points gives an empty list, an unknown item is 404.",
+        "operationId": "item_sales",
+        "parameters": [
+          {
+            "name": "house_id",
+            "in": "path",
+            "description": "Blizzard auction house ID of the market (see `/markets`).",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "path",
+            "description": "Blizzard item ID.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "variant",
+            "in": "query",
+            "description": "Variant key as in the listings; empty or absent is the plain item, a key in the older\nform with a scaling modifier is read without it.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "range",
+            "in": "query",
+            "description": "How far back to look (default `week`).",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/HistoryRange"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The points of the range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A parameter is malformed",
             "content": {
               "application/json": {
                 "schema": {
@@ -2263,22 +2365,13 @@
           "at",
           "min_price",
           "median_price",
-          "quantity",
-          "estimated_sold"
+          "quantity"
         ],
         "properties": {
           "at": {
             "type": "string",
             "format": "date-time",
-            "description": "The time of the scan, or midnight UTC of the day for daily ranges."
-          },
-          "estimated_sold": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Estimated units sold that day; `null` for per-scan ranges (`day`, `week`). Sales are\nestimated, not observed."
+            "description": "The time of the scan, or midnight UTC of the day for the daily range."
           },
           "median_price": {
             "type": "integer",
@@ -2292,18 +2385,16 @@
           "quantity": {
             "type": "integer",
             "format": "int64",
-            "description": "Units listed (the day's average for daily ranges)."
+            "description": "Units listed (the day's average for the daily range)."
           }
         }
       },
       "HistoryRange": {
         "type": "string",
-        "description": "How far back the price history reaches.",
+        "description": "How far back the price history and the sales history reach.",
         "enum": [
           "day",
           "week",
-          "month",
-          "quarter",
           "all"
         ]
       },
@@ -3154,6 +3245,41 @@
           "spread"
         ]
       },
+      "SalesBody": {
+        "type": "object",
+        "description": "Envelope of the sales history.",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesPointDto"
+            }
+          }
+        }
+      },
+      "SalesPointDto": {
+        "type": "object",
+        "description": "One point of the sales history.",
+        "required": [
+          "at",
+          "estimated_sold"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The time of the scan (the `at` of the scan's price point), or midnight UTC of the day\nfor the daily range."
+          },
+          "estimated_sold": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Estimated units sold in that scan, or on that day for the daily range. Sales are\nestimated, not observed."
+          }
+        }
+      },
       "ScanDto": {
         "type": "object",
         "description": "One stored scan of a market.",
@@ -3657,7 +3783,7 @@
     },
     {
       "name": "items",
-      "description": "Items, listings and price history of a market"
+      "description": "Items, listings, price history and sales history of a market"
     },
     {
       "name": "deals",

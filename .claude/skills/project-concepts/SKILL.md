@@ -141,8 +141,8 @@ markets), `/rulesets/{key}/items` (one row per item with `alliance`, `horde` and
 and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants per faction), `/rulesets/{key}/deals` (the
 three markets' suggested buys merged, each with `faction` and `house_id`), `/markets` (listing counts and times
 per kind, `empty`, `ruleset`, `faction`), `/categories`, `/items/{item_id}/tooltip`, `/markets/{id}/items`, `.../items/{item_id}` (with
-variants), `.../listings`, `.../history`, `/markets/{id}/deals` and `/markets/{id}/scans` (listings, history and
-scans stay per market). Success is `{ data, meta? }` with
+variants), `.../listings`, `.../history`, `.../sales`, `/markets/{id}/deals` and `/markets/{id}/scans` (listings, history, sales and
+scans stay per market). History (price points) and sales (estimated units sold) take the same `range`: `day` and `week` are per scan, `all` is per UTC day over everything stored; a scan has the same time in both. Success is `{ data, meta? }` with
 `meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
 `{ error: { code, message, param? } }`. The item list has one row per item: the cheapest variant's
 price but quantity and sold per day over all variants. Sold per day in lists divides the units of the last 14 complete UTC days by the days among them on which the house has any data (deals use the item's own days). Suggested buys are scored in the API from

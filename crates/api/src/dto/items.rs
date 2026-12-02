@@ -1,4 +1,4 @@
-use rauction_domain::views::{HistoryPoint, ItemRow, ListingRow};
+use rauction_domain::views::{HistoryPoint, ItemRow, ListingRow, SalesPoint};
 use rauction_domain::{ItemId, TimeLeft};
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -179,18 +179,14 @@ impl From<ListingRow> for ListingDto {
 /// One point of the price history.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HistoryPointDto {
-    /// The time of the scan, or midnight UTC of the day for daily ranges.
+    /// The time of the scan, or midnight UTC of the day for the daily range.
     #[serde(with = "time::serde::rfc3339")]
     pub at: OffsetDateTime,
     /// The lowest unit price in copper.
     pub min_price: i64,
     pub median_price: i64,
-    /// Units listed (the day's average for daily ranges).
+    /// Units listed (the day's average for the daily range).
     pub quantity: i64,
-    /// Estimated units sold that day; `null` for per-scan ranges (`day`, `week`). Sales are
-    /// estimated, not observed.
-    #[schema(required = true)]
-    pub estimated_sold: Option<i64>,
 }
 
 impl From<HistoryPoint> for HistoryPointDto {
@@ -200,8 +196,25 @@ impl From<HistoryPoint> for HistoryPointDto {
             min_price: point.min_price,
             median_price: point.median_price,
             quantity: point.quantity,
-            estimated_sold: point.sold_qty,
         }
+    }
+}
+
+/// One point of the sales history.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SalesPointDto {
+    /// The time of the scan (the `at` of the scan's price point), or midnight UTC of the day
+    /// for the daily range.
+    #[serde(with = "time::serde::rfc3339")]
+    pub at: OffsetDateTime,
+    /// Estimated units sold in that scan, or on that day for the daily range. Sales are
+    /// estimated, not observed.
+    pub estimated_sold: i64,
+}
+
+impl From<SalesPoint> for SalesPointDto {
+    fn from(point: SalesPoint) -> Self {
+        Self { at: point.at, estimated_sold: point.sold_qty }
     }
 }
 

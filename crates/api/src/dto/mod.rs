@@ -14,7 +14,9 @@ mod variant_label;
 pub use categories::{CategoryDto, SubclassDto};
 pub use deals::{DealDto, DealSettingsDto, DealThresholdsDto};
 pub use health::{HealthDto, HealthStatus};
-pub use items::{HistoryPointDto, ItemDetailDto, ItemDto, ListingDto, VariantDto, display_name};
+pub use items::{
+    HistoryPointDto, ItemDetailDto, ItemDto, ListingDto, SalesPointDto, VariantDto, display_name,
+};
 pub use markets::{KindStatusDto, MarketDto, ScanTiming};
 pub use rulesets::{
     FactionDetailDto, FactionFiguresDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,

@@ -11,15 +11,15 @@ use crate::dto::{
     CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionFiguresDto,
     HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto, ItemTooltipDto,
     KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
-    RulesetItemDto, RulesetMarketDto, ScanDto, SubclassDto, TooltipDto, TooltipSetDto,
-    TooltipStatDto, VariantDto, VariantLabelDto,
+    RulesetItemDto, RulesetMarketDto, SalesPointDto, ScanDto, SubclassDto, TooltipDto,
+    TooltipSetDto, TooltipStatDto, VariantDto, VariantLabelDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
 use crate::query::{RulesetSortColumn, SortColumn};
 use crate::response::PageMeta;
 use crate::routes::{
-    categories, deals, health, history, items, listings, markets, ruleset_deals, rulesets, scans,
-    tooltip,
+    categories, deals, health, history, items, listings, markets, ruleset_deals, rulesets, sales,
+    scans, tooltip,
 };
 
 /// Aggregated `OpenAPI` document of the read-only API.
@@ -49,6 +49,7 @@ use crate::routes::{
         items::detail,
         listings::list_listings,
         history::item_history,
+        sales::item_sales,
         deals::list_deals,
         scans::list_scans,
         tooltip::item_tooltip_route,
@@ -60,11 +61,11 @@ use crate::routes::{
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
         HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
-        VariantDto, VariantLabelDto, Stat, ListingDto, TimeLeft, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
+        VariantDto, VariantLabelDto, Stat, ListingDto, TimeLeft, HistoryPointDto, SalesPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
         ScanFailure, ScanStatus, SnapshotKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,
-        history::HistoryBody, deals::DealListBody, scans::ScanListBody,
+        history::HistoryBody, sales::SalesBody, deals::DealListBody, scans::ScanListBody,
         ItemTooltipDto, TooltipDto, TooltipSetDto, TooltipSource, TooltipStatDto,
         tooltip::ItemTooltipBody,
     )),
@@ -73,7 +74,7 @@ use crate::routes::{
         (name = "markets", description = "Auction houses and their scan log"),
         (name = "rulesets", description = "Game rulesets with the three factions compared side by side"),
         (name = "categories", description = "Item classes"),
-        (name = "items", description = "Items, listings and price history of a market"),
+        (name = "items", description = "Items, listings, price history and sales history of a market"),
         (name = "deals", description = "Suggested buys of a market or a ruleset"),
     )
 )]
@@ -96,6 +97,7 @@ mod tests {
             "/api/v1/markets/{house_id}/items/{item_id}",
             "/api/v1/markets/{house_id}/items/{item_id}/listings",
             "/api/v1/markets/{house_id}/items/{item_id}/history",
+            "/api/v1/markets/{house_id}/items/{item_id}/sales",
             "/api/v1/markets/{house_id}/deals",
             "/api/v1/markets/{house_id}/scans",
             "/api/v1/items/{item_id}/tooltip",
@@ -195,7 +197,6 @@ mod tests {
             ("ItemDetailDto", vec!["quality", "class_id", "subclass_id", "icon_url", "min_price"]),
             ("VariantDto", vec!["min_price", "variant_label"]),
             ("ListingDto", vec!["bid"]),
-            ("HistoryPointDto", vec!["estimated_sold"]),
             ("HealthDto", vec!["last_check_age_seconds", "last_scan_age_seconds"]),
             ("KindStatusDto", vec!["last_checked_at", "last_modified_at", "next_expected_at"]),
             ("RulesetDto", vec!["last_scan_at", "next_expected_at"]),
