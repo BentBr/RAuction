@@ -38,6 +38,9 @@ pub struct DealDto {
     pub estimated_sold_per_day: u32,
     /// Days with data in the window.
     pub days: u16,
+    /// `true` when `quantity` was reduced to stay within the request's `max_cost`; `cost` and
+    /// `expected_profit` are those of the reduced quantity.
+    pub capped_by_cost: bool,
 }
 
 impl DealDto {
@@ -58,12 +61,15 @@ impl DealDto {
             reference_price: deal.reference_price.0,
             estimated_sold_per_day: deal.sold_per_day,
             days: deal.days,
+            capped_by_cost: deal.capped_by_cost,
         }
     }
 }
 
-/// The five thresholds of the suggested buys. The auction house cut is not one of them: it is
-/// not a request setting.
+/// The five thresholds of the suggested buys and the optional filters.
+///
+/// The auction house cut is not one of them: it is not a request setting. The filters are
+/// `null` when not given and in the server defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 pub struct DealThresholdsDto {
     /// Cheap listings are at or below the reference price minus this share, in basis points.
@@ -77,11 +83,36 @@ pub struct DealThresholdsDto {
     pub window_days: u32,
     /// Days of history an item needs.
     pub min_days: u32,
+    /// Only items of this item class.
+    #[schema(required = true)]
+    pub class: Option<i32>,
+    /// Only items of this subclass.
+    #[schema(required = true)]
+    pub subclass: Option<i32>,
+    /// Maximum estimated units sold per day.
+    #[schema(required = true)]
+    pub max_sold_per_day: Option<u32>,
+    /// Lowest unit price to pay, in copper.
+    #[schema(required = true)]
+    pub price_min: Option<i64>,
+    /// Highest unit price to pay, in copper.
+    #[schema(required = true)]
+    pub price_max: Option<i64>,
+    /// The most one deal may cost, in copper.
+    #[schema(required = true)]
+    pub max_cost: Option<i64>,
 }
 
 impl From<&DealParams> for DealThresholdsDto {
     fn from(params: &DealParams) -> Self {
+        let filter = &params.filter;
         Self {
+            class: filter.class_id,
+            subclass: filter.subclass_id,
+            max_sold_per_day: filter.max_sold_per_day,
+            price_min: filter.price_min.map(|c| c.0),
+            price_max: filter.price_max.map(|c| c.0),
+            max_cost: filter.max_cost.map(|c| c.0),
             min_discount_bps: params.min_discount.get(),
             min_sold_per_day: params.min_sold_per_day,
             max_share_bps: params.max_share.get(),
@@ -94,6 +125,12 @@ impl From<&DealParams> for DealThresholdsDto {
 impl From<&DealSettings> for DealThresholdsDto {
     fn from(settings: &DealSettings) -> Self {
         Self {
+            class: None,
+            subclass: None,
+            max_sold_per_day: None,
+            price_min: None,
+            price_max: None,
+            max_cost: None,
             min_discount_bps: settings.min_discount_bps,
             min_sold_per_day: settings.min_sold_per_day,
             max_share_bps: settings.max_share_bps,

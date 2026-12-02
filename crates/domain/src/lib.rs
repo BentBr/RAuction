@@ -24,7 +24,7 @@ pub use catalogue::{
     CatalogueItem, CatalogueSource, ItemClass, LOOKUP_RETRY_DAYS, NameSource, ResolvedItem,
 };
 pub use clock::{Clock, FixedClock, SystemClock};
-pub use deals::{Deal, DealInput, DealParams, ah_cut_for, deal_order, rank, score};
+pub use deals::{Deal, DealFilter, DealInput, DealParams, ah_cut_for, deal_order, rank, score};
 pub use failure::{FailureKind, NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};
 pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};

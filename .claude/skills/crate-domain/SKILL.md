@@ -49,7 +49,11 @@ regime: `rust-foundations`.
   while price is at or below the threshold (boundary inclusive), taking units until the cap
   `floor(sold_per_day * max_share)`; `buy_up_to` is the price of the last unit taken; profit =
   quantity times `reference.apply_bps(10 000 - ah_cut)` minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). `None` for too few days, too low
-  sold per day, no cheap listing, cap 0, no positive profit or overflow. `rank` sorts by expected
+  sold per day, no cheap listing, cap 0, no positive profit or overflow. `DealParams.filter` (`DealFilter`,
+  all optional, default none) narrows further: `max_sold_per_day` (inclusive), `price_min`/`price_max` on the
+  final `buy_up_to` (after the cost cap), and `max_cost`: `take_cheapest` also limits each listing level to what the
+  remaining budget buys (integer division), stops at the first level it cuts and sets `Deal.capped_by_cost`; a budget
+  that buys no unit is no deal. `class_id`/`subclass_id` are read by persistence, not by `score`. `rank` sorts by expected
   profit descending, then item ID ascending.
 - Repository-style I/O stays behind a trait here and is implemented elsewhere; add the trait method
   first. Traits that cross threads are `async` via `async-trait` and `Send + Sync`.

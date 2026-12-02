@@ -4,16 +4,21 @@ import { useI18n } from 'vue-i18n'
 
 import type { DealRejection } from '@/api/dealRejection'
 import type { DealThresholds } from '@/api/types'
+import CopperInput from '@/components/common/CopperInput.vue'
 import DigitsField from '@/components/common/DigitsField.vue'
+import FilterGroup from '@/components/common/FilterGroup.vue'
 import DealSettingsSummary from './DealSettingsSummary.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
+import { formatCount } from '@/utils/number'
 import { readStorage, writeStorage } from '@/utils/safeStorage'
 import {
+    type DealAmountField,
     type DealField,
     type DealFieldError,
     DEAL_FIELD_SPECS,
-    DEAL_FIELDS,
+    DEAL_NUMBER_FIELDS,
     defaultText,
+    fieldValue,
     hasDealSettings,
     MAX_FIELD_LENGTH,
 } from '@/utils/dealSettings'
@@ -30,7 +35,7 @@ import {
 const props = defineProps<{ rejection: DealRejection | null; defaults: DealThresholds | null }>()
 const COLLAPSED_KEY = 'rauction.dealSettingsCollapsed'
 const { t } = useI18n()
-const { settings, errors, setField, resetSettings } = useDealFilters(() => props.defaults)
+const { settings, errors, setField, setAmount, resetSettings } = useDealFilters(() => props.defaults)
 
 const collapsed = ref(readStorage(COLLAPSED_KEY) === 'true')
 const forcedOpen = computed(() => Object.keys(errors.value).length > 0 || props.rejection !== null)
@@ -50,6 +55,10 @@ function orderText(kind: DealFieldError): string {
     switch (kind) {
         case 'range':
             return ''
+        case 'belowMinSold':
+            return t('deals.settings.belowMinSold')
+        case 'priceOrder':
+            return t('deals.settings.priceOrder')
         case 'order':
             return t('deals.settings.orderError')
         case 'overDefaultWindow':
@@ -67,29 +76,40 @@ function orderText(kind: DealFieldError): string {
     }
 }
 
-const placeholder = (field: DealField): string =>
-    props.defaults === null
+/** The hint of an empty field: the server default, or "no limit" for a field without one. */
+function placeholder(field: DealField): string {
+    if (field === 'maxSold') return t('deals.settings.noLimit')
+    return props.defaults === null
         ? t('deals.settings.placeholder')
         : t('deals.settings.placeholderValue', { value: defaultText(field, props.defaults) })
+}
 
-const fields = computed(() =>
-    DEAL_FIELDS.map((field) => {
-        const kind = errors.value[field]
-        const { min, max } = DEAL_FIELD_SPECS[field]
-        const rejected = props.rejection !== null && 'field' in props.rejection && props.rejection.field === field
-        return {
-            field,
-            error:
-                kind === 'range'
-                    ? [t('deals.settings.rangeError', { min, max })]
-                    : kind !== undefined
-                      ? [orderText(kind)]
-                      : rejected
-                        ? [t('deals.settings.rejectedValue')]
-                        : [],
-        }
-    }),
-)
+/** The messages of a field: the range, what contradicts the other fields, or the server's rejection. */
+function errorsOf(field: DealField): string[] {
+    const kind = errors.value[field]
+    const { min, max } = DEAL_FIELD_SPECS[field]
+    const rejected = props.rejection !== null && 'field' in props.rejection && props.rejection.field === field
+    if (kind === 'range') return [t('deals.settings.rangeError', { min, max })]
+    if (kind !== undefined) return [orderText(kind)]
+    return rejected ? [t('deals.settings.rejectedValue')] : []
+}
+
+const numberFields = computed(() => DEAL_NUMBER_FIELDS.map((field) => ({ field, error: errorsOf(field) })))
+
+/** An amount field's messages; its range is in copper, which is what the amount input cannot go outside of. */
+function amountErrors(field: DealAmountField): string[] {
+    return errors.value[field] === 'range'
+        ? [
+              t('deals.settings.amountError', {
+                  min: formatCount(DEAL_FIELD_SPECS[field].min),
+                  max: formatCount(DEAL_FIELD_SPECS[field].max),
+              }),
+          ]
+        : errorsOf(field)
+}
+
+/** The copper an amount field holds (nothing for unset or unusable text, which shows its error). */
+const amountOf = (field: DealAmountField): number | null => fieldValue(settings.value, field)
 </script>
 
 <template>
@@ -103,7 +123,7 @@ const fields = computed(() =>
                 <p class="text-body-2 text-medium-emphasis mb-3">{{ t('deals.settings.defaultsHint') }}</p>
                 <div class="deal-settings">
                     <DigitsField
-                        v-for="{ field, error } in fields"
+                        v-for="{ field, error } in numberFields"
                         :key="field"
                         :model-value="settings[field]"
                         :label="t(`deals.settings.${field}`)"
@@ -115,6 +135,28 @@ const fields = computed(() =>
                         variant="outlined"
                         hide-details="auto"
                         @update:model-value="setField(field, $event)"
+                    />
+                    <FilterGroup :label="t('deals.settings.priceGroup')" class="deal-settings__price">
+                        <CopperInput
+                            :model-value="amountOf('priceMin')"
+                            :label="t('deals.settings.from')"
+                            :aria-label="t('deals.settings.priceMin')"
+                            :error-messages="amountErrors('priceMin')"
+                            @update:model-value="setAmount('priceMin', $event)"
+                        />
+                        <CopperInput
+                            :model-value="amountOf('priceMax')"
+                            :label="t('deals.settings.to')"
+                            :aria-label="t('deals.settings.priceMax')"
+                            :error-messages="amountErrors('priceMax')"
+                            @update:model-value="setAmount('priceMax', $event)"
+                        />
+                    </FilterGroup>
+                    <CopperInput
+                        :model-value="amountOf('maxCost')"
+                        :label="t('deals.settings.maxCost')"
+                        :error-messages="amountErrors('maxCost')"
+                        @update:model-value="setAmount('maxCost', $event)"
                     />
                     <v-alert
                         v-if="rejection !== null && 'text' in rejection"
@@ -138,6 +180,14 @@ const fields = computed(() =>
 }
 .deal-settings__server {
     grid-column: 1 / -1;
+}
+.deal-settings__price {
+    grid-column: span 2;
+}
+@media (max-width: 599px) {
+    .deal-settings__price {
+        grid-column: auto;
+    }
 }
 .deal-settings {
     display: grid;

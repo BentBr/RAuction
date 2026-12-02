@@ -242,10 +242,11 @@ describe('DealsView filters', () => {
         const { wrapper } = await mountDeals()
         const panel = wrapper.get('.v-expansion-panel')
         expect(panel.classes()).toContain('v-expansion-panel--active')
-        const inputs = wrapper.findAll('.deal-settings input')
+        const inputs = wrapper.findAll('.deal-settings .v-text-field input')
         expect(inputs.map((input) => input.attributes('placeholder'))).toEqual([
             'Default: 25',
             'Default: 20',
+            'No limit',
             'Default: 20',
             'Default: 14',
             'Default: 5',

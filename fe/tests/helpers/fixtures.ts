@@ -213,6 +213,7 @@ export function rulesetDeal(id: number, overrides: Partial<RulesetDeal> = {}): R
         reference_price: 10000,
         estimated_sold_per_day: 40,
         days: 9,
+        capped_by_cost: false,
         faction: 'alliance',
         house_id: 110,
         ...overrides,
@@ -226,6 +227,12 @@ export const DEAL_DEFAULTS: DealThresholds = {
     max_share_bps: 2000,
     window_days: 14,
     min_days: 5,
+    class: null,
+    subclass: null,
+    max_sold_per_day: null,
+    price_min: null,
+    price_max: null,
+    max_cost: null,
 }
 
 /** The `settings` block of a deals response: the defaults applied as they are. */
