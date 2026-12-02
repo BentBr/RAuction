@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.1.6](https://github.com/BentBr/RAuction/compare/rauction-v0.1.5...rauction-v0.1.6) (2026-12-02)
+
+
+### Features
+
+* **fe:** link the source code in the footer ([#17](https://github.com/BentBr/RAuction/issues/17)) ([e64d58a](https://github.com/BentBr/RAuction/commit/e64d58a80fef2afda522b51546a7430a5f12cb0acec54e2a131f1f315449f3a2))
+* **fe:** show the sold-per-day history in every range ([#22](https://github.com/BentBr/RAuction/issues/22)) ([96b3433](https://github.com/BentBr/RAuction/commit/96b3433a89bab9216269154533bf5f7af45ca660f55a2c7065deb21152004707))
+* more filters on the suggested buys ([#20](https://github.com/BentBr/RAuction/issues/20)) ([f2487a2](https://github.com/BentBr/RAuction/commit/f2487a24e93978fd4152fa9a83cd530abe8d7ab6a442563ba045a4d7f4438233))
+* one variant per random suffix, like the game ([#21](https://github.com/BentBr/RAuction/issues/21)) ([6e8467c](https://github.com/BentBr/RAuction/commit/6e8467cb04323a746b7a7809f38b3ba8128d42671f4a5586a236d2bc8358eb8f))
+* scan the Hardcore houses by default ([#18](https://github.com/BentBr/RAuction/issues/18)) ([c613521](https://github.com/BentBr/RAuction/commit/c613521c335164585cf5d0ca32bd076dbf50831824e47df0ba28a1112169f047))
+
+
+### Bug Fixes
+
+* **fe:** align the deal settings fields ([#25](https://github.com/BentBr/RAuction/issues/25)) ([83e1835](https://github.com/BentBr/RAuction/commit/83e183574b3966162fe5703567b79a15904b7a540a537241bf66e9a239261115))
+
+
+### Performance Improvements
+
+* **api:** compress responses with zstd or gzip ([#26](https://github.com/BentBr/RAuction/issues/26)) ([ec70b8e](https://github.com/BentBr/RAuction/commit/ec70b8e3cf64251dc0a748d7674b97d089143e5b0410a836fb35d8af6175fa9e))
+* **fe:** compress every text response and ship precompressed assets ([#16](https://github.com/BentBr/RAuction/issues/16)) ([daaa220](https://github.com/BentBr/RAuction/commit/daaa2205e8c4fbc05b4f7881df5a25651f2cd0189cdf6a8e12e2027a94faacd8))
+
 ## [0.1.5](https://github.com/BentBr/RAuction/compare/rauction-v0.1.4...rauction-v0.1.5) (2026-12-01)
 
 
