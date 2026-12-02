@@ -34,7 +34,8 @@ pub async fn rulesets(db: &Db) -> Result<Vec<RulesetRow>, PersistenceError> {
 /// The houses of the ruleset `ruleset` by faction; `None` for a key no stored market names.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure, [`PersistenceError::UnknownStored`] for a
+/// stored faction outside its set.
 pub async fn ruleset_houses(
     db: &Db,
     ruleset: &str,

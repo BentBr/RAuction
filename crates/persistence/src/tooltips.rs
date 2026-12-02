@@ -72,7 +72,8 @@ fn held_result(
 ///
 /// # Errors
 /// [`PersistenceError::Json`] when the tooltip cannot be encoded,
-/// [`PersistenceError::Sqlx`] on database failure (also an item without an `items` row).
+/// [`PersistenceError::Sqlx`] on database failure (also an item without an `items` row),
+/// [`PersistenceError::UnknownStored`] for a stored held-back result outside its set.
 pub async fn upsert_tooltip(
     pool: &PgPool,
     item: ItemId,

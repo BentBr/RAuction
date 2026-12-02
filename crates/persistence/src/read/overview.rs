@@ -11,7 +11,8 @@ use crate::pool::Db;
 /// scan per kind (0 without one) and the recorded check and modified times.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure, [`PersistenceError::UnknownStored`] for a
+/// stored faction outside its set.
 pub async fn markets_overview(db: &Db) -> Result<Vec<MarketOverview>, PersistenceError> {
     overview(db, false).await
 }

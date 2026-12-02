@@ -79,7 +79,8 @@ pub async fn assign_sets(
 /// All markets ordered by house ID.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure, [`PersistenceError::UnknownStored`] for a
+/// stored faction outside its set.
 pub async fn list(pool: &PgPool) -> Result<Vec<MarketRow>, PersistenceError> {
     let rows = sqlx::query!(
         "SELECT house_id, name, ruleset, faction, items_checked_at, items_modified_at, \

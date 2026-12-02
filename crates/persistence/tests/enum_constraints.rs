@@ -16,8 +16,10 @@ use rauction_domain::{
     TimeLeft, TooltipSource, Variant,
 };
 use rauction_persistence::lookup_failures::LookupPass;
+use rauction_persistence::tooltips::upsert_tooltip;
 use rauction_persistence::{Db, PersistenceError, SalesCause, markets, read};
 use sqlx::PgPool;
+use time::macros::datetime;
 
 /// The name and the listed values of the one CHECK constraint that limits `column` of `table`
 /// to a list of texts.
@@ -149,5 +151,31 @@ async fn a_read_refuses_stored_text_outside_the_set() {
         "listings.time_left",
         "FOREVER",
     );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn storing_a_tooltip_refuses_a_held_back_result_outside_the_set() {
+    let db = TestDb::new().await;
+    lift(&db.pool, "item_tooltips", "downgrade_to").await;
+    sqlx::query(
+        "INSERT INTO items (id, name, quality, class_id, subclass_id, level, required_level, \
+                            icon_url, synced_at) \
+         VALUES (7, 'Helm', 'COMMON', 0, 0, 1, 1, '', '2026-11-30T10:00:00Z')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO item_tooltips (item_id, fetched_at, downgrade_to, downgrade_seen_at) \
+         VALUES (7, '2026-11-30T10:00:00Z', 'retail', '2026-11-30T10:00:00Z')",
+    )
+    .execute(&db.pool)
+    .await
+    .unwrap();
+
+    let result = upsert_tooltip(&db.pool, ItemId(7), None, datetime!(2026-11-30 11:00 UTC)).await;
+
+    assert_unknown(result, "item_tooltips.downgrade_to", "retail");
     db.teardown().await;
 }
