@@ -5,6 +5,7 @@ import type { DealThresholds, RulesetDeal } from '@/api/types'
 import DealsView from '@/views/DealsView.vue'
 
 import { DEAL_DEFAULTS, DEAL_SETTINGS } from './fixtures'
+import { CATEGORIES } from './itemsList'
 import { mountApp, withRuleset } from './mount'
 
 export const DEALS = '/api/v1/rulesets/{key}/deals'
@@ -18,9 +19,13 @@ export function dealsBody(deals: RulesetDeal[], total = deals.length, defaults: 
     }
 }
 
-/** Answer every call of the mocked client with the given deals. */
+/** Answer the categories with `CATEGORIES` and every other call of the mocked client with the given deals. */
 export function respondDeals(get: Mock, deals: RulesetDeal[], total = deals.length): void {
-    get.mockResolvedValue({ data: dealsBody(deals, total) })
+    get.mockImplementation((path: string) =>
+        path === '/api/v1/categories'
+            ? Promise.resolve({ data: { data: CATEGORIES, meta: { page: 1, size: 100, total: CATEGORIES.length } } })
+            : Promise.resolve({ data: dealsBody(deals, total) }),
+    )
 }
 
 type DealCall = { params: { path: { key: string }; query: Record<string, unknown> } }

@@ -11,7 +11,7 @@ const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
 
 const placeholders = (wrapper: Awaited<ReturnType<typeof mountDealsPage>>['wrapper']): (string | undefined)[] =>
-    wrapper.findAll('.deal-settings input').map((input) => input.attributes('placeholder'))
+    wrapper.findAll('.deal-settings .v-text-field input').map((input) => input.attributes('placeholder'))
 
 describe('DealsView default values', () => {
     beforeEach(() => {
@@ -27,7 +27,7 @@ describe('DealsView default values', () => {
     it('keeps the placeholder neutral until the first response arrives', async () => {
         get.mockReturnValue(new Promise(() => {}))
         const { wrapper } = await mountDealsPage()
-        expect(placeholders(wrapper)).toEqual(['Default', 'Default', 'Default', 'Default', 'Default'])
+        expect(placeholders(wrapper)).toEqual(['Default', 'Default', 'No limit', 'Default', 'Default', 'Default'])
     })
 
     it('shows a default that is not a whole percent with one decimal', async () => {
@@ -35,7 +35,7 @@ describe('DealsView default values', () => {
             data: dealsBody([rulesetDeal(1)], 1, { ...DEAL_DEFAULTS, min_discount_bps: 2550, max_share_bps: 1999 }),
         })
         const { wrapper } = await mountDealsPage()
-        expect(placeholders(wrapper).slice(0, 3)).toEqual(['Default: 25.5', 'Default: 20', 'Default: 20'])
+        expect(placeholders(wrapper).slice(0, 4)).toEqual(['Default: 25.5', 'Default: 20', 'No limit', 'Default: 20'])
     })
 
     it('keeps the defaults while a changed setting loads its rows', async () => {

@@ -29,12 +29,20 @@ async function focusHeading(): Promise<void> {
 // The defaults are loaded on their own, so they are known whatever the filtered request does.
 const defaultsQuery = useDealDefaults(activeRuleset)
 const defaults = computed(() => defaultsQuery.data.value ?? null)
-const { faction, settings } = useDealFilters(defaults)
+const { faction, classId, subclassId, settings } = useDealFilters(defaults)
 
-// A lone days value is judged against the other one's default: no request until the defaults are known.
+// A value judged against a server default (a lone days value, a maximum sold without a minimum): no request until the defaults are known.
 const holding = computed(() => defaultsQuery.isPending.value && needsDealDefaults(settings.value))
 const query = computed(() =>
-    holding.value ? null : toDealQuery(faction.value, settings.value, page.value, size.value, defaults.value),
+    holding.value
+        ? null
+        : toDealQuery(
+              { faction: faction.value, classId: classId.value, subclassId: subclassId.value },
+              settings.value,
+              page.value,
+              size.value,
+              defaults.value,
+          ),
 )
 const deals = useRulesetDeals(activeRuleset, query)
 const { data } = deals
