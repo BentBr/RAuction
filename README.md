@@ -407,7 +407,8 @@ devices) and inline in an "Item details" panel on the item page. Node, pnpm and 
 
 Run `openapi-codegen` after `install` and after every change of `fe/openapi.json`. The frontend image
 (`.docker/fe/Dockerfile`) builds the app and serves it with nginx (`.docker/fe/nginx.conf`: single-page
-fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`).
+fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`, gzip for
+every text response including the API's JSON, with the build's text files compressed once at build time).
 Coverage must stay at 90 % for lines, statements, functions and branches (`./scripts/fe-coverage.sh run`).
 
 ## Tests
