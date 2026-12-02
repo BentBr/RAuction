@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import { ApiError, errorMessageKey, isRetryable } from '@/api/errors'
 import { createQueryClient } from '@/api/queryClient'
+import type { ErrorCode } from '@/api/types'
 import { unwrap } from '@/api/unwrap'
+import { createAppI18n } from '@/i18n'
+import { ERROR_CODE_TEXTS } from '@/i18n/en/errors'
 
 describe('ApiError', () => {
     it('carries the status, code and parameter of the envelope', () => {
@@ -19,6 +22,22 @@ describe('errorMessageKey', () => {
     it('maps every API code to its text', () => {
         expect(errorMessageKey(new ApiError(404, { code: 'not_found', message: 'x' }))).toBe('errors.not_found')
         expect(errorMessageKey(new ApiError(503, { code: 'unavailable', message: 'x' }))).toBe('errors.unavailable')
+    })
+
+    it('has a text for every code and no other text among them', () => {
+        const i18n = createAppI18n().global
+        for (const code of Object.keys(ERROR_CODE_TEXTS)) expect(i18n.te(`errors.${code}`)).toBe(true)
+        expect(Object.keys(ERROR_CODE_TEXTS)).toEqual(['invalid_parameter', 'not_found', 'unavailable', 'internal'])
+    })
+
+    it('reads a code it has no text for as the generic text', () => {
+        // A newer server may send a code the generated type does not list.
+        const code = 'teapot' as ErrorCode
+        expect(errorMessageKey(new ApiError(418, { code, message: 'x' }))).toBe('errors.unknown')
+        // Nor does a name every object inherits count as a code.
+        expect(errorMessageKey(new ApiError(500, { code: 'toString' as ErrorCode, message: 'x' }))).toBe(
+            'errors.unknown',
+        )
     })
 
     it('has a generic text for anything else', () => {
