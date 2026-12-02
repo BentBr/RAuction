@@ -8,9 +8,9 @@ use serde::Deserialize;
 use crate::common::{ConfigError, load_env, load_map};
 use crate::house_sets::{HouseSetting, parse_house_sets};
 
-/// The default `BNET_HOUSE_SETS`: the five rulesets Blizzard lists under fifteen houses.
-pub const DEFAULT_HOUSE_SETS: &str =
-    "pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125";
+/// The default `BNET_HOUSE_SETS`: the five rulesets Blizzard lists under fifteen houses
+/// plus Hardcore, whose houses hold no listings until Blizzard publishes data for them.
+pub const DEFAULT_HOUSE_SETS: &str = "pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125;hardcore:112,115,118";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InstallationSettings {
@@ -65,7 +65,7 @@ mod tests {
     use crate::common::test_map;
 
     #[test]
-    fn defaults_are_eu_and_the_four_known_rulesets() {
+    fn defaults_are_eu_and_the_known_rulesets() {
         let s = InstallationSettings::from_map(&HashMap::new()).unwrap();
         assert_eq!(s.region, "eu", "region");
         let sets: Vec<(&str, [i32; 3])> =
@@ -77,6 +77,7 @@ mod tests {
                 ("normal", [111, 114, 117]),
                 ("roleplay", [119, 120, 121]),
                 ("roleplay-pvp", [123, 124, 125]),
+                ("hardcore", [112, 115, 118]),
             ],
             "alliance, horde, neutral per ruleset in configuration order"
         );
@@ -95,7 +96,7 @@ mod tests {
     #[test]
     fn an_empty_value_means_the_default_sets() {
         let m = test_map(&[("BNET_HOUSE_SETS", "  ")]);
-        assert_eq!(InstallationSettings::from_map(&m).unwrap().house_sets.len(), 4, "default");
+        assert_eq!(InstallationSettings::from_map(&m).unwrap().house_sets.len(), 5, "default");
     }
 
     #[test]

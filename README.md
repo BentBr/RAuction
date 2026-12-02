@@ -211,7 +211,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `BNET_NAMESPACE_ITEM_FALLBACK` | `static-classic1x-eu` | Static namespace asked for an item the main one has no record of (empty disables) |
 | `BNET_LOCALE` | `en_GB` | Locale for item names |
 | `BNET_RULESET_ID` | `1` | The ruleset ID in Blizzard's route path (`/data/wow/ruleset/{id}/auctions/`) and nothing else. Blizzard ignores it: every ruleset lists the same fifteen houses and returns identical auctions through each. Which ruleset a house belongs to is `BNET_HOUSE_SETS` |
-| `BNET_HOUSE_SETS` | `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125` | The auction houses to scan, as `key:alliance,horde,neutral` entries separated by `;`. Blizzard lists fifteen numbered houses that are really five game rulesets with one Alliance, one Horde and one Blackwater (neutral) house each, and does not say which set is which ruleset. Keys are lowercase `[a-z0-9-]+` and unique, each set has exactly three positive house IDs, and no ID appears twice. Shown as `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given. A house Blizzard lists that no set names is not scanned. `110,113,116` is PvP and `111,114,117` is Normal (both confirmed in game); `119,120,121` and `123,124,125` are the two roleplay rulesets and which is which is not confirmed; `112,115,118` is empty. To check a mapping, compare a price in game with the per-faction numbers the API shows for that ruleset |
+| `BNET_HOUSE_SETS` | `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125;hardcore:112,115,118` | The auction houses to scan, as `key:alliance,horde,neutral` entries separated by `;`. Blizzard lists fifteen numbered houses that are really five game rulesets with one Alliance, one Horde and one Blackwater (neutral) house each, and does not say which set is which ruleset. Keys are lowercase `[a-z0-9-]+` and unique, each set has exactly three positive house IDs, and no ID appears twice. Shown as `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`, `Hardcore`; any other key as given. A house Blizzard lists that no set names is not scanned. `110,113,116` is PvP and `111,114,117` is Normal (both confirmed in game); `112,115,118` is Hardcore as provided by the owner (Blizzard has published no data for these houses yet; they are scanned cheaply and appear by themselves once they hold listings); `119,120,121` and `123,124,125` are the two roleplay rulesets and which is which is assumed, not confirmed. To check a mapping, compare a price in game with the per-faction numbers the API shows for that ruleset |
 | `SCAN_INTERVAL_SECONDS` | `600` | Seconds between checks of an endpoint outside the hot window (above 0). The API reads it too: its health endpoint calls the scanner dead when no market was checked for twice this long |
 | `SCAN_EXPECTED_PERIOD_SECONDS` | `3600` | Expected seconds between two publications of one endpoint (above 0); the API adds it to the last publication for `next_expected_at` |
 | `SCAN_WINDOW_SECONDS` | `600` | Half-width of the hot window around the expected publication (above 0, below the period) |
@@ -261,7 +261,11 @@ stopped). It needs the `BNET_*` credentials in `.env`; it publishes no port. Wha
   once an hour, so the scanner checks every `SCAN_INTERVAL_SECONDS` until shortly before the
   expected publication, then every `SCAN_RETRY_SECONDS` inside the window of `SCAN_WINDOW_SECONDS`
   around it. A check that finds nothing new is a cheap
-  `If-Modified-Since` request.
+  `If-Modified-Since` request. A house that has never held a listing (Hardcore, until Blizzard publishes it)
+  answers 404 or an empty snapshot: a 404 before any snapshot is stored is not a failure (only the checked
+  time moves, no scan row, next check after `SCAN_INTERVAL_SECONDS`), and an empty first snapshot is stored
+  as an ordinary scan, so nothing failed or rejected piles up and the first populated snapshot is stored
+  normally. The ruleset stays out of the frontend's picker while all its houses are empty.
 - Checks the due houses one after another in the order of `BNET_HOUSE_SETS` (first set first, and within a
   set alliance, horde, neutral), so the ruleset that matters most goes first; the items and then the
   commodities of a house are checked together. A round takes the endpoints that are due when it starts and
@@ -470,7 +474,8 @@ devices) and inline in an "Item details" panel on the item page. Node, pnpm and 
 
 Run `openapi-codegen` after `install` and after every change of `fe/openapi.json`. The frontend image
 (`.docker/fe/Dockerfile`) builds the app and serves it with nginx (`.docker/fe/nginx.conf`: single-page
-fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`).
+fallback, long cache for hashed assets, `index.html` never cached, `/api/` proxied to `api:8080`, gzip for
+every text response including the API's JSON, with the build's text files compressed once at build time).
 Coverage must stay at 90 % for lines, statements, functions and branches (`./scripts/fe-coverage.sh run`).
 
 ## Tests

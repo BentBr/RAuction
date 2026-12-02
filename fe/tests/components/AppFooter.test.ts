@@ -41,6 +41,17 @@ describe('AppFooter', () => {
         expect(wrapper.get('.app-footer__copyright').text()).toContain('© 2027')
     })
 
+    it('links the source code in a new tab, with the heart as decoration', async () => {
+        const { wrapper } = await mountApp(AppFooter)
+        const source = wrapper.get('.app-footer__source')
+        expect(source.attributes('href')).toBe('https://github.com/BentBr/RAuction')
+        expect(source.attributes('target')).toBe('_blank')
+        expect(source.attributes('rel')).toContain('noopener')
+        expect(source.text().replace(/\s+/g, ' ')).toBe('Open source ❤')
+        expect(source.attributes('aria-label')).toBe('Source code of RAuction on GitHub (opens in a new tab)')
+        expect(source.get('span').attributes('aria-hidden')).toBe('true')
+    })
+
     it('says what it is built with, with a decorative icon before each name', async () => {
         const { wrapper } = await mountApp(AppFooter)
         expect(wrapper.get('.app-footer__stack').text().replace(/\s+/g, ' ')).toBe('Built with Rust and Vue.js')

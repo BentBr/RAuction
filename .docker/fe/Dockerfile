@@ -13,6 +13,8 @@ COPY fe/package.json fe/pnpm-lock.yaml fe/.npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY fe/ ./
 RUN pnpm openapi-codegen && pnpm exec vite build
+# A .gz copy next to every text file of the build, for nginx's gzip_static.
+RUN find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.html' -o -name '*.svg' -o -name '*.json' -o -name '*.txt' -o -name '*.xml' \) -size +255c -exec gzip -9 -k {} +
 
 FROM nginx:1.31.10-alpine
 COPY .docker/fe/security-headers.conf /etc/nginx/security-headers.conf

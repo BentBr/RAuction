@@ -2695,7 +2695,7 @@
           },
           "name": {
             "type": "string",
-            "description": "The name to show: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given."
+            "description": "The name to show: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`, `Hardcore`; any other key as given."
           },
           "next_expected_at": {
             "type": [

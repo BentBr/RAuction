@@ -394,3 +394,50 @@ async fn a_ruleset_without_history_has_no_deals_and_normal_has_its_own() {
     assert_eq!(normal["meta"]["total"], 0, "total");
     db.teardown().await;
 }
+
+#[actix_web::test]
+async fn a_ruleset_whose_houses_are_all_empty_is_listed_as_empty_and_turns_up_with_its_first_listing()
+ {
+    let clock = fixed_clock();
+    let (db, _) = seeded(&clock).await;
+    let mut all = sets();
+    all.push(HouseSet::new("hardcore", 112, 115, 118));
+    seed_sets(&db, &all).await;
+    let state = app_state(&db, &clock).with_house_sets(all);
+
+    let body = ok(&state, "/api/v1/rulesets").await;
+
+    let hardcore = body["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"] == "hardcore")
+        .unwrap_or_else(|| panic!("a stored ruleset is listed: {body}"));
+    assert_eq!(hardcore["name"], "Hardcore", "display name");
+    let markets = hardcore["markets"].as_array().unwrap();
+    assert_eq!(markets.len(), 3, "its three houses");
+    assert!(
+        markets.iter().all(|m| m["empty"] == true),
+        "every house is flagged empty, which is what keeps the picker from offering it: {body}"
+    );
+    let items = ok(&state, "/api/v1/rulesets/hardcore/items").await;
+    assert_eq!(items["meta"]["total"], 0, "no items, no error: {items}");
+    ok(&state, "/api/v1/rulesets/hardcore/deals").await;
+
+    items_of(&db, HouseId(115), &[(60, 1, "", 3, 250)]).await;
+    let offered = ok(&state, "/api/v1/rulesets").await;
+    let populated =
+        offered["data"].as_array().unwrap().iter().find(|r| r["key"] == "hardcore").unwrap();
+    let flags: Vec<(i64, bool)> = populated["markets"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| (m["house_id"].as_i64().unwrap(), m["empty"].as_bool().unwrap()))
+        .collect();
+    assert_eq!(
+        flags,
+        vec![(112, true), (115, false), (118, true)],
+        "one house with listings makes the ruleset offered"
+    );
+    db.teardown().await;
+}

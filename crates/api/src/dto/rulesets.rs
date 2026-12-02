@@ -47,7 +47,7 @@ impl From<FactionDto> for Faction {
 pub struct RulesetDto {
     /// The key to use in the ruleset routes, such as `pvp`.
     pub key: String,
-    /// The name to show: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given.
+    /// The name to show: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`, `Hardcore`; any other key as given.
     pub name: String,
     /// The ruleset's houses in the order alliance, horde, neutral. A house the scanner has
     /// not stored yet is missing.
