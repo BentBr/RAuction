@@ -1,16 +1,42 @@
-/** The tunable thresholds of the suggested buys. Each is optional: absent means the server default. */
-export const DEAL_FIELDS = ['minDiscount', 'minSold', 'maxShare', 'windowDays', 'minDays'] as const
+/**
+ * The tunable settings of the suggested buys, in the order the summary lists them. Each is optional:
+ * absent means the server default, or no limit for the ones the server has no default for
+ * (`maxSold`, the prices and `maxCost`).
+ */
+export const DEAL_FIELDS = [
+    'minDiscount',
+    'minSold',
+    'maxSold',
+    'maxShare',
+    'windowDays',
+    'minDays',
+    'priceMin',
+    'priceMax',
+    'maxCost',
+] as const
 export type DealField = (typeof DEAL_FIELDS)[number]
 
-/** What the user typed per field, in the unit the form shows (percent, units, days). Empty means unset. */
+/** The fields that hold an amount of copper (a price per item, the most to spend on one deal). */
+export const DEAL_AMOUNT_FIELDS = ['priceMin', 'priceMax', 'maxCost'] as const
+export type DealAmountField = (typeof DEAL_AMOUNT_FIELDS)[number]
+
+/** The fields that are whole numbers typed into one text field, in the order the panel shows them. */
+export const DEAL_NUMBER_FIELDS = ['minDiscount', 'minSold', 'maxSold', 'maxShare', 'windowDays', 'minDays'] as const
+
+/** The fields the server has a default for; the others have no limit until set. */
+const DEFAULTED_FIELDS: readonly DealField[] = ['minDiscount', 'minSold', 'maxShare', 'windowDays', 'minDays']
+
+/** What the user typed per field, in the unit the form shows (percent, units, days, copper). Empty means unset. */
 export type DealSettings = Record<DealField, string>
 
 /**
  * Why a field cannot be sent: out of `range`; `order` (both days fields typed, the minimum above the
- * look-back); or one of the two typed against the other's server default (`overDefaultWindow` on
- * the minimum of days, `underDefaultMinDays` on the look-back).
+ * look-back); one of the two typed against the other's server default (`overDefaultWindow` on the
+ * minimum of days, `underDefaultMinDays` on the look-back); `belowMinSold` (the maximum sold per day
+ * under the minimum in effect); or `priceOrder` (the highest price under the lowest).
  */
-export type DealFieldError = 'range' | 'order' | 'overDefaultWindow' | 'underDefaultMinDays'
+export type DealFieldError =
+    'range' | 'order' | 'overDefaultWindow' | 'underDefaultMinDays' | 'belowMinSold' | 'priceOrder'
 
 /** The server defaults the form compares against and shows; the same five values the API reports. */
 export interface DealDefaults {
@@ -32,12 +58,19 @@ interface FieldSpec {
     percent: boolean
 }
 
+/** The most copper an amount may hold: 15 digits, as the item list's prices. */
+export const MAX_AMOUNT = 999_999_999_999_999
+
 export const DEAL_FIELD_SPECS: Record<DealField, FieldSpec> = {
     minDiscount: { key: 'min_discount', api: 'min_discount_bps', min: 0, max: 100, percent: true },
     minSold: { key: 'min_sold', api: 'min_sold_per_day', min: 0, max: 1_000_000, percent: false },
+    maxSold: { key: 'max_sold', api: 'max_sold_per_day', min: 0, max: 1_000_000, percent: false },
     maxShare: { key: 'max_share', api: 'max_share_bps', min: 0, max: 100, percent: true },
     windowDays: { key: 'window_days', api: 'window_days', min: 1, max: 30, percent: false },
     minDays: { key: 'min_days', api: 'min_days', min: 1, max: 30, percent: false },
+    priceMin: { key: 'price_min', api: 'price_min', min: 0, max: MAX_AMOUNT, percent: false },
+    priceMax: { key: 'price_max', api: 'price_max', min: 0, max: MAX_AMOUNT, percent: false },
+    maxCost: { key: 'max_cost', api: 'max_cost', min: 1, max: MAX_AMOUNT, percent: false },
 }
 
 /** Every query key the settings own. */
@@ -49,9 +82,13 @@ export const MAX_FIELD_LENGTH = 7
 export const EMPTY_DEAL_SETTINGS: DealSettings = {
     minDiscount: '',
     minSold: '',
+    maxSold: '',
     maxShare: '',
     windowDays: '',
     minDays: '',
+    priceMin: '',
+    priceMax: '',
+    maxCost: '',
 }
 
 type QueryValue = string | null | (string | null)[] | undefined
@@ -66,13 +103,7 @@ export function parseDealSettings(query: Record<string, QueryValue>): DealSettin
         const value = Array.isArray(raw) ? raw[0] : raw
         return typeof value === 'string' ? value.trim() : ''
     }
-    return {
-        minDiscount: read(DEAL_FIELD_SPECS.minDiscount.key),
-        minSold: read(DEAL_FIELD_SPECS.minSold.key),
-        maxShare: read(DEAL_FIELD_SPECS.maxShare.key),
-        windowDays: read(DEAL_FIELD_SPECS.windowDays.key),
-        minDays: read(DEAL_FIELD_SPECS.minDays.key),
-    }
+    return Object.fromEntries(DEAL_FIELDS.map((field) => [field, read(DEAL_FIELD_SPECS[field].key)])) as DealSettings
 }
 
 /** True when any setting is set, i.e. differs from the server default. */
@@ -86,7 +117,7 @@ export function percentToBps(percent: number): number | null {
 }
 
 /** The number a field holds, or `null` when it is unset or not a whole number in its range. */
-function valueOf(settings: DealSettings, field: DealField): number | null {
+export function fieldValue(settings: DealSettings, field: DealField): number | null {
     const spec = DEAL_FIELD_SPECS[field]
     const text = settings[field]
     if (!/^\d+$/.test(text)) return null
@@ -104,10 +135,16 @@ export function validateDealSettings(
 ): Partial<Record<DealField, DealFieldError>> {
     const errors: Partial<Record<DealField, DealFieldError>> = {}
     for (const field of DEAL_FIELDS) {
-        if (settings[field] !== '' && valueOf(settings, field) === null) errors[field] = 'range'
+        if (settings[field] !== '' && fieldValue(settings, field) === null) errors[field] = 'range'
     }
-    const window = valueOf(settings, 'windowDays')
-    const days = valueOf(settings, 'minDays')
+    const maxSold = fieldValue(settings, 'maxSold')
+    const minSold = settings.minSold === '' ? (defaults?.min_sold_per_day ?? null) : fieldValue(settings, 'minSold')
+    if (maxSold !== null && minSold !== null && maxSold < minSold) errors.maxSold = 'belowMinSold'
+    const priceMin = fieldValue(settings, 'priceMin')
+    const priceMax = fieldValue(settings, 'priceMax')
+    if (priceMin !== null && priceMax !== null && priceMax < priceMin) errors.priceMax = 'priceOrder'
+    const window = fieldValue(settings, 'windowDays')
+    const days = fieldValue(settings, 'minDays')
     if (window !== null && days !== null) {
         if (days > window) errors.minDays = 'order'
     } else if (defaults !== null) {
@@ -140,6 +177,11 @@ export function defaultText(field: DealField, defaults: DealDefaults): string {
             return String(defaults.window_days)
         case 'minDays':
             return String(defaults.min_days)
+        case 'maxSold':
+        case 'priceMin':
+        case 'priceMax':
+        case 'maxCost':
+            return ''
     }
 }
 
@@ -147,7 +189,7 @@ export function defaultText(field: DealField, defaults: DealDefaults): string {
 export function dealSettingsToApi(settings: DealSettings): Record<string, number> {
     const api: Record<string, number> = {}
     for (const field of DEAL_FIELDS) {
-        const value = valueOf(settings, field)
+        const value = fieldValue(settings, field)
         const sent = value !== null && DEAL_FIELD_SPECS[field].percent ? percentToBps(value) : value
         if (sent !== null) api[DEAL_FIELD_SPECS[field].api] = sent
     }
@@ -182,13 +224,21 @@ export interface EffectiveSetting {
  */
 export function effectiveDealSettings(settings: DealSettings, defaults: DealDefaults | null): EffectiveSetting[] {
     return DEAL_FIELDS.flatMap((field): EffectiveSetting[] => {
-        const typed = valueOf(settings, field)
+        const typed = fieldValue(settings, field)
         if (typed !== null) return [{ field, value: String(typed), set: true }]
-        return defaults === null ? [] : [{ field, value: defaultText(field, defaults), set: false }]
+        return defaults === null || !DEFAULTED_FIELDS.includes(field)
+            ? []
+            : [{ field, value: defaultText(field, defaults), set: false }]
     })
 }
 
-/** Exactly one of the two days fields holds a value: judging it needs the other one's default. */
+/**
+ * Judging a value needs a server default the page does not know yet: exactly one of the two days
+ * fields holds a value, or a maximum sold per day is typed without a minimum.
+ */
 export function needsDealDefaults(settings: DealSettings): boolean {
-    return (settings.windowDays === '') !== (settings.minDays === '')
+    return (
+        (settings.windowDays === '') !== (settings.minDays === '') ||
+        (settings.maxSold !== '' && settings.minSold === '')
+    )
 }

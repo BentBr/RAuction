@@ -2,12 +2,12 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useCategories } from '@/api/hooks/categories'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import CopperInput from '@/components/common/CopperInput.vue'
 import DigitsField from '@/components/common/DigitsField.vue'
 import FactionMultiToggle from '@/components/common/FactionMultiToggle.vue'
 import FilterGroup from '@/components/common/FilterGroup.vue'
+import { useCategoryOptions } from '@/composables/useCategoryOptions'
 import { useRouteKey } from '@/composables/useRouteKey'
 import { useDebouncedText } from '@/composables/useDebouncedText'
 import { useItemFilters } from '@/composables/useItemFilters'
@@ -24,7 +24,7 @@ import { qualityVar } from '@/utils/quality'
 
 const { t } = useI18n()
 const { filters, update, reset } = useItemFilters()
-const categories = useCategories()
+const { categories, classItems, subclassItems } = useCategoryOptions(() => filters.value.classId)
 
 const { text: search, flush: flushSearch } = useDebouncedText(
     () => filters.value.search,
@@ -34,11 +34,6 @@ const { text: search, flush: flushSearch } = useDebouncedText(
     useRouteKey(),
 )
 
-const classItems = computed(() => (categories.data.value ?? []).map(({ id, name }) => ({ title: name, value: id })))
-const subclassItems = computed(() => {
-    const selected = categories.data.value?.find(({ id }) => id === filters.value.classId)
-    return (selected?.subclasses ?? []).map(({ id, name }) => ({ title: name, value: id }))
-})
 const qualityItems = computed(() =>
     QUALITIES.map((quality) => ({ title: t(`items.quality.${quality}`), value: quality })),
 )

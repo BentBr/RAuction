@@ -1,8 +1,9 @@
-//! In-memory cache of scored suggested buys.
+//! In-memory cache of the candidates of the suggested buys.
 //!
 //! Finding the candidates takes a few hundred milliseconds on a large market,
-//! so the ranked result is kept per market and parameters until the market's
-//! newest scan changes or [`TTL`] has passed, whichever comes first. The number
+//! so they are kept per market and the parameters of that query until the market's
+//! newest scan changes or [`TTL`] has passed, whichever comes first. Scoring, the filters
+//! that do not change the query and the ranking run per request on the cached candidates. The number
 //! of entries is bounded: when full, expired entries go first, then the oldest.
 //! Concurrent requests for the same key share one computation: the first one
 //! computes, the others wait for its result instead of querying again. The key
@@ -12,7 +13,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use rauction_domain::{Deal, DealParams, HouseId, ScanId};
+use rauction_domain::{DealInput, DealParams, HouseId, ScanId};
 use time::{Date, Duration, OffsetDateTime};
 use tokio::sync::OnceCell;
 
@@ -22,8 +23,21 @@ use crate::error::ApiError;
 pub const TTL: Duration = Duration::minutes(5);
 /// The most entries kept.
 pub const MAX_ENTRIES: usize = 64;
+/// The most weight kept in all entries together; an entry weighs its candidates plus their
+/// price levels (see [`weight`]), which is cheap to count.
+///
+/// A candidate with its variant text is about 100 bytes and a price level 16, so counting every
+/// level as a whole candidate overestimates and 250 000 units stay below about 30 MB, however
+/// many keys callers invent. A large market has a few thousand candidates with a few levels
+/// each, so dozens of entries still fit.
+pub const MAX_WEIGHT: usize = 250_000;
 
-/// A market, the UTC date and the parameters its suggested buys were scored with.
+/// A market, the UTC date and what the candidate query depends on.
+///
+/// That is the window, the minimum days and sold per day, the minimum discount and the
+/// category. Everything else (the share
+/// cap, the cut, the sold, price and cost filters) is applied to the cached candidates per
+/// request.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DealKey {
     house: HouseId,
@@ -32,8 +46,8 @@ pub struct DealKey {
     min_days: u16,
     min_sold_per_day: u32,
     min_discount_bps: u32,
-    max_share_bps: u32,
-    ah_cut_bps: u32,
+    class_id: Option<i32>,
+    subclass_id: Option<i32>,
 }
 
 impl DealKey {
@@ -46,17 +60,24 @@ impl DealKey {
             min_days: params.min_days,
             min_sold_per_day: params.min_sold_per_day,
             min_discount_bps: params.min_discount.get(),
-            max_share_bps: params.max_share.get(),
-            ah_cut_bps: params.ah_cut.get(),
+            class_id: params.filter.class_id,
+            subclass_id: params.filter.subclass_id,
         }
     }
 }
 
+/// What an entry costs against [`MAX_WEIGHT`]: its candidates plus all their price levels.
+#[must_use]
+pub fn weight(deals: &[DealInput]) -> usize {
+    deals.iter().fold(deals.len(), |sum, input| sum.saturating_add(input.cheapest.len()))
+}
+
 #[derive(Debug)]
 struct Entry {
+    weight: usize,
     scan: Option<ScanId>,
     stored_at: OffsetDateTime,
-    deals: Arc<Vec<Deal>>,
+    deals: Arc<Vec<DealInput>>,
 }
 
 impl Entry {
@@ -68,7 +89,7 @@ impl Entry {
 }
 
 /// What one computation came to; every request that waited for it gets the same outcome.
-type Outcome = Result<Arc<Vec<Deal>>, ApiError>;
+type Outcome = Result<Arc<Vec<DealInput>>, ApiError>;
 
 /// One computation per key and scan: the first request fills it, the others wait for it. The
 /// scan is part of the key, so a request for a newer scan never joins an older computation.
@@ -106,14 +127,14 @@ impl DealCache {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// The cached ranked deals when they were stored for this `scan` less than [`TTL`] ago.
+    /// The cached candidates when they were stored for this `scan` less than [`TTL`] ago.
     #[must_use]
     pub fn lookup(
         &self,
         key: &DealKey,
         scan: Option<ScanId>,
         now: OffsetDateTime,
-    ) -> Option<Arc<Vec<Deal>>> {
+    ) -> Option<Arc<Vec<DealInput>>> {
         let entries = self.entries();
         entries.get(key).filter(|e| e.is_fresh(scan, now)).map(|e| Arc::clone(&e.deals))
     }
@@ -126,22 +147,27 @@ impl DealCache {
         key: DealKey,
         scan: Option<ScanId>,
         now: OffsetDateTime,
-        deals: Arc<Vec<Deal>>,
+        deals: Arc<Vec<DealInput>>,
     ) {
         let mut entries = self.entries();
         if entries.get(&key).is_some_and(|stored| stored.scan > scan) {
             return;
         }
-        if entries.len() >= MAX_ENTRIES && !entries.contains_key(&key) {
-            entries.retain(|_, e| e.is_fresh(e.scan, now));
+        let size = weight(&deals);
+        if size > MAX_WEIGHT {
+            // Too big to keep: the request that computed it still gets it.
+            return;
         }
-        if entries.len() >= MAX_ENTRIES && !entries.contains_key(&key) {
+        entries.remove(&key);
+        entries.retain(|_, e| e.is_fresh(e.scan, now));
+        while entries.len() >= MAX_ENTRIES
+            || entries.values().fold(size, |sum, e| sum.saturating_add(e.weight)) > MAX_WEIGHT
+        {
             let oldest = entries.iter().min_by_key(|(_, e)| e.stored_at).map(|(k, _)| k.clone());
-            if let Some(oldest) = oldest {
-                entries.remove(&oldest);
-            }
+            let Some(oldest) = oldest else { break };
+            entries.remove(&oldest);
         }
-        entries.insert(key, Entry { scan, stored_at: now, deals });
+        entries.insert(key, Entry { weight: size, scan, stored_at: now, deals });
     }
 
     /// The cached deals for `key`, or the result of `load`, which runs once however many
@@ -160,10 +186,10 @@ impl DealCache {
         scan: Option<ScanId>,
         now: OffsetDateTime,
         load: F,
-    ) -> Result<Arc<Vec<Deal>>, ApiError>
+    ) -> Result<Arc<Vec<DealInput>>, ApiError>
     where
         F: FnOnce() -> Fut,
-        Fut: Future<Output = Result<Vec<Deal>, ApiError>>,
+        Fut: Future<Output = Result<Vec<DealInput>, ApiError>>,
     {
         if let Some(hit) = self.lookup(&key, scan, now) {
             return Ok(hit);
@@ -240,7 +266,7 @@ impl DealCache {
 
 #[cfg(test)]
 mod tests {
-    use rauction_domain::{Bps, Copper, ItemId, Variant};
+    use rauction_domain::{Bps, Copper, DealFilter, ItemId, Variant};
     use time::macros::{date, datetime};
 
     use super::*;
@@ -256,11 +282,43 @@ mod tests {
             min_discount: Bps::new(2500).unwrap(),
             max_share: Bps::new(2000).unwrap(),
             ah_cut: Bps::new(500).unwrap(),
+            filter: DealFilter::default(),
         }
     }
 
     fn key(window_days: u16) -> DealKey {
         DealKey::new(HouseId(1), TODAY, &params(window_days))
+    }
+
+    #[test]
+    fn only_what_changes_the_candidate_query_is_part_of_the_key() {
+        let with = |filter: DealFilter| {
+            DealKey::new(HouseId(1), TODAY, &DealParams { filter, ..params(14) })
+        };
+        let none = DealFilter::default();
+        let categories = [
+            DealFilter { class_id: Some(2), ..none },
+            DealFilter { class_id: Some(2), subclass_id: Some(7), ..none },
+        ];
+        assert_eq!(with(none), key(14), "no filter is the plain key");
+        assert_ne!(with(categories[0]), key(14), "a class");
+        assert_ne!(with(categories[0]), with(categories[1]), "a subclass");
+        let post = DealFilter {
+            max_sold_per_day: Some(60),
+            price_min: Some(Copper(1)),
+            price_max: Some(Copper(9)),
+            max_cost: Some(Copper(5)),
+            ..none
+        };
+        assert_eq!(with(post), key(14), "the post-filters are applied per request");
+        let other_cut = DealParams {
+            max_share: Bps::new(10).unwrap(),
+            ah_cut: Bps::new(1500).unwrap(),
+            ..params(14)
+        };
+        assert_eq!(DealKey::new(HouseId(1), TODAY, &other_cut), key(14), "share and cut too");
+        let other_discount = DealParams { min_discount: Bps::new(0).unwrap(), ..params(14) };
+        assert_ne!(DealKey::new(HouseId(1), TODAY, &other_discount), key(14), "the discount");
     }
 
     fn some(cache: &DealCache, k: &DealKey, scan: i64, at: OffsetDateTime) -> bool {
@@ -277,24 +335,21 @@ mod tests {
         assert!(cache.lookup(&key(14), None, T0).is_none(), "no scan is another state");
     }
 
-    fn deal_list(profit: i64) -> Arc<Vec<Deal>> {
-        Arc::new(vec![Deal {
+    fn deal_list(profit: i64) -> Arc<Vec<DealInput>> {
+        Arc::new(vec![DealInput {
             item_id: ItemId(1),
             variant: Variant::default(),
-            buy_up_to: Copper(1),
-            quantity: 1,
-            cost: Copper(1),
-            expected_profit: Copper(profit),
-            reference_price: Copper(1),
-            sold_per_day: 1,
+            reference_price: Copper(profit),
             days: 1,
+            sold_per_day: 1,
+            cheapest: vec![(Copper(1), 1)],
         }])
     }
 
     fn profit_of(cache: &DealCache, scan: i64, at: OffsetDateTime) -> Option<i64> {
         cache
             .lookup(&key(14), Some(ScanId(scan)), at)
-            .and_then(|deals| deals.first().map(|deal| deal.expected_profit.0))
+            .and_then(|deals| deals.first().map(|deal| deal.reference_price.0))
     }
 
     #[test]
@@ -344,8 +399,8 @@ mod tests {
 
         let (old, new) = tokio::join!(slow_old, fast_new);
 
-        assert_eq!(old.unwrap().first().map(|d| d.expected_profit.0), Some(100), "its own result");
-        assert_eq!(new.unwrap().first().map(|d| d.expected_profit.0), Some(200), "the new result");
+        assert_eq!(old.unwrap().first().map(|d| d.reference_price.0), Some(100), "its own result");
+        assert_eq!(new.unwrap().first().map(|d| d.reference_price.0), Some(200), "the new result");
         assert_eq!(profit_of(&cache, 2, T0), Some(200), "cache: scan 2");
         assert_eq!(profit_of(&cache, 1, T0), None, "scan 1 not stored");
     }
@@ -414,7 +469,7 @@ mod tests {
 
         let failing = cache
             .get_or_compute(key(21), Some(ScanId(1)), T0, || async {
-                Err::<Vec<Deal>, ApiError>(ApiError::Unavailable)
+                Err::<Vec<DealInput>, ApiError>(ApiError::Unavailable)
             })
             .await;
         assert!(matches!(failing, Err(ApiError::Unavailable)), "the error comes back");
@@ -434,7 +489,7 @@ mod tests {
             for _ in 0..5 {
                 tokio::task::yield_now().await;
             }
-            Err::<Vec<Deal>, ApiError>(ApiError::Unavailable)
+            Err::<Vec<DealInput>, ApiError>(ApiError::Unavailable)
         };
 
         let (a, b, c) = tokio::join!(
@@ -455,7 +510,7 @@ mod tests {
         let cache = DealCache::default();
         let never = || async {
             std::future::pending::<()>().await;
-            Ok::<Vec<Deal>, ApiError>(Vec::new())
+            Ok::<Vec<DealInput>, ApiError>(Vec::new())
         };
         let cancelled = tokio::time::timeout(
             std::time::Duration::from_millis(20),
@@ -479,14 +534,14 @@ mod tests {
         let newer_calls = std::sync::atomic::AtomicUsize::new(0);
         let older = cache.get_or_compute(key(14), Some(ScanId(1)), T0, || async {
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            Ok::<Vec<Deal>, ApiError>(Vec::new())
+            Ok::<Vec<DealInput>, ApiError>(Vec::new())
         });
         let newer = async {
             tokio::task::yield_now().await;
             cache
                 .get_or_compute(key(14), Some(ScanId(2)), T0, || async {
                     newer_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                    Ok::<Vec<Deal>, ApiError>(Vec::new())
+                    Ok::<Vec<DealInput>, ApiError>(Vec::new())
                 })
                 .await
         };
@@ -509,9 +564,9 @@ mod tests {
             for _ in 0..5 {
                 tokio::task::yield_now().await;
             }
-            Err::<Vec<Deal>, ApiError>(ApiError::Unavailable)
+            Err::<Vec<DealInput>, ApiError>(ApiError::Unavailable)
         };
-        let never_called = || async { Ok::<Vec<Deal>, ApiError>(Vec::new()) };
+        let never_called = || async { Ok::<Vec<DealInput>, ApiError>(Vec::new()) };
         let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
         let mut leader = Box::pin(cache.get_or_compute(key(14), Some(ScanId(1)), T0, failing));
         assert!(leader.as_mut().poll(&mut cx).is_pending(), "the leader is computing");
@@ -521,7 +576,7 @@ mod tests {
         let led = leader.await;
         let late = cache
             .get_or_compute(key(14), Some(ScanId(1)), T0, || async {
-                Ok::<Vec<Deal>, ApiError>(Vec::new())
+                Ok::<Vec<DealInput>, ApiError>(Vec::new())
             })
             .await;
         let shared = waiter.await;
@@ -598,5 +653,92 @@ mod tests {
 
         assert_eq!(cache.len(), 2, "same key replaced");
         assert!(!cache.is_empty(), "not empty");
+    }
+
+    /// One candidate whose price ladder makes the whole list weigh `weight`.
+    fn weighing(weight: usize) -> Arc<Vec<DealInput>> {
+        Arc::new(vec![DealInput {
+            item_id: ItemId(1),
+            variant: Variant::default(),
+            reference_price: Copper(1),
+            days: 1,
+            sold_per_day: 1,
+            cheapest: vec![(Copper(1), 1); weight.saturating_sub(1)],
+        }])
+    }
+
+    #[test]
+    fn the_weight_counts_candidates_and_price_levels() {
+        assert_eq!(weight(&[]), 0);
+        assert_eq!(weight(&weighing(7)), 7, "one candidate and six levels");
+    }
+
+    #[test]
+    fn the_total_weight_is_bounded_and_the_oldest_goes_first() {
+        let cache = DealCache::default();
+        let third = MAX_WEIGHT / 3;
+        for (window, seconds) in [(1, 1), (2, 2), (3, 3)] {
+            cache.store(
+                key(window),
+                Some(ScanId(1)),
+                T0 + Duration::seconds(seconds),
+                weighing(third),
+            );
+        }
+        assert_eq!(cache.len(), 3, "all three fit");
+
+        cache.store(key(4), Some(ScanId(1)), T0 + Duration::seconds(10), weighing(third));
+
+        let at = T0 + Duration::seconds(11);
+        assert!(!some(&cache, &key(1), 1, at), "the oldest made room");
+        assert!(some(&cache, &key(2), 1, at) && some(&cache, &key(3), 1, at), "the others stay");
+        assert!(some(&cache, &key(4), 1, at), "the new one is in");
+    }
+
+    #[test]
+    fn a_large_entry_evicts_as_many_as_it_needs() {
+        let cache = DealCache::default();
+        for window in 1..=3 {
+            let at = T0 + Duration::seconds(i64::from(window));
+            cache.store(key(window), Some(ScanId(1)), at, weighing(MAX_WEIGHT / 4));
+        }
+        cache.store(key(9), Some(ScanId(1)), T0 + Duration::seconds(10), weighing(MAX_WEIGHT));
+        assert_eq!(cache.len(), 1, "only the entry that fills the budget is left");
+    }
+
+    #[test]
+    fn an_entry_above_the_budget_is_not_stored_and_evicts_nothing() {
+        let cache = DealCache::default();
+        cache.store(key(1), Some(ScanId(1)), T0, weighing(10));
+
+        cache.store(key(2), Some(ScanId(1)), T0, weighing(MAX_WEIGHT + 1));
+
+        assert!(some(&cache, &key(1), 1, T0), "the stored entry stays");
+        assert!(!some(&cache, &key(2), 1, T0), "the oversized one is not kept");
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_oversized_result_is_answered_and_still_computed_once_for_concurrent_requests() {
+        let cache = DealCache::default();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let load = || async {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            Ok::<_, ApiError>(weighing(MAX_WEIGHT + 1).as_ref().clone())
+        };
+
+        let (a, b) = tokio::join!(
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, load),
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, load),
+        );
+
+        assert_eq!(weight(&a.unwrap()), MAX_WEIGHT + 1, "answered in full");
+        assert_eq!(weight(&b.unwrap()), MAX_WEIGHT + 1, "the waiter gets it too");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "one computation");
+        assert!(cache.is_empty(), "nothing is kept");
+        assert_eq!(cache.pending(), 0, "no gate is left behind");
     }
 }

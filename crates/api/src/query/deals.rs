@@ -2,7 +2,7 @@
 
 use rauction_config::DealSettings;
 use rauction_domain::views::Page;
-use rauction_domain::{Bps, DealParams, Faction, ah_cut_for};
+use rauction_domain::{Bps, Copper, DealFilter, DealParams, Faction, ah_cut_for};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -36,6 +36,25 @@ pub struct DealsQuery {
     /// Days of history an item needs (1 to 30).
     #[param(minimum = 1, maximum = 30)]
     pub min_days: Option<u32>,
+    /// Only deals of items of this item class (see `/categories`).
+    pub class: Option<i32>,
+    /// Only deals of items of this subclass; needs `class`.
+    pub subclass: Option<i32>,
+    /// Maximum estimated units sold per day (0 to 1000000), not below the minimum in effect.
+    #[param(minimum = 0, maximum = 1_000_000)]
+    pub max_sold_per_day: Option<u32>,
+    /// Lowest unit price to pay (`buy_up_to`) in copper, inclusive. It applies to the price
+    /// actually paid, after `max_cost` has cut the quantity.
+    #[param(minimum = 0)]
+    pub price_min: Option<i64>,
+    /// Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`. It
+    /// applies to the price actually paid, after `max_cost` has cut the quantity.
+    #[param(minimum = 0)]
+    pub price_max: Option<i64>,
+    /// The most one deal may cost in copper (at least 1). A deal that costs more is reduced to
+    /// the cheapest units that fit (`capped_by_cost`). A deal of which not even one unit fits the budget is left out.
+    #[param(minimum = 1)]
+    pub max_cost: Option<i64>,
     /// Page, counting from 1 (default 1).
     #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
@@ -52,6 +71,7 @@ pub struct DealsRequest {
     max_share: Option<Bps>,
     window_days: Option<u16>,
     min_days: Option<u16>,
+    filter: DealFilter,
     pub page: Page,
 }
 
@@ -69,6 +89,48 @@ fn sold_per_day(value: Option<u32>) -> Result<Option<u32>, ApiError> {
         )),
         other => Ok(other),
     }
+}
+
+/// A price in copper: 0 or more.
+fn price(name: &str, value: Option<i64>) -> Result<Option<Copper>, ApiError> {
+    match value {
+        Some(v) if v < 0 => Err(ApiError::invalid(name, "must be 0 or more")),
+        other => Ok(other.map(Copper)),
+    }
+}
+
+fn max_sold_per_day(value: Option<u32>) -> Result<Option<u32>, ApiError> {
+    match value {
+        Some(v) if v > MAX_SOLD_PER_DAY => Err(ApiError::invalid(
+            "max_sold_per_day",
+            format!("must be between 0 and {MAX_SOLD_PER_DAY}"),
+        )),
+        other => Ok(other),
+    }
+}
+
+/// The filters of a request, as far as they can be checked without the server defaults.
+fn filter(query: &DealsQuery) -> Result<DealFilter, ApiError> {
+    if query.subclass.is_some() && query.class.is_none() {
+        return Err(ApiError::invalid("subclass", "needs class"));
+    }
+    let price_min = price("price_min", query.price_min)?;
+    let price_max = price("price_max", query.price_max)?;
+    if price_min.zip(price_max).is_some_and(|(min, max)| max < min) {
+        return Err(ApiError::invalid("price_max", "must not be below price_min"));
+    }
+    let max_cost = match query.max_cost {
+        Some(v) if v < 1 => return Err(ApiError::invalid("max_cost", "must be at least 1")),
+        other => other.map(Copper),
+    };
+    Ok(DealFilter {
+        class_id: query.class,
+        subclass_id: query.subclass,
+        max_sold_per_day: max_sold_per_day(query.max_sold_per_day)?,
+        price_min,
+        price_max,
+        max_cost,
+    })
 }
 
 fn days(name: &str, value: Option<u32>) -> Result<Option<u16>, ApiError> {
@@ -93,6 +155,7 @@ impl QueryParams for DealsQuery {
             max_share: bps("max_share_bps", self.max_share_bps)?,
             window_days: days("window_days", self.window_days)?,
             min_days: days("min_days", self.min_days)?,
+            filter: filter(&self)?,
             page: page(self.page, self.size)?,
         })
     }
@@ -104,17 +167,26 @@ impl DealsRequest {
     /// houses take `AH_CUT_NEUTRAL_BPS`, every other market `AH_CUT_BPS`).
     ///
     /// # Errors
-    /// [`ApiError::Misconfigured`] when a configured ratio is above 100 %.
+    /// [`ApiError::Misconfigured`] when a configured ratio is above 100 %;
+    /// [`ApiError::Invalid`] when `max_sold_per_day` is below the minimum in effect, the
+    /// request's or the default one.
     pub fn params(
         &self,
         defaults: &DealSettings,
         faction: Option<Faction>,
     ) -> Result<DealParams, ApiError> {
         let ratio = |value: u32| Bps::new(value).ok_or(ApiError::Misconfigured);
+        let min_sold_per_day = self.min_sold_per_day.unwrap_or(defaults.min_sold_per_day);
+        if self.filter.max_sold_per_day.is_some_and(|max| max < min_sold_per_day) {
+            return Err(ApiError::invalid(
+                "max_sold_per_day",
+                format!("must not be below min_sold_per_day ({min_sold_per_day})"),
+            ));
+        }
         Ok(DealParams {
             window_days: self.window_days.unwrap_or(defaults.window_days),
             min_days: self.min_days.unwrap_or(defaults.min_days),
-            min_sold_per_day: self.min_sold_per_day.unwrap_or(defaults.min_sold_per_day),
+            min_sold_per_day,
             min_discount: match self.min_discount {
                 Some(given) => given,
                 None => ratio(defaults.min_discount_bps)?,
@@ -123,6 +195,7 @@ impl DealsRequest {
                 Some(given) => given,
                 None => ratio(defaults.max_share_bps)?,
             },
+            filter: self.filter,
             ah_cut: ah_cut_for(
                 faction,
                 ratio(defaults.ah_cut_bps)?,
@@ -208,5 +281,71 @@ mod tests {
     fn a_ratio_above_100_percent_in_the_settings_is_a_server_fault() {
         let broken = DealSettings { ah_cut_bps: 10_001, ..defaults() };
         assert!(matches!(query("").unwrap().params(&broken, None), Err(ApiError::Misconfigured)));
+    }
+
+    #[test]
+    fn filters_default_to_none_and_are_read_from_the_query() {
+        let none = query("").unwrap().params(&defaults(), None).unwrap().filter;
+        assert_eq!(none, DealFilter::default());
+        let all = query(
+            "class=2&subclass=7&max_sold_per_day=80&price_min=100&price_max=900&max_cost=5000",
+        )
+        .unwrap()
+        .params(&defaults(), None)
+        .unwrap()
+        .filter;
+        assert_eq!(
+            all,
+            DealFilter {
+                class_id: Some(2),
+                subclass_id: Some(7),
+                max_sold_per_day: Some(80),
+                price_min: Some(Copper(100)),
+                price_max: Some(Copper(900)),
+                max_cost: Some(Copper(5000)),
+            }
+        );
+    }
+
+    #[test]
+    fn boundary_values_of_the_filters_are_accepted() {
+        for raw in [
+            "class=0&subclass=0",
+            "max_sold_per_day=1000000",
+            "max_sold_per_day=20",
+            "price_min=0&price_max=0",
+            "price_min=5&price_max=5",
+            "max_cost=1",
+            "max_cost=9223372036854775807",
+        ] {
+            assert!(query(raw).unwrap().params(&defaults(), None).is_ok(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn invalid_filters_are_rejected_and_name_their_parameter() {
+        for (raw, param) in [
+            ("subclass=7", "subclass"),
+            ("max_sold_per_day=1000001", "max_sold_per_day"),
+            ("price_min=-1", "price_min"),
+            ("price_max=-1", "price_max"),
+            ("price_min=2&price_max=1", "price_max"),
+            ("max_cost=0", "max_cost"),
+            ("max_cost=-3", "max_cost"),
+        ] {
+            let Err(ApiError::Invalid { param: named, .. }) = query(raw) else {
+                panic!("{raw} should be rejected");
+            };
+            assert_eq!(named, param, "{raw}");
+        }
+    }
+
+    #[test]
+    fn the_maximum_sold_must_reach_the_minimum_in_effect() {
+        let check = |raw: &str| query(raw).unwrap().params(&defaults(), None);
+        assert!(check("max_sold_per_day=19").is_err(), "below the default minimum of 20");
+        assert!(check("max_sold_per_day=20").is_ok(), "equal to the default minimum");
+        assert!(check("min_sold_per_day=5&max_sold_per_day=19").is_ok(), "the given minimum");
+        assert!(check("min_sold_per_day=30&max_sold_per_day=29").is_err(), "below the given one");
     }
 }
