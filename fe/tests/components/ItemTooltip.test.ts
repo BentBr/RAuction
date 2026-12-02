@@ -1,15 +1,13 @@
 import { describe, expect, it } from 'vitest'
 
+import type { VariantLabel } from '@/api/types'
 import ItemTooltip from '@/components/common/ItemTooltip.vue'
 import source from '@/components/common/ItemTooltip.vue?raw'
 
 import { itemTooltip, tooltipParts } from '../helpers/fixtures'
 import { mountApp } from '../helpers/mount'
 
-async function card(
-    item: ReturnType<typeof itemTooltip>,
-    variantLabel?: { name: string | null; stats: string[]; level: number | null },
-) {
+async function card(item: ReturnType<typeof itemTooltip>, variantLabel?: VariantLabel) {
     const { wrapper } = await mountApp(ItemTooltip, { props: { item, variantLabel } })
     const lines = wrapper.findAll('.tooltip__line').map((line) => line.text())
     return { wrapper, lines }
@@ -240,35 +238,31 @@ describe('ItemTooltip', () => {
     })
 
     it('names a variant and lists its random enchantment without amounts', async () => {
-        const label = { name: 'of the Whale', stats: ['spirit', 'stamina'], level: 16 }
+        const label: VariantLabel = { name: 'of the Whale', stats: ['spirit', 'stamina'] }
         const { wrapper } = await card(
             itemTooltip(9776, { name: 'Bandit Boots', tooltip: tooltipParts({ slot: 'Feet' }) }),
             label,
         )
         expect(wrapper.get('.tooltip__name').text()).toBe('Bandit Boots of the Whale')
         expect(wrapper.get('.tooltip__enchant').text()).toBe('Random enchantment: Spirit, Stamina')
-        expect(wrapper.get('.tooltip__scaling').text()).toBe('Scales as level 16')
         expect(wrapper.get('.tooltip__enchant-note').text()).toBe(
             'Amounts of the random enchantment are not available.',
         )
     })
 
     it('leaves out what a variant label does not know and shows nothing for the plain item', async () => {
-        const levelOnly = await card(itemTooltip(10, { tooltip: tooltipParts() }), { name: null, stats: [], level: 20 })
-        expect(levelOnly.wrapper.get('.tooltip__name').text()).toBe('Item 10')
-        expect(levelOnly.wrapper.find('.tooltip__enchant').exists()).toBe(false)
-        expect(levelOnly.wrapper.get('.tooltip__scaling').text()).toBe('Scales as level 20')
-        expect(levelOnly.wrapper.find('.tooltip__enchant-note').exists()).toBe(false)
+        const unnamed = await card(itemTooltip(10, { tooltip: tooltipParts() }), { name: null, stats: [] })
+        expect(unnamed.wrapper.get('.tooltip__name').text()).toBe('Item 10')
+        expect(unnamed.wrapper.find('.tooltip__enchant').exists()).toBe(false)
+        expect(unnamed.wrapper.find('.tooltip__enchant-note').exists()).toBe(false)
         const plain = await card(itemTooltip(11, { tooltip: tooltipParts() }), undefined)
         expect(plain.wrapper.find('.tooltip__enchant-note').exists()).toBe(false)
-        expect(plain.wrapper.find('.tooltip__scaling').exists()).toBe(false)
     })
 
     it('shows the variant name on an item without details too', async () => {
         const { wrapper } = await card(itemTooltip(13, { name: 'Boots', tooltip: null }), {
             name: 'of the Owl',
             stats: [],
-            level: null,
         })
         expect(wrapper.get('.tooltip__name').text()).toBe('Boots of the Owl')
     })

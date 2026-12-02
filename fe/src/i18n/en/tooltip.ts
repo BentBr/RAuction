@@ -4,7 +4,6 @@ export default {
         requiredLevel: 'Requires Level {level}',
         bonus: 'bonus',
         randomEnchantment: 'Random enchantment: {stats}',
-        scalingLevel: 'Scales as level {level}',
         amountsUnknown: 'Amounts of the random enchantment are not available.',
         reagents: 'Reagents:',
         description: '“{text}”',

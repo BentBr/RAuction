@@ -13,7 +13,7 @@ vi.mock('vue-chartjs', async () => (await import('../helpers/itemPage')).chartSt
 
 const { respond, callsTo, mountItem } = itemPage(get)
 
-const MONKEY: ItemVariant['variant_label'] = { name: 'of the Monkey', stats: ['agility', 'stamina'], level: 16 }
+const MONKEY: ItemVariant['variant_label'] = { name: 'of the Monkey', stats: ['agility', 'stamina'] }
 const BOOTS = rulesetItemDetail(
     42,
     {

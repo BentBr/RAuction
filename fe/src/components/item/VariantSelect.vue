@@ -7,11 +7,11 @@ import { useVariantText } from '@/composables/useVariantText'
 import { matchesVariant, type MaybeVariantLabel, sortVariantOptions } from '@/utils/variants'
 
 /**
- * Choose a variant of the item. Each reads by its name, stats and level (the plain item "Standard",
+ * Choose a variant of the item. Each reads by its name and stats (the plain item "Standard",
  * a variant without a label by its key); the raw key is the option's tooltip. The plain item comes
- * first, then the others by name and level. Where several variants read the same, the raw key is
+ * first, then the others by name. Where several variants read the same, the raw key is
  * shown as a second line too. Shown by the page only when there is more than one, and with a search
- * field (by name or level) when there are many.
+ * field (by name or stat) when there are many.
  */
 const props = defineProps<{
     variants: readonly string[]

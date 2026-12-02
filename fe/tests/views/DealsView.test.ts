@@ -99,13 +99,13 @@ describe('DealsView', () => {
         respond([
             rulesetDeal(8, {
                 variant: 'b:5,12742',
-                variant_label: { name: 'of the Monkey', stats: ['agility'], level: 16 },
+                variant_label: { name: 'of the Monkey', stats: ['agility'] },
             }),
             rulesetDeal(9, { variant: 'b:99' }),
         ])
         const { wrapper } = await mountDeals()
         const rows = wrapper.findAll('tbody tr')
-        expect(rows[0]?.text()).toContain('of the Monkey (Agility) · level 16')
+        expect(rows[0]?.text()).toContain('of the Monkey (Agility)')
         expect(rows[1]?.text()).toContain('b:99')
     })
 

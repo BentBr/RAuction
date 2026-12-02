@@ -2,12 +2,11 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { ItemTooltip } from '@/api/types'
+import type { ItemTooltip, VariantLabel } from '@/api/types'
 import CoinAmount from '@/components/common/CoinAmount.vue'
 import { useVariantStatsText } from '@/composables/useVariantText'
 import { tooltipQualityVar } from '@/utils/quality'
 import { tooltipTitle } from '@/utils/tooltip'
-import type { MaybeVariantLabel } from '@/utils/variants'
 
 /**
  * An item's tooltip as the game shows it: the name in the quality colour, the item level, then the
@@ -16,7 +15,7 @@ import type { MaybeVariantLabel } from '@/utils/variants'
  * details shows the catalogue header and a note. Every line is plain text in reading order; the
  * colour of an equip bonus is backed by a hidden "bonus" marker.
  */
-const props = defineProps<{ item: ItemTooltip; variantLabel?: MaybeVariantLabel | undefined }>()
+const props = defineProps<{ item: ItemTooltip; variantLabel?: VariantLabel | null | undefined }>()
 const { t } = useI18n()
 const statsText = useVariantStatsText()
 
@@ -44,7 +43,6 @@ const figures = computed(() => present([tip.value?.dps ?? null, tip.value?.armor
 const afterReagents = computed(() => present([tip.value?.crafting_reagent ?? null, tip.value?.starts_quest ?? null]))
 
 const enchantStats = computed(() => statsText(props.variantLabel?.stats ?? []))
-const scalingLevel = computed(() => props.variantLabel?.level ?? null)
 const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sell_price ?? 0) : null))
 </script>
 
@@ -71,9 +69,6 @@ const price = computed(() => ((tip.value?.sell_price ?? 0) > 0 ? (tip.value?.sel
             <template v-if="variantLabel">
                 <p v-if="enchantStats !== ''" class="tooltip__enchant tooltip__bonus">
                     {{ t('tooltip.randomEnchantment', { stats: enchantStats }) }}
-                </p>
-                <p v-if="scalingLevel !== null" class="tooltip__scaling tooltip__bonus">
-                    {{ t('tooltip.scalingLevel', { level: scalingLevel }) }}
                 </p>
                 <p v-if="enchantStats !== ''" class="tooltip__enchant-note tooltip__muted">
                     {{ t('tooltip.amountsUnknown') }}

@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useDisplay } from 'vuetify'
 
 import ItemTooltipPanel from '@/components/common/ItemTooltipPanel.vue'
-import type { MaybeVariantLabel } from '@/utils/variants'
+import type { VariantLabel } from '@/api/types'
 
 /**
  * The item's tooltip shown in place, for the chosen variant, without needing a hover. On a narrow
@@ -14,7 +14,7 @@ defineProps<{
     itemId: number
     name: string
     quality: string | null
-    variantLabel?: MaybeVariantLabel | undefined
+    variantLabel?: VariantLabel | null | undefined
 }>()
 const { t } = useI18n()
 const { mdAndUp } = useDisplay()

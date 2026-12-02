@@ -3,8 +3,6 @@ import type { StatDto } from '@/api/types'
 export default {
     variant: {
         standard: 'Standard',
-        level: 'level {level}',
-        levelOnly: 'Level {level}',
         named: '{name} ({stats})',
         listSeparator: ', ',
         stats: {

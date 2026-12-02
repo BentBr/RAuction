@@ -6,7 +6,7 @@ import { useItemTooltip } from '@/api/hooks/itemTooltip'
 import ItemTooltip from '@/components/common/ItemTooltip.vue'
 import { tooltipQualityVar } from '@/utils/quality'
 import { tooltipTitle } from '@/utils/tooltip'
-import type { MaybeVariantLabel } from '@/utils/variants'
+import type { VariantLabel } from '@/api/types'
 
 /**
  * The tooltip of one item with its own request: the name and a thin progress bar while it loads, a
@@ -18,7 +18,7 @@ const props = withDefaults(
         itemId: number
         name: string
         quality: string | null
-        variantLabel?: MaybeVariantLabel | undefined
+        variantLabel?: VariantLabel | null | undefined
         enabled?: boolean
     }>(),
     { enabled: true, variantLabel: undefined },

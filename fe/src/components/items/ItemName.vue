@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import type { Faction } from '@/api/types'
+import type { Faction, VariantLabel } from '@/api/types'
 import ItemIcon from '@/components/common/ItemIcon.vue'
 import ItemTooltipTrigger from '@/components/common/ItemTooltipTrigger.vue'
 import { useRulesetTo } from '@/composables/useRulesetTo'
 import { useVariantText } from '@/composables/useVariantText'
 import { qualityVar } from '@/utils/quality'
-import type { VariantLabel } from '@/utils/variants'
 
 /**
  * An item's icon and name in its quality colour, linking to the item page. A `variant` other than
