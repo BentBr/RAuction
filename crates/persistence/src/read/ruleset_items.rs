@@ -213,7 +213,7 @@ async fn rank(
          ), cur AS ( \
              SELECT s.house_id, s.item_id, min(s.min_price) AS min_price, \
                     sum(s.quantity)::int8 AS quantity \
-             FROM item_stats s WHERE s.scan_id IN (SELECT id FROM latest) \
+             FROM item_stats s WHERE s.scan_id = ANY(ARRAY(SELECT id FROM latest)) \
              GROUP BY s.house_id, s.item_id \
          ), agg AS ( \
              SELECT item_id, \
