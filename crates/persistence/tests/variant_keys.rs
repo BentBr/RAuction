@@ -40,6 +40,8 @@ async fn the_database_rewrite_and_the_domain_key_agree_on_every_real_key() {
         std::iter::once("").chain(listed.flat_map(str::split_whitespace)).collect();
     assert!(keys.len() > 2000, "the fixture holds the real keys: {}", keys.len());
     assert!(keys.iter().filter(|key| key.contains("m:28=")).count() > 1900, "with scaling");
+    let several = keys.iter().filter(|key| key.contains(',') && key.contains(";m:")).count();
+    assert!(several >= 5, "keys of several bonus ids with a modifier: {several}");
     let db = TestDb::new().await;
     let owned: Vec<String> = keys.iter().map(|key| (*key).to_owned()).collect();
 

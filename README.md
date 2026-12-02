@@ -134,6 +134,43 @@ it happened at once, usually well under 1 GB. `effective_cache_size` (1 GB) is a
 allocation. Lower `POSTGRES_SHARED_BUFFERS` and `POSTGRES_AUTOVACUUM_WORK_MEM` first on a host with
 less to spare.
 
+### Upgrading to the suffix variant key
+
+The release that makes a variant one item and suffix (migration 0021, see "Variants" under API)
+rewrites the stored variant keys once and adds check constraints that refuse the old key form. Stop
+the scanner and the API before the new version comes up:
+
+```bash
+docker compose -f compose.prod.yaml stop scanner api
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+Why: a scanner of the older version that is still running while the migrator works would write
+keys in the old form; after the migration the constraints refuse them, so its snapshots fail
+instead of being stored. The API's reads would wait on the migration's table locks and answer 503
+until it finishes. The migrator runs before the new scanner and API start (`depends_on`).
+
+Duration: measured on a copy of real old-form scanner data expanded to production size (7.5
+million listings, 6.6 million statistics rows of 24 hourly scans, 1.1 million daily rows, 0.7
+million sales), with Postgres limited to 1 CPU and 512 MB: 5 minutes 21 seconds in total (listings
+68 s, sales 5 s, statistics 167 s, daily rows 58 s merged and 11 s rebuilt, constraints and
+analyse 6 s). It grows with the number of statistics rows and listings; plan for 5 to 10 minutes
+on two slow cores and keep the scanner and the API stopped until the migrator has exited.
+
+Disk: the rewritten rows are new row versions, so the tables grow by about a third until
+autovacuum reuses the space (3.1 GB grew by 0.95 GB in the measurement); the sorts spill about 0.6
+GB of temporary files; and the migration writes about 5 GB of WAL, which checkpoints recycle, so
+`pg_wal` stays near `max_wal_size` (2 GB by default in `compose.prod.yaml`). Have free space of
+about the database size plus `max_wal_size` before you start; check it with
+`docker compose -f compose.prod.yaml exec postgres df -h /var/lib/postgresql`.
+
+Interrupted: the migration runs in one transaction, so a stop, a crash or an error rolls it back as
+a whole and the database stays in the old form (the space of the rolled-back row versions is reused
+by autovacuum). The scanner and the API start only after the migrator succeeded, so they stay down.
+The migrator does not restart by itself (`restart: "no"`); run
+`docker compose -f compose.prod.yaml up -d` again, which repeats the whole migration safely.
+
 ### Disk usage
 
 The database is the only thing that grows. `item_daily` keeps growing up to `RETENTION_ITEM_DAILY_DAYS`
@@ -363,14 +400,21 @@ are keyed by item ID plus variant.
 
 Keys stored by version 0.1.5 and earlier also held the modifier (`b:12719;m:28=5249`, `m:28=7566`).
 Migration 0021 rewrites every stored key to the new form once, when the migrator runs before the
-scanner starts, and merges the rows that then share a key: listings and sales (rows per auction)
-only change their key; per scan (`item_stats`) and per day (`item_daily`) the merged row takes the
-least minimum, the summed quantities, listing counts and sales, and as its median the median of the
-merged rows' medians weighted by their quantity (the sold median weighted by the sold units). The
-true median of the merged listings was never stored, so for those past rows the median is an
-approximation; every row written after the migration is exact. On the development data (3.8 million
-listings, 1.6 million statistics rows) the migration took about one minute under 1 CPU and 512 MB.
-A `variant` query parameter in the older form (from a bookmark) is read in the new form.
+scanner starts, and merges the rows that then share a key:
+
+| Table | Merged row |
+|---|---|
+| `listings`, `sales_est` | Rows per auction: only the key changes. |
+| `item_stats` (per scan) | Least minimum, summed quantity and listing count, median = the merged medians weighted by their listing count. |
+| `item_daily`, a day whose statistics are all still stored | Rebuilt from the merged statistics and the sales exactly as the scanner builds a daily row. |
+| `item_daily`, older days | Least listed minimum, median weighted by the listed units, summed average quantity, sold units and sales, sold median weighted by the number of sales. |
+
+The true medians of the merged listings and sales were never stored, so the merged per-scan medians
+and the merged rows of older days are approximations; the daily rows of the stored statistics
+window and every row written after the migration are exact. Afterwards a check constraint on each
+table refuses a key in the older form. A `variant` query parameter in the older form (from a
+bookmark) is read in the new form. How to upgrade: "Upgrading to the suffix variant key" under
+Production.
 
 ### Variant names
 

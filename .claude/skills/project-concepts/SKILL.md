@@ -95,9 +95,12 @@ it: the game shows auctions that differ only in their scaling as one item (verif
 item without suffixes has exactly one variant. Statistics, daily rows, history and deals key on item
 ID plus variant. Commodities have no variant. Keys of 0.1.5 and earlier carried the modifier too
 (`b:12719;m:28=5249`); migration 0021 rewrote them once and merged the statistics and daily rows
-that then shared a key (least minimum, summed quantities and sales, the median as the
-quantity-weighted median of the merged medians: an approximation for those past rows only). An old
-key in the API's `variant` parameter is read in the new form.
+that then shared a key: daily rows of days whose statistics are still stored are rebuilt exactly as
+the scanner builds them, per-scan statistics and older daily rows are merged by rule (least
+minimum, summed quantities and sales, medians weighted by listing or sale counts: approximations
+for those past rows only). Check constraints refuse an old key afterwards, so the scanner and the
+API must be stopped before the upgrade (README, "Upgrading to the suffix variant key"). An old key
+in the API's `variant` parameter is read in the new form.
 
 Readable names: a small table of game client data (bonus list id to suffix name and stats), as published by wago.tools for one game build, is committed as
 `crates/domain/data/variant_names.tsv` and compiled into `rauction-domain` (`describe(key)`). The API returns it as

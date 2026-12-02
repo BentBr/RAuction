@@ -165,10 +165,11 @@ async fn statistics_of_one_scan_that_share_a_key_are_merged() {
     scan(&db.pool, 1).await;
     scan(&db.pool, 2).await;
     let rows: [StatRow; 9] = [
-        // Two fragments, no plain row: medians 200 (3 units) and 300 (5 units).
-        (1, 1, "m:28=1", 100, 300, 5, 2),
-        (1, 1, "m:28=2", 50, 200, 3, 1),
-        // The plain row and two fragments: medians 100 (3), 150 (4), 500 (2).
+        // Two fragments, no plain row: median 200 over 1 listing (10 units) and 300 over 3
+        // listings (2 units). Weighted by listings the median is 300 (by units it would be 200).
+        (1, 1, "m:28=1", 100, 300, 2, 3),
+        (1, 1, "m:28=2", 50, 200, 10, 1),
+        // The plain row and two fragments: medians 100 (2 listings), 150 (2), 500 (1).
         (1, 2, "", 400, 500, 2, 1),
         (1, 2, "m:28=1", 90, 100, 3, 2),
         (1, 2, "m:28=2", 150, 150, 4, 2),
@@ -188,24 +189,25 @@ async fn statistics_of_one_scan_that_share_a_key_are_merged() {
     assert_eq!(
         stats(&db.pool).await,
         vec![
-            (1, 1, String::new(), 50, 300, 8, 3),
+            (1, 1, String::new(), 50, 300, 12, 4),
             (1, 2, String::new(), 90, 150, 9, 5),
             (1, 3, String::new(), 10, 10, 1, 1),
             (1, 3, "b:7".to_owned(), 60, 70, 2, 2),
             (2, 1, String::new(), 999, 999, 1, 1),
         ],
-        "least minimum, quantity-weighted median of medians, summed quantity and count"
+        "least minimum, listing-weighted median of medians, summed quantity and count"
     );
     db.teardown().await;
 }
 
 #[tokio::test]
-async fn daily_rows_that_share_a_key_are_merged() {
+async fn daily_rows_of_a_day_without_statistics_are_merged_by_rule() {
     let db = before_merge().await;
-    let rows: [DailyRow; 7] = [
-        // Two fragments: the second only sold (no units listed).
-        (1, "m:28=1", 100, 300, 5, 4, 2, Some(250)),
-        (1, "m:28=2", 80, 200, 0, 6, 3, Some(180)),
+    let rows: [DailyRow; 9] = [
+        // Two fragments, the second only sold (no units listed): the listed minimum wins, the
+        // median follows the listed units and the sold median the sale rows (4 against 1).
+        (1, "m:28=1", 100, 300, 5, 8, 1, Some(250)),
+        (1, "m:28=2", 80, 200, 0, 2, 4, Some(180)),
         // The plain row and two fragments, one of them with sales.
         (2, "", 500, 500, 2, 0, 0, None),
         (2, "m:28=1", 100, 100, 3, 1, 1, Some(90)),
@@ -213,6 +215,9 @@ async fn daily_rows_that_share_a_key_are_merged() {
         // Fragments without any sale keep no sold median.
         (3, "b:7;m:28=1", 40, 40, 1, 0, 0, None),
         (3, "b:7;m:28=2", 30, 50, 1, 0, 0, None),
+        // Only sales: the least minimum and the lowest median.
+        (4, "m:28=1", 70, 70, 0, 1, 1, Some(70)),
+        (4, "m:28=2", 60, 60, 0, 1, 1, Some(60)),
     ];
     for row in rows {
         daily(&db.pool, row).await;
@@ -223,11 +228,12 @@ async fn daily_rows_that_share_a_key_are_merged() {
     assert_eq!(
         dailies(&db.pool).await,
         vec![
-            (1, String::new(), 80, 300, 5, 10, 5, Some(180)),
+            (1, String::new(), 100, 300, 5, 10, 5, Some(180)),
             (2, String::new(), 100, 150, 9, 1, 1, Some(90)),
             (3, "b:7".to_owned(), 30, 40, 2, 0, 0, None),
+            (4, String::new(), 60, 60, 0, 2, 2, Some(60)),
         ],
-        "least minimum, weighted medians, summed quantities and sales"
+        "listed minimum first, weighted medians, summed quantities and sales"
     );
     db.teardown().await;
 }

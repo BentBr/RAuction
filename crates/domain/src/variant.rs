@@ -52,6 +52,11 @@ impl Variant {
     /// gives the key of its bonus lists (`b:12719`, the plain item). A key in the current form
     /// stays as it is. Text that is not a key in any form (no `b:` or `m:` parts of integers) is
     /// kept verbatim, so it names no variant rather than the plain item.
+    ///
+    /// The bonus list ids are rebuilt, so an unsorted or repeated list (`b:12742,5,5`) comes out
+    /// canonical, where the database's one-off rewrite (`variant_suffix_key`, migration 0021)
+    /// only strips the modifier part and keeps the rest as stored. No stored key has such a
+    /// shape (every one was written from a built key), so both agree on all stored keys.
     #[must_use]
     pub fn normalized(text: &str) -> Self {
         key_bonus_lists(text)
