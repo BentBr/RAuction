@@ -19,7 +19,7 @@ worker crate, no alerts. Other WoW versions are out of scope.
 
 - One installation and one database serve one region (`BNET_REGION`) and scan ALL configured rulesets
   of it. Blizzard lists fifteen numbered auction houses that are really five game rulesets with one
-  Alliance, one Horde and one Blackwater (neutral) house each, and ignores the ruleset in its route
+  Alliance, one Horde and one neutral (Blackwater) house each, and ignores the ruleset in its route
   path (`BNET_RULESET_ID` is only that path value; every ruleset lists the same houses and returns
   identical auctions). `BNET_HOUSE_SETS` says which three houses (alliance, horde, neutral) belong to
   which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125;hardcore:112,115,118`

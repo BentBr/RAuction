@@ -100,7 +100,7 @@ to the suffix variant key".
   prune has nothing to do. `read::item_tooltip(db, item)` joins the catalogue identity (placeholder class -1 reads as
   none) with the stored tooltip into `ItemTooltipView`; the item is known with a catalogue row, any listing of any
   house or any daily row, else `None`.
-- `lookup_failures::{record_failed, clear_failed, LookupKind}` (table `lookup_failures`, migration 0017, one row per item and
+- `lookup_failures::{record_failed, clear_failed, LookupPass}` (table `lookup_failures`, migration 0017, one row per item and
   pass `name`, `recheck`, `icon`, `tooltip`, no foreign key): `items_to_resolve`, `items_due_for_name_check`,
   `items_missing_icon` and `items_needing_tooltip` list items without a failure first (in their usual order, which keeps the plan that stops at the limit) and only fill up with
   failed ones, never tried first, then the oldest failure, the most recently failed last (two steps, `crates/persistence/src/candidates.rs`); the listing window is probed per item with `EXISTS`; a success deletes the row, `prune_batch` removes rows older than the discovery window (`Pruned::lookup_failures`). No foreign key: the name pass fails on items without a catalogue row. The tooltip due rule is the SQL function `item_tooltip_needs_fetch` (migration 0018); the items without a row that are listed come from `listed_item_ids(since)` (migration 0019), which skips from one distinct ID to the next on an index for both halves (`listings_active_item` for the active listings, `item_daily_item_day` on `(item_id, day)` from migration 0020 for the daily rows, which replaced `item_daily_item`) instead of reading every active listing and every daily row of the window; on a copy with 21 million daily rows the daily half took 17 ms instead of 131 ms and the unresolved-item candidates 249 ms instead of 656 ms on the dev data.
@@ -146,10 +146,29 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
   reference of 0 or without an active listing at or below `reference - min_discount` are left out.
   `cheapest` is `(unit price, units)` per price ascending. `params.filter.class_id` (and `subclass_id`) keep only items the catalogue puts in that category (an uncatalogued item has none). Sorted by item ID and variant.
 - Ruleset reads (`read/rulesets.rs`, `ruleset_items.rs`, `ruleset_item.rs`): `rulesets(db)` the stored markets of every configured ruleset (ordered by key, markets by faction; the API restores configuration order), `ruleset_houses(db, key)` the three houses by faction (`None` for an unknown key; the caller resolves it once and passes the houses on), `list_ruleset_items(db, &RulesetHouses, &RulesetItemQuery { filter, factions, sort, desc }, Page, today)` one row per item with `alliance`/`horde`/`neutral` figures (lowest price over variants and kinds, units, item-level sold per day; no price and 0 units where not listed), `lowest_price` and `spread` (highest minus lowest faction price, `None` unless two factions list it). `factions` (a `FactionSelection`) narrows the lowest price, the spread, `listed_only`, the price filter and the cross-faction sorts to the selected factions while each faction's own figures stay real. The price filter and the price sort use the lowest price; `listed_only` means listed by at least one faction; sorts are name, lowest price, one faction's price, quantity, sold per day (sum of the selected factions) and spread, missing values last, ties by item ID. `ruleset_item(db, key, item, today)` composes `item_row` and `item_variants` of each house (known when any house knows the item). Faction figures are loaded for the page only, except when sorting by sold per day.
-- `recent_scans(db, house, limit)` newest first, any status; `scan_log(db, house, Page)` the same paged with the total; `categories(db)` classes with subclasses.
+- `recent_scans(db, house, limit)` newest first, any status; `scan_log(db, house, Page)` the same paged with the total (both in `read/scans.rs`, one row mapping); `categories(db)` classes with subclasses.
 - `markets_overview(db)`: every market with the listing counts of its newest stored `ok` scan per kind (0 without one) and the recorded check and modified times. `newest_ok_scan(db, house)`: the newest `ok` scan ID of the house (changes only when data is stored; the API cache key). `ping(db)`: one trivial statement, the API's database probe. `scanner_activity(db)`: the newest checked time over all markets and both kinds and the newest `ok` scan start (both `None` before any), for the health endpoint. `item_row(db, house, item, today)`: the row the list shows for one item (also unsold catalogue items, `None` for an item neither listed nor in the catalogue), so a detail page has the item-level figures. `item_exists(db, house, item)`: a catalogue row (placeholders count), any listing in the house or a daily row. `item_labels(db, &[ItemId])`: catalogue name, quality and icon by item ID, unknown items left out, placeholders with an empty name.
 - Indexes the reads rely on: `item_stats` primary key (scan), `item_stats_key`, `item_daily` primary key
   and `item_daily_house_day`, `listings_active`, `scans_house_started`, `scans_ok_unique`.
+
+## Stored value sets
+
+A text column with a fixed value set has a CHECK constraint and one Rust enum: `scans.kind` and
+`listings.kind` (`SnapshotKind`), `scans.status` (`ScanStatus`), `listings.time_left` (`TimeLeft`),
+`listings.outcome` (`ListingOutcome`), `sales_est.cause` (`SalesCause`, this crate), `items.name_source`
+(`NameSource`), `item_tooltips.source` (`TooltipSource`), `item_tooltips.downgrade_to`
+(`Found::HELD_BACK`), `lookup_failures.kind` (`LookupPass`, this crate) and `markets.faction` (`Faction`).
+
+- Writes bind `as_str()`. A statement built at run time (`sqlx::query(CONST)`, the temp table
+  statements of the scan writer) binds every enum text; a `query!` statement may spell a literal.
+- Reads parse the text once into the enum (`error::stored`, `stored_opt`) and fail with
+  `PersistenceError::UnknownStored { column, text }` for text outside the set: no `.parse().ok()`,
+  no comparison of a column with `as_str()` in Rust.
+- `tests/enum_constraints.rs` reads every value list with `pg_get_constraintdef` and compares it
+  with the enum's `ALL`; adding a member without a migration (or the reverse) fails it. It also
+  proves that a read refuses unknown text.
+- The sort columns of the item lists are bound as integer codes named in `sort_code` modules
+  (`read/items.rs`, `read/ruleset_items.rs`); a test asserts every sort has its own code.
 
 ## Scan writer rules (one transaction, `crates/persistence/src/scan_writer.rs`)
 

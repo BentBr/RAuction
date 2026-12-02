@@ -70,6 +70,23 @@ Fix the code or change the rule deliberately with a reason, never to get green.
 - Exhaustive `match`, no catch-all `_` that hides a new variant. Validate at the edge, fail loud at
   startup.
 
+## Enums and their text
+
+- One definition per fixed value set and layer: the domain enum is what persistence stores and
+  what the API serves (`rauction-domain`'s optional `openapi` feature derives the schema). No
+  mirror enum with a mapper; only API concepts (sort columns, health status, error code) are
+  enums of the api crate.
+- One spelling: `#[serde(rename_all = "snake_case")]` on every enum, never `lowercase`. Values
+  Blizzard owns keep Blizzard's `UPPER_SNAKE` (`TimeLeft` as `SCREAMING_SNAKE_CASE`, the item
+  quality text).
+- A stored or served enum has `as_str` (one text per member), `ALL` (every member) and, when it
+  is read back, `FromStr` looking the text up in `ALL` (`rauction_domain::text_set::member`).
+  Unknown text is an error, never a default. Where an enum has both serde and `as_str`, the test
+  in `crates/domain/src/text_set.rs` asserts they agree for every `ALL` member.
+- Guards against drift: `crates/persistence/tests/enum_constraints.rs` (CHECK constraints equal
+  the enums) and `crates/api/tests/openapi_enums.rs` (OpenAPI enum schemas equal the enums).
+  Stored and wire texts change only with a migration and a contract change.
+
 ## SQLx offline cache
 
 - `query!` / `query_as!` only, checked at compile time against the committed `.sqlx/`.
