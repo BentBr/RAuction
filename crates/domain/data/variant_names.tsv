@@ -1,11 +1,10 @@
 # Variant names for the auction variant keys, from the game client data tables
-# ItemBonus, ItemNameDescription and ContentTuning as published by wago.tools.
+# ItemBonus and ItemNameDescription as published by wago.tools.
 # Game data owned by Blizzard Entertainment; English names.
 # Build: 1.60.1.71139
-# Generated: 2026-12-01
+# Generated: 2026-12-02
 # Regenerate with scripts/variant-names.sh; do not edit by hand.
 # bonus <TAB> bonus list id <TAB> suffix name <TAB> stat ids, comma separated
-# tuning <TAB> content tuning id <TAB> scaled level
 bonus	12688	of Intellect	5
 bonus	12689	of Spirit	6
 bonus	12690	of Stamina	7
@@ -350,45 +349,3 @@ bonus	13781	of Nature Protection	55,7
 bonus	13782	of Shadow Protection	54,7
 bonus	13783	of Nature's Wrath	86
 bonus	13784	of the Knight	45,7,4
-tuning	371	1
-tuning	4509	60
-tuning	4512	28
-tuning	4522	35
-tuning	4549	26
-tuning	4550	55
-tuning	5084	60
-tuning	5237	22
-tuning	5238	48
-tuning	5239	53
-tuning	5240	16
-tuning	5241	54
-tuning	5242	25
-tuning	5243	42
-tuning	5244	13
-tuning	5245	34
-tuning	5246	24
-tuning	5247	30
-tuning	5248	57
-tuning	5249	18
-tuning	5250	23
-tuning	5251	55
-tuning	5252	45
-tuning	5253	35
-tuning	5254	17
-tuning	5255	42
-tuning	5256	15
-tuning	5841	1
-tuning	5905	20
-tuning	5906	40
-tuning	5995	5
-tuning	6051	10
-tuning	6061	48
-tuning	6326	40
-tuning	6773	60
-tuning	6874	26
-tuning	7000	13
-tuning	7033	60
-tuning	7321	13
-tuning	7323	13
-tuning	7413	40
-tuning	7566	53

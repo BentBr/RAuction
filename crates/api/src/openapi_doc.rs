@@ -218,7 +218,7 @@ mod tests {
             ("KindStatusDto", vec!["last_checked_at", "last_modified_at", "next_expected_at"]),
             ("RulesetDto", vec!["last_scan_at", "next_expected_at"]),
             ("DealDto", vec!["quality", "icon_url", "variant_label"]),
-            ("VariantLabelDto", vec!["name", "level"]),
+            ("VariantLabelDto", vec!["name"]),
             ("ScanDto", vec!["source_modified_at", "error"]),
             ("MarketDto", vec!["ruleset", "faction"]),
             ("FactionFiguresDto", vec!["house_id", "min_price"]),

@@ -22,6 +22,33 @@ times per kind), `scans` (status `ok`, `failed`, `rejected`; unique per house, k
 source-modified time where `ok`), `listings` (keyed by house and auction ID), `sales_est`,
 `item_stats`, `item_daily`, `item_classes`, `item_subclasses`, `items`, `item_tooltips`.
 
+The `variant` column of `listings`, `sales_est`, `item_stats` and `item_daily` (the only tables
+with one) holds the suffix key of `rauction_domain::Variant` (bonus lists only). Migration 0021
+(`variant_suffix_key.sql`) defines `variant_suffix_key(text)`, which strips the `m:` part of an
+older key and leaves a new key unchanged, rewrote every stored key once and merged the rows that
+then shared a key, each step one set-based statement:
+
+| Table | Rule |
+|---|---|
+| `listings`, `sales_est` | Rows per auction (keyed by house and auction, or by `id`): only the key changes. |
+| `item_stats` (per scan) | Least minimum; quantity and listing count summed; median = the merged medians weighted by `listing_count` (lower weighted median, like `percentile_disc(0.5)`): an approximation. |
+| `item_daily`, day with complete statistics and sales | Rebuilt from the merged `item_stats` and `sales_est` with the writer's own aggregation (`recompute_daily`): minimum, average quantity and sold columns exact, the median from the merged per-scan medians. A day counts only when (a) every `ok` scan of the house that day still has its `item_stats` (or listed nothing), (b) it is later than the house's first day with statistics of a scan that is not the kept newest `ok` scan of its house and kind (a house with only kept statistics: no daily row before the day), and (c) it is later than the day of the house's oldest remaining `sales_est` row, or the day's daily rows record no sale. The prune keeps the newest scan's statistics forever but not its sales, and prunes sales and statistics in separate statements, so these guards keep a day whose sales are gone from being rebuilt without them. |
+| `item_daily`, every other day | Least listed minimum (`avg_quantity > 0`; the least of all when nothing was listed); median weighted by `avg_quantity` (the lowest when nothing was listed); `avg_quantity`, `sold_qty`, `sold_count` summed; sold median weighted by `sold_count` (null when none). Approximations. |
+
+Afterwards a named check constraint per table (`<table>_variant_without_modifier`, `variant NOT
+LIKE '%m:%'`) refuses a key in the older form, so a scanner of an older version that still runs
+fails its writes instead of storing keys nothing merges again, and the four tables are analysed.
+`rebuild_daily(pool, house, &[DailyKey])` (`src/daily_rebuild.rs`) runs the writer's daily
+statement for chosen keys; the migration test compares against it. Tests: `tests/variant_merge.rs`
+(merged values by rule), `tests/variant_merge_daily.rs` (the current day equals the writer, a day
+with statistics for only some scans by rule, the constraints, an older writer refused),
+`tests/variant_merge_guards.rs` (an old day with only the kept newest scan, a day whose sales an
+interrupted prune deleted, the first remaining day: all by rule), `tests/variant_keys.rs` (SQL and Rust
+agree on every real old key plus constructed keys of several bonus ids, fixture
+`tests/data/old_variant_keys.txt`), `tests/scan_writer_variant.rs` (a listing stored under the old
+key is unchanged by the next snapshot after the migration). Duration and disk: README, "Upgrading
+to the suffix variant key".
+
 ## API (`crates/persistence/src/lib.rs` re-exports the main items)
 
 - `connect(url)` returns the raw pool; `Db::connect(url)` wraps it in `Db`, which derefs to the pool.
@@ -170,7 +197,9 @@ Offline by default (`.cargo/config.toml`). After changing a `query!`, run `rdt s
 ## How to test
 
 Each test creates `rauction_test_<unique>` next to the database in `DATABASE_URL` through
-`crates/persistence/tests/common/mod.rs`, migrates it and drops it at the end. Run
+`crates/persistence/tests/common/mod.rs`, migrates it and drops it at the end
+(`TestDb::migrated_to(Some(version))` stops at an older migration, so a migration test seeds rows
+in the old schema and then applies the rest with `sqlx::migrate!(...).run`). Run
 `./scripts/cargo-in-network.sh test -p rauction-persistence --test <file>`. Use fixed timestamps. The
 200 000 listing size check is `#[ignore]` and runs on demand with `-- --ignored`.
 

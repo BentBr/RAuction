@@ -28,10 +28,10 @@ describe('ItemName', () => {
     })
 
     it('reads the caption from the variant label and keeps the raw key in the link', async () => {
-        const variantLabel = { name: 'of the Monkey', stats: ['agility', 'stamina'], level: 16 }
+        const variantLabel = { name: 'of the Monkey', stats: ['agility', 'stamina'] }
         const { wrapper } = await mountApp(ItemName, { props: { ...BASE, variant: 'b:5,12742', variantLabel } })
         expect(wrapper.get('a').attributes('href')).toBe('/items/7?variant=b:5,12742')
-        expect(wrapper.get('.item-name__variant').text()).toBe('of the Monkey (Agility, Stamina) · level 16')
+        expect(wrapper.get('.item-name__variant').text()).toBe('of the Monkey (Agility, Stamina)')
     })
 
     it('opens the item on the given house, after the variant', async () => {
@@ -77,7 +77,7 @@ describe('ItemName', () => {
         })
 
         it('names the variant in the card', async () => {
-            const variantLabel = { name: 'of the Monkey', stats: ['agility'], level: 16 }
+            const variantLabel = { name: 'of the Monkey', stats: ['agility'] }
             const { wrapper } = await mountApp(ItemName, { props: { ...BASE, variant: 'b:5', variantLabel } })
             wrapper.get('a').element.focus()
             await flushPromises()

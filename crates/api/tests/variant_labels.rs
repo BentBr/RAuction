@@ -33,8 +33,8 @@ use serde_json::{Value, json};
 use support::{app_state, fixed_clock};
 use time::Duration;
 
-const LABELLED: &str = "b:12721;m:28=5240";
-const UNKNOWN: &str = "b:1;m:28=1";
+const LABELLED: &str = "b:12721";
+const UNKNOWN: &str = "b:1";
 
 /// Item 1 in the alliance `PvP` house with three variants: a labelled one, the plain item and
 /// one the table does not know. Each has 14 complete days at median 1000 and 50 sold a day and
@@ -70,8 +70,8 @@ fn label_of<'a>(rows: &'a Value, key: &str) -> &'a Value {
 fn assert_labels(rows: &Value) {
     assert_eq!(
         label_of(rows, LABELLED),
-        &json!({"name": "of the Monkey", "stats": ["agility", "stamina"], "level": 16}),
-        "name, stats and level of the labelled variant"
+        &json!({"name": "of the Monkey", "stats": ["agility", "stamina"]}),
+        "name and stats of the labelled variant, no level"
     );
     assert!(label_of(rows, "").is_null(), "the plain item has no label");
     assert!(label_of(rows, UNKNOWN).is_null(), "an unknown key has no label");
@@ -132,10 +132,25 @@ async fn raw_keys_stay_unchanged_and_filter_the_listings() {
     let clock = fixed_clock();
     let (db, state) = seeded(&clock).await;
 
-    let rows =
-        ok(&state, "/api/v1/markets/110/items/1/listings?variant=b%3A12721%3Bm%3A28%3D5240").await;
+    let rows = ok(&state, "/api/v1/markets/110/items/1/listings?variant=b%3A12721").await;
 
     assert_eq!(rows["meta"]["total"], 1, "the raw key selects the variant: {rows}");
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn a_key_in_the_older_form_with_the_scaling_modifier_selects_its_suffix() {
+    let clock = fixed_clock();
+    let (db, state) = seeded(&clock).await;
+    let base = "/api/v1/markets/110/items/1";
+
+    let suffix = ok(&state, &format!("{base}/listings?variant=b%3A12721%3Bm%3A28%3D5240")).await;
+    let plain = ok(&state, &format!("{base}/listings?variant=m%3A28%3D7566")).await;
+    let history = ok(&state, &format!("{base}/history?variant=m%3A28%3D7566&range=month")).await;
+
+    assert_eq!(suffix["meta"]["total"], 1, "the old key names the suffix: {suffix}");
+    assert_eq!(plain["meta"]["total"], 1, "a scaling-only key is the plain item: {plain}");
+    assert_eq!(history["data"].as_array().map(Vec::len), Some(15), "14 days and today: {history}");
     db.teardown().await;
 }
 
@@ -158,7 +173,7 @@ async fn the_cheapest_variant_of_a_list_row_is_labelled_too() {
     assert_eq!(find(1)["cheapest_variant"], LABELLED, "raw key unchanged");
     assert_eq!(
         find(1)["cheapest_variant_label"],
-        json!({"name": "of the Monkey", "stats": ["agility", "stamina"], "level": 16}),
+        json!({"name": "of the Monkey", "stats": ["agility", "stamina"]}),
         "labelled variant"
     );
     assert!(find(2)["cheapest_variant_label"].is_null(), "plain item: {body}");

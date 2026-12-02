@@ -134,6 +134,68 @@ it happened at once, usually well under 1 GB. `effective_cache_size` (1 GB) is a
 allocation. Lower `POSTGRES_SHARED_BUFFERS` and `POSTGRES_AUTOVACUUM_WORK_MEM` first on a host with
 less to spare.
 
+### Upgrading to the suffix variant key
+
+The release that makes a variant one item and suffix (migration 0021, see "Variants" under API)
+rewrites the stored variant keys once and adds check constraints that refuse the old key form. Stop
+the scanner and the API before the new version comes up:
+
+```bash
+docker compose -f compose.prod.yaml stop scanner api
+docker compose -f compose.prod.yaml pull
+docker compose -f compose.prod.yaml up -d
+```
+
+Why the scanner: the migration runs in one transaction and rewrites rows of `listings`,
+`sales_est`, `item_stats` and `item_daily`. A scanner of the older version that keeps running would
+wait on those rows' locks, and the listings and statistics it commits in the meantime carry keys
+in the old form that the rewrite has already passed. The check constraints added at the end then
+find those keys and the whole migration fails and rolls back; once the migration has committed, the
+constraints refuse its snapshots instead. Why the API: the old API image takes a variant key as
+plain text, so after the commit a key in the old form (an open page, a bookmark) would select
+nothing instead of being read as the new key, and its reads wait on the constraints' locks at the
+end (its statement timeout answers 503 meanwhile). `up -d` replaces it with the new image, which
+starts only after the migrator succeeded (`depends_on`).
+
+Locks: the updates and deletes take row locks only, so reads go on and see the data as it was
+before the migration until it commits. The four `ADD CONSTRAINT` statements at the end take an
+exclusive lock on their table that lasts until the commit, a few seconds (6 s with the analyse in
+the measurement below), during which reads of those tables wait. With the scanner and the API
+stopped the site shows no data for the whole run, so the downtime is the duration.
+
+Duration: it grows with the rows of `item_stats`, `listings` and `item_daily`. Read the three
+before the upgrade (planner estimates, instant):
+
+```bash
+docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT relname, reltuples::bigint FROM pg_class WHERE relname IN ('"'"'item_stats'"'"', '"'"'listings'"'"', '"'"'item_daily'"'"')"'
+```
+
+Measured with Postgres limited to one CPU and 512 MB, on a copy of real old-form scanner data
+expanded to 7.5 million listings, 6.6 million statistics rows (24 hourly scans), 1.1 million daily
+rows and 0.7 million sales: 321 s in total. Listings took 68 s (about 9 s per million listings),
+statistics 167 s (about 25 s per million statistics rows). The statements that read `item_daily`
+took 76 s (finding the keys to merge 4 s, choosing the days to rebuild 3 s, the merge 58 s, the
+rebuild 11 s): about 70 s per million daily rows, since every one of them reads the whole table,
+which keeps up to `RETENTION_ITEM_DAILY_DAYS` (400) days. Sales, the constraints and the analyse took
+the remaining 10 s. Estimate: 25 s × million statistics rows + 9 s × million listings + 70 s ×
+million daily rows + 10 s. Production keeps up to `RETENTION_ITEM_STATS_DAYS` (8) days of hourly
+scans, which can be several times the measured statistics rows: 20 million statistics rows, 7
+million listings and 3 million daily rows come to about 500 + 63 + 210 + 10 s, roughly 13 minutes.
+
+Disk: the rewritten rows are new row versions, so the tables grow by about a third until
+autovacuum reuses the space (3.1 GB grew by 0.95 GB in the measurement); the sorts spill temporary
+files (0.6 GB there, growing with the statistics rows); and the migration writes WAL (5 GB there),
+which checkpoints recycle, so `pg_wal` stays near `max_wal_size` (2 GB by default in
+`compose.prod.yaml`). Rule: have free space of at least the database size plus `max_wal_size`
+before you start; check it with
+`docker compose -f compose.prod.yaml exec postgres df -h /var/lib/postgresql`.
+
+Interrupted: the migration runs in one transaction, so a stop, a crash or an error rolls it back as
+a whole and the database stays in the old form (the space of the rolled-back row versions is reused
+by autovacuum). The scanner and the API start only after the migrator succeeded, so they stay down.
+The migrator does not restart by itself (`restart: "no"`); run
+`docker compose -f compose.prod.yaml up -d` again, which repeats the whole migration safely.
+
 ### Disk usage
 
 The database is the only thing that grows. `item_daily` keeps growing up to `RETENTION_ITEM_DAILY_DAYS`
@@ -356,17 +418,47 @@ scanner and the migrator connect normally.
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
 
+### Variants
+
+A variant is what the game's auction house lists as one entry: one item ID with one random suffix
+("of the Whale", "of the Monkey"). Its key is the auction's sorted bonus list ids (`b:12719`, empty
+for the plain item). The auctions also carry modifier type 28, a content tuning (scaling) id; the
+game shows auctions that differ only in it as one item, so it is not part of the key, and an item
+without suffixes has exactly one variant. Statistics, daily rows, sales, history and suggested buys
+are keyed by item ID plus variant.
+
+Keys stored by version 0.1.5 and earlier also held the modifier (`b:12719;m:28=5249`, `m:28=7566`).
+Migration 0021 rewrites every stored key to the new form once, when the migrator runs before the
+scanner starts, and merges the rows that then share a key:
+
+| Table | Merged row |
+|---|---|
+| `listings`, `sales_est` | Rows per auction: only the key changes. |
+| `item_stats` (per scan) | Least minimum, summed quantity and listing count, median = the merged medians weighted by their listing count. |
+| `item_daily`, a day whose statistics and sales are both still complete | Rebuilt from the merged statistics and the sales with the scanner's own daily aggregation: minimum, average quantity and the sold columns are exact, the median is the median of the merged per-scan medians. |
+| `item_daily`, every other day | Least listed minimum, median weighted by the listed units, summed average quantity, sold units and sales, sold median weighted by the number of sales. |
+
+A day counts as complete when every successful scan of the house that day still has its
+statistics, it is later than the house's first day with statistics of a scan other than the kept
+newest one, and it is later than the day of the house's oldest remaining sale (or its daily rows
+record no sale). Everything else is merged by rule, which keeps whatever the daily rows hold. The
+true medians of the merged listings and sales were never stored, so all merged medians and the
+rule-merged rows are approximations; every row written after the migration is exact. Afterwards a
+check constraint on each
+table refuses a key in the older form. A `variant` query parameter in the older form (from a
+bookmark) is read in the new form. How to upgrade: "Upgrading to the suffix variant key" under
+Production.
+
 ### Variant names
 
 Every variant row of the item detail routes, every deal row and, as `cheapest_variant_label`, every
-row of the per-market item list carries `variant_label`: `null`, or `{ name, stats, level }` with the
-suffix name (`of the Monkey`), the stats it gives (an enum: `agility`, `stamina`, ...) and the level
-the item is scaled to. The raw key (`b:12721;m:28=5240`) stays the identifier
-everywhere, also in the `variant` query parameter, and is what to show when `variant_label` is `null`
-(the plain item, or ids the bundled table does not know).
+row of the per-market item list carries `variant_label`: `null`, or `{ name, stats }` with the
+suffix name (`of the Monkey`) and the stats it gives (an enum: `agility`, `stamina`, ...). The raw
+key (`b:12721`) stays the identifier everywhere, also in the `variant` query parameter, and is what
+to show when `variant_label` is `null` (the plain item, or ids the bundled table does not know).
 
-Blizzard's API has no route that names bonus lists or content tuning ids, so the names come from the
-game client's own data tables (`ItemBonus`, `ItemNameDescription`, `ContentTuning`) as published by
+Blizzard's API has no route that names bonus lists, so the names come from the
+game client's own data tables (`ItemBonus`, `ItemNameDescription`) as published by
 wago.tools for one game build. They are compiled into the API from
 `crates/domain/data/variant_names.tsv`, are English only, and are not part of Blizzard's API. After a
 game patch run `rdt variant-names [build]` (`./scripts/variant-names.sh`), review the diff of the
@@ -452,7 +544,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
-| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus, ItemNameDescription and ContentTuning through the compose tooling services `variant-names-download` (curl) and `variant-names` (Python, no network); developer rows named `Test` are dropped; stable output, an unchanged table keeps its file and generation date |
+| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus and ItemNameDescription through the compose tooling services `variant-names-download` (curl) and `variant-names` (Python, no network); developer rows named `Test` are dropped; stable output, an unchanged table keeps its file and generation date |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
 | `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |

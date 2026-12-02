@@ -839,7 +839,7 @@
           {
             "name": "variant",
             "in": "query",
-            "description": "Variant key; empty or absent is the plain item.",
+            "description": "Variant key as in the listings; empty or absent is the plain item, a key in the older\nform with a scaling modifier is read without it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -941,7 +941,7 @@
           {
             "name": "variant",
             "in": "query",
-            "description": "Variant key (`b:5,12742`, `m:28=5238`, both joined with `;`); empty or absent is the\nplain item. Keys are the `variant` values of the item's `variants`.",
+            "description": "Variant key: the sorted bonus list ids of the suffix (`b:5,12742`); empty or absent is\nthe plain item. Keys are the `variant` values of the item's `variants`. A key in the\nolder form with a scaling modifier (`b:5;m:28=5238`, `m:28=5238`) is read without it.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1872,7 +1872,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/VariantLabelDto",
-                "description": "What the key means (suffix name, stats, scaled level); `null` for the plain item and\nfor keys the bundled game data does not know."
+                "description": "What the key means (suffix name and stats); `null` for the plain item and\nfor keys the bundled game data does not know."
               },
               {
                 "type": "null"
@@ -3541,7 +3541,7 @@
       },
       "VariantDto": {
         "type": "object",
-        "description": "One variant of an item (the same item ID with different suffix or bonus data).",
+        "description": "One variant of an item: what the game lists as one entry (the same item ID with one\nsuffix). Auctions that differ only in their scaling (content tuning) are one variant.",
         "required": [
           "variant",
           "variant_label",
@@ -3570,13 +3570,13 @@
           },
           "variant": {
             "type": "string",
-            "description": "Variant key: sorted bonus lists as `b:5,12742`, modifiers as `m:28=5238`, joined\nwith `;`; empty for the plain item."
+            "description": "Variant key: the sorted bonus list ids of the suffix as `b:5,12742`; empty for the\nplain item."
           },
           "variant_label": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/VariantLabelDto",
-                "description": "What the key means (suffix name, stats, scaled level); `null` for the plain item and\nfor keys the bundled game data does not know. The raw key stays the identifier."
+                "description": "What the key means (suffix name and stats); `null` for the plain item and\nfor keys the bundled game data does not know. The raw key stays the identifier."
               },
               {
                 "type": "null"
@@ -3590,19 +3590,9 @@
         "description": "A readable description of a variant key, from the game client data tables (English).",
         "required": [
           "name",
-          "stats",
-          "level"
+          "stats"
         ],
         "properties": {
-          "level": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int32",
-            "description": "The level the item is scaled to; `null` when the key has no known scaling.",
-            "minimum": 0
-          },
           "name": {
             "type": [
               "string",

@@ -53,8 +53,12 @@ Domain terms: `project-concepts`; lints and tests: `rust-foundations`.
   catalogue row, any listing or any daily row (`read::item_tooltip`), else 404; a malformed ID is 400. A 200 carries
   `Cache-Control: public, max-age=3600`, an error carries none. Tests: `tests/tooltip.rs`.
 - Variant labels: every variant key the API returns has a `variant_label` next to it (`VariantDto`, `DealDto`; `null`
-  or `{ name, stats, level }`, always sent, `dto/variant_label.rs` over `rauction_domain::describe`). `stats` is the `StatDto` enum (one value per domain `Stat`, snake_case, an enum in OpenAPI). The raw key stays
+  or `{ name, stats }`, always sent, `dto/variant_label.rs` over `rauction_domain::describe`). `stats` is the `StatDto` enum (one value per domain `Stat`, snake_case, an enum in OpenAPI). The raw key stays
   the identifier, also in query parameters. The item list's `cheapest_variant` has `cheapest_variant_label`.
+  A variant is one suffix (bonus lists only, no scaling modifier), so an item without suffixes has exactly the plain
+  variant. The `variant` parameter of listings and history goes through `Variant::normalized`: a key in the older form
+  with a scaling modifier (`m:28=7566`, `b:12719;m:28=5249`, from a bookmark) selects its current key instead of
+  nothing (`query/series.rs`; tests `tests/variant_merge.rs`, `tests/variant_labels.rs`).
 - A handler returns `Result<ApiResponse<T>, ApiError>`, stays thin, and calls persistence read queries
   and `domain::deals::{score, rank}`. No SQL and no business rules inline.
 - Bad input is 400 (page below 1, size outside 1 to 100, unknown sort or range, a bps above 10 000,

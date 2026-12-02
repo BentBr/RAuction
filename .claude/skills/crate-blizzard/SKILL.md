@@ -62,7 +62,7 @@ The HTTP client behind the domain traits `AuctionSource` and `CatalogueSource`. 
   (bidi marks and overrides, zero-width characters, byte order mark) go with the control characters.
 - Number reading: only item class and subclass IDs read an unsigned 32-bit value as negative
   (`4294967295` is `-1`). Item, media and level values outside the `i32` range are missing; an auction
-  or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`). An auction whose modifier type or value or bonus list ID does not fit `i32` is skipped and counted too (the snapshot still decodes).
+  or catalogue record whose item ID is not a positive `i32` is skipped (auctions count it in `skipped`). An auction whose bonus list ID does not fit `i32` is skipped and counted too (the snapshot still decodes). The variant is built from the bonus lists alone (`Variant::from_bonus_lists`); the auction's `modifiers` (type 28, a scaling id the game ignores when it lists an item) are not read.
 - A house without an `auctions` key is an empty snapshot; house names are plain text or one text per
   locale.
 

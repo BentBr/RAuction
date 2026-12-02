@@ -3,15 +3,14 @@ interface VariantFigures {
     min_price: number | null
 }
 
-/** What the game data tells about a variant key; the stats are snake_case words. */
-export interface VariantLabel {
-    name: string | null
-    stats: string[]
-    level: number | null
+/** What a variant's text is made of: the API's variant label has these two fields (the stats are snake_case words). */
+export interface VariantLabelParts {
+    readonly name: string | null
+    readonly stats: readonly string[]
 }
 
 /** A variant's label as the API sends it; `null` when the key is unknown. */
-export type MaybeVariantLabel = VariantLabel | null
+export type MaybeVariantLabel = VariantLabelParts | null
 
 /** What `variantText` needs of the translator: a message by key and whether a key exists. */
 export interface VariantTranslator {
@@ -32,20 +31,18 @@ export function statsText(stats: readonly string[], translator: VariantTranslato
 }
 
 /**
- * How a variant reads: "Standard" for the plain item, "of the Monkey (Agility, Stamina) · level 16"
- * for a named one, "Agility, Stamina · level 16" when only stats are known and "Level 16" when only
- * the level is; the stats and the level appear only when known. The raw key shows when nothing is known.
+ * How a variant reads: "Standard" for the plain item, "of the Monkey (Agility, Stamina)" for a named
+ * one, "of the Monkey" when its stats are unknown and "Agility, Stamina" when only the stats are
+ * known. The raw key shows when nothing is known.
  */
 export function variantText(key: string, label: MaybeVariantLabel, translator: VariantTranslator): string {
     const { t } = translator
     if (key === '') return t('variant.standard')
     if (label === null) return key
-    const { name, stats, level } = label
+    const { name, stats } = label
     const joined = statsText(stats, translator)
     const head = name === null ? joined : stats.length === 0 ? name : t('variant.named', { name, stats: joined })
-    if (level === null) return head === '' ? key : head
-    if (head === '') return t('variant.levelOnly', { level })
-    return `${head}${t('common.separator')}${t('variant.level', { level })}`
+    return head === '' ? key : head
 }
 
 /** Whether an option's text matches a search: every word of the query appears in it, ignoring case. */
@@ -58,10 +55,10 @@ export function matchesVariant(title: string, query: string): boolean {
 }
 
 /** The label of each variant over the factions (the first one known wins), keyed by variant. */
-export function variantLabels(
-    lists: readonly (readonly { variant: string; variant_label: MaybeVariantLabel }[])[],
-): Map<string, MaybeVariantLabel> {
-    const labels = new Map<string, MaybeVariantLabel>()
+export function variantLabels<L extends VariantLabelParts>(
+    lists: readonly (readonly { variant: string; variant_label: L | null }[])[],
+): Map<string, L | null> {
+    const labels = new Map<string, L | null>()
     for (const { variant, variant_label } of lists.flat()) {
         if (labels.get(variant) == null) labels.set(variant, variant_label)
     }
@@ -70,11 +67,10 @@ export function variantLabels(
 
 function rank(key: string, label: MaybeVariantLabel): number {
     if (key === '') return 0
-    if (label?.name != null) return 1
-    return label?.level != null ? 2 : 3
+    return label?.name != null ? 1 : 2
 }
 
-/** The variants as a list reads best: the plain item, named ones by name and level, level-only ones, bare keys. */
+/** The variants as a list reads best: the plain item, named ones by name, then the rest by key. */
 export function sortVariantOptions(keys: readonly string[], labels: ReadonlyMap<string, MaybeVariantLabel>): string[] {
     return [...keys].sort((a, b) => {
         const labelA = labels.get(a) ?? null
@@ -82,7 +78,6 @@ export function sortVariantOptions(keys: readonly string[], labels: ReadonlyMap<
         return (
             rank(a, labelA) - rank(b, labelB) ||
             (labelA?.name ?? '').localeCompare(labelB?.name ?? '') ||
-            (labelA?.level ?? 0) - (labelB?.level ?? 0) ||
             a.localeCompare(b)
         )
     })

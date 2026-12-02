@@ -4,6 +4,7 @@
 
 mod candidates;
 pub mod catalogue;
+pub mod daily_rebuild;
 mod error;
 mod installation;
 pub mod lookup_failures;
@@ -16,6 +17,7 @@ mod scan_sql;
 pub mod scan_writer;
 pub mod tooltips;
 
+pub use daily_rebuild::{DailyKey, rebuild_daily};
 pub use error::PersistenceError;
 pub use installation::{ensure_installation, verify_installation};
 pub use markets::MarketRow;

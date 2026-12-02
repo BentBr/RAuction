@@ -226,7 +226,7 @@ async fn duplicate_auction_ids_in_one_snapshot_keep_the_last_occurrence() {
 async fn variants_get_their_own_stats() {
     let db = TestDb::new().await;
     let mut rare = listing(1, 1, 1, 50_000, TimeLeft::Long);
-    rare.variant = Variant::from_parts(&[5, 12_742], &[]);
+    rare.variant = Variant::from_bonus_lists(&[5, 12_742]);
     store(&db, t0(), &[rare, listing(2, 1, 4, 300, TimeLeft::Long)]).await;
     let rows = sqlx::query!("SELECT variant, min_price FROM item_stats ORDER BY variant")
         .fetch_all(&db.pool)

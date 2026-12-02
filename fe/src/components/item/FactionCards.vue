@@ -2,14 +2,13 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { RulesetItemDetail } from '@/api/types'
+import type { RulesetItemDetail, VariantLabel } from '@/api/types'
 import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
 import { useVariantText } from '@/composables/useVariantText'
 import { FACTIONS, type FactionKey } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { formatCount } from '@/utils/number'
-import type { MaybeVariantLabel } from '@/utils/variants'
 
 interface CardFigures {
     min_price: number | null
@@ -26,7 +25,7 @@ interface CardFigures {
 const props = defineProps<{
     item: RulesetItemDetail
     variant?: string | null
-    variantLabel?: MaybeVariantLabel
+    variantLabel?: VariantLabel | null
 }>()
 const { t } = useI18n()
 const variantText = useVariantText()

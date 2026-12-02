@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { ItemVariant } from '@/api/types'
@@ -13,9 +14,9 @@ vi.mock('vue-chartjs', async () => (await import('../helpers/itemPage')).chartSt
 
 const { respond, mountItem } = itemPage(get)
 
-const MONKEY: ItemVariant['variant_label'] = { name: 'of the Monkey', stats: ['agility', 'stamina'], level: 16 }
-const BEAR: ItemVariant['variant_label'] = { name: 'of the Bear', stats: ['stamina'], level: 10 }
-const LEVEL_ONLY: ItemVariant['variant_label'] = { name: null, stats: [], level: 25 }
+const MONKEY: ItemVariant['variant_label'] = { name: 'of the Monkey', stats: ['agility', 'stamina'] }
+const BEAR: ItemVariant['variant_label'] = { name: 'of the Bear', stats: ['stamina'] }
+const UNNAMED: ItemVariant['variant_label'] = { name: null, stats: [] }
 
 const named = rulesetItemDetail(
     42,
@@ -24,7 +25,7 @@ const named = rulesetItemDetail(
             variant('', 900),
             variant('b:3', 500, MONKEY),
             variant('b:1', 600, BEAR),
-            variant('m:28=1', 700, LEVEL_ONLY),
+            variant('b:50', 700, UNNAMED),
             variant('b:99', 800),
         ]),
         horde: factionDetail(700, [variant('b:3', 700, MONKEY)], { house_id: HORDE }),
@@ -40,14 +41,14 @@ describe('ItemView variant names', () => {
         get.mockReset()
     })
 
-    it('reads each option by its label, the plain item first, then by name and level, bare keys last', async () => {
+    it('reads each option by its label, the plain item first, then by name, bare keys last', async () => {
         respond({ item: named })
         const { wrapper } = await mountItem()
         expect(select(wrapper).props('items')).toEqual([
             { title: 'Standard', value: '' },
-            { title: 'of the Bear (Stamina) · level 10', value: 'b:1' },
-            { title: 'of the Monkey (Agility, Stamina) · level 16', value: 'b:3' },
-            { title: 'Level 25', value: 'm:28=1' },
+            { title: 'of the Bear (Stamina)', value: 'b:1' },
+            { title: 'of the Monkey (Agility, Stamina)', value: 'b:3' },
+            { title: 'b:50', value: 'b:50' },
             { title: 'b:99', value: 'b:99' },
         ])
     })
@@ -64,7 +65,7 @@ describe('ItemView variant names', () => {
     it('names the chosen variant above the faction cards and in the document title', async () => {
         respond({ item: named })
         const { wrapper, pinia } = await mountItem('/items/42?variant=b%3A3')
-        expect(wrapper.get('.faction-cards__variant').text()).toBe('of the Monkey (Agility, Stamina) · level 16')
+        expect(wrapper.get('.faction-cards__variant').text()).toBe('of the Monkey (Agility, Stamina)')
         expect(usePageTitleStore(pinia).title).toBe('Bandit Boots of the Monkey')
     })
 
@@ -73,11 +74,62 @@ describe('ItemView variant names', () => {
         const plain = await mountItem()
         expect(plain.wrapper.get('.faction-cards__variant').text()).toBe('Standard')
         expect(usePageTitleStore(plain.pinia).title).toBe('Bandit Boots')
-        const levelOnly = await mountItem('/items/42?variant=m%3A28%3D1')
-        expect(usePageTitleStore(levelOnly.pinia).title).toBe('Bandit Boots')
+        const unnamed = await mountItem('/items/42?variant=b%3A50')
+        expect(usePageTitleStore(unnamed.pinia).title).toBe('Bandit Boots')
     })
 
-    it('offers a search field only for more than ten variants, filters the options by name and level', async () => {
+    it('reads an old-form link as the new key and rewrites it in the address', async () => {
+        respond({ item: named })
+        const { wrapper, router } = await mountItem('/items/42?variant=b%3A3%3Bm%3A28%3D5249')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ variant: 'b:3' })
+        })
+        expect(select(wrapper).props('modelValue')).toBe('b:3')
+        expect(wrapper.get('.faction-cards__variant').text()).toBe('of the Monkey (Agility, Stamina)')
+    })
+
+    it('drops the variant from the address when an old key held only a modifier', async () => {
+        respond({ item: named })
+        const { router } = await mountItem('/items/42?variant=m%3A28%3D7566&faction=horde')
+        await vi.waitFor(() => {
+            expect(pageQuery(router)).toEqual({ faction: 'horde' })
+        })
+    })
+
+    it('leaves a current key and an explicit plain choice in the address alone', async () => {
+        respond({ item: named })
+        const { router } = await mountItem('/items/42?variant=')
+        await flushPromises()
+        expect(pageQuery(router)).toEqual({ variant: '' })
+    })
+
+    it('shows neither a select nor a heading for an item without suffixes', async () => {
+        const plain = rulesetItemDetail(
+            42,
+            { alliance: factionDetail(500, [variant('', 500)]) },
+            { name: 'Jeweled Amulet of Cainwyn' },
+        )
+        respond({ item: plain })
+        const { wrapper, pinia } = await mountItem()
+        expect(select(wrapper).exists()).toBe(false)
+        expect(wrapper.find('.faction-cards__variant').exists()).toBe(false)
+        expect(usePageTitleStore(pinia).title).toBe('Jeweled Amulet of Cainwyn')
+    })
+
+    it('reads a suffix whose stats are unknown by its name alone', async () => {
+        const owl: ItemVariant['variant_label'] = { name: 'of the Owl', stats: [] }
+        const item = rulesetItemDetail(
+            42,
+            { alliance: factionDetail(500, [variant('b:1', 500, owl), variant('b:2', 600, MONKEY)]) },
+            { name: 'Bandit Boots' },
+        )
+        respond({ item })
+        const { wrapper, pinia } = await mountItem('/items/42?variant=b%3A1')
+        expect(wrapper.get('.faction-cards__variant').text()).toBe('of the Owl')
+        expect(usePageTitleStore(pinia).title).toBe('Bandit Boots of the Owl')
+    })
+
+    it('offers a search field only for more than ten variants, filters the options by name', async () => {
         respond({ item: named })
         const few = await mountItem()
         expect(few.wrapper.findComponent({ name: 'VAutocomplete' }).exists()).toBe(false)
@@ -92,7 +144,6 @@ describe('ItemView variant names', () => {
                         variant(`b:${String(index)}`, 100 + index, {
                             name: index === 4 ? 'of the Whale' : 'of the Bear',
                             stats: [],
-                            level: 10 + index,
                         }),
                     ),
                 ),
@@ -113,12 +164,12 @@ describe('ItemView variant names', () => {
         const visible = (query: string) =>
             options.filter((option) => customFilter(option.value, query, { raw: option })).map((o) => o.title)
         expect(visible('')).toHaveLength(12)
-        expect(visible('whale')).toEqual(['of the Whale · level 14'])
-        expect(visible('level 19')).toEqual(['of the Bear · level 19'])
+        expect(visible('whale')).toEqual(['of the Whale'])
+        expect(visible('bear')).toHaveLength(10)
     })
 
     it('shows the raw key as a second line, and as a tooltip everywhere, where two keys read the same', async () => {
-        const twin: ItemVariant['variant_label'] = { name: 'of the Whale', stats: ['spirit'], level: 14 }
+        const twin: ItemVariant['variant_label'] = { name: 'of the Whale', stats: ['spirit'] }
         const item = rulesetItemDetail(
             42,
             {
@@ -135,9 +186,9 @@ describe('ItemView variant names', () => {
         const { wrapper } = await mountItem('/items/42?variant=b%3A8')
         expect(select(wrapper).props('items')).toEqual([
             { title: 'Standard', value: '' },
-            { title: 'of the Monkey (Agility, Stamina) · level 16', value: 'b:3' },
-            { title: 'of the Whale (Spirit) · level 14', value: 'b:7', subtitle: 'b:7' },
-            { title: 'of the Whale (Spirit) · level 14', value: 'b:8', subtitle: 'b:8' },
+            { title: 'of the Monkey (Agility, Stamina)', value: 'b:3' },
+            { title: 'of the Whale (Spirit)', value: 'b:7', subtitle: 'b:7' },
+            { title: 'of the Whale (Spirit)', value: 'b:8', subtitle: 'b:8' },
         ])
         const chosen = wrapper.get('.variant-select__selection')
         expect(chosen.attributes('title')).toBe('b:8')
@@ -169,7 +220,7 @@ describe('ItemView variant names', () => {
     })
 
     it('describes the field with the full text of the selected variant, and its key when shown', async () => {
-        const twin: ItemVariant['variant_label'] = { name: 'of the Whale', stats: ['spirit'], level: 14 }
+        const twin: ItemVariant['variant_label'] = { name: 'of the Whale', stats: ['spirit'] }
         const item = rulesetItemDetail(
             42,
             {
@@ -187,8 +238,8 @@ describe('ItemView variant names', () => {
             return wrapper.find(`[id="${id}"]`).text()
         }
         const plain = await mountItem('/items/42?variant=b%3A3')
-        expect(describedBy(plain.wrapper)).toBe('of the Monkey (Agility, Stamina) · level 16')
+        expect(describedBy(plain.wrapper)).toBe('of the Monkey (Agility, Stamina)')
         const twins = await mountItem('/items/42?variant=b%3A8')
-        expect(describedBy(twins.wrapper)).toBe('of the Whale (Spirit) · level 14 · b:8')
+        expect(describedBy(twins.wrapper)).toBe('of the Whale (Spirit) · b:8')
     })
 })

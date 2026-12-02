@@ -3,7 +3,7 @@ import { onBeforeUnmount, ref, useId, watch } from 'vue'
 
 import ItemTooltipPanel from '@/components/common/ItemTooltipPanel.vue'
 import { useHoverCard } from '@/composables/useHoverCard'
-import type { MaybeVariantLabel } from '@/utils/variants'
+import type { VariantLabel } from '@/api/types'
 
 /**
  * Shows the tooltip of an item in a card while its slot content (an item name link or an icon) is
@@ -16,7 +16,7 @@ defineProps<{
     itemId: number
     name: string
     quality: string | null
-    variantLabel?: MaybeVariantLabel | undefined
+    variantLabel?: VariantLabel | null | undefined
 }>()
 
 const cardId = useId()
