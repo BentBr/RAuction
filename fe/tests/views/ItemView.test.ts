@@ -54,7 +54,8 @@ describe('ItemView', () => {
             callsTo(HISTORY)
                 .map((call) => call.params.path['house_id'])
                 .sort(),
-        ).toEqual([HORDE, NEUTRAL])
+            // The prices of the week and the daily points behind the sold bars, only of the houses that exist.
+        ).toEqual([HORDE, HORDE, NEUTRAL, NEUTRAL])
     })
 
     it('shows the not known message with a link back for a 404', async () => {

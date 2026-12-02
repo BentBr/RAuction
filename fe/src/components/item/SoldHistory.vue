@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useFactionHistories } from '@/api/hooks/history'
@@ -15,10 +15,12 @@ import SoldSummary from './SoldSummary.vue'
 
 /**
  * The estimated units sold per UTC day of one item variant in the three auction houses, on a day
- * axis of its own. Only daily points carry sales, so a per-scan range (day, week) reads the month
- * of daily points and shows its last days; a daily range shows its own points. Each faction loads
- * on its own, so one failing does not hide the others. For a daily range the request is the one
- * the price chart makes, whose progress and errors are shown there.
+ * axis of its own and independent of the price chart. Only daily points carry sales, so a per-scan
+ * range (day, week) reads the month of daily points and shows its last days; a daily range shows
+ * its own points. Each faction loads on its own, so one failing does not hide the others. A
+ * per-scan range's request is this block's own: its progress and its errors show here, said to
+ * concern the sales. A daily range's request is the one the price chart makes, whose progress and
+ * errors show there once. "No sales" is said only when no faction failed.
  */
 const props = defineProps<{
     itemId: number
@@ -28,6 +30,7 @@ const props = defineProps<{
     now?: number | undefined
 }>()
 const { t } = useI18n()
+const headingId = useId()
 const plan = computed(() => soldHistoryPlan(props.range))
 const histories = useFactionHistories(
     () => props.houses,
@@ -48,24 +51,24 @@ const series = computed(() =>
 const hasSold = computed(() => FACTIONS.some((faction) => series.value.sold[faction].some((value) => value !== null)))
 const ownRequest = computed(() => plan.value.days !== null)
 const fetching = computed(() => FACTIONS.some((faction) => histories[faction].isFetching.value))
-const failed = computed(() =>
-    ownRequest.value ? FACTIONS.filter((faction) => histories[faction].error.value !== null) : [],
-)
+const errored = computed(() => FACTIONS.filter((faction) => histories[faction].error.value !== null))
+const failed = computed(() => (ownRequest.value ? errored.value : []))
 </script>
 
 <template>
-    <section :aria-label="t('item.history.soldTitle')">
-        <h3 class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
+    <section class="sold-history" :aria-labelledby="headingId" :aria-busy="fetching">
+        <h3 :id="headingId" class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
         <v-progress-linear v-if="ownRequest && fetching" indeterminate height="2" color="primary" />
         <div v-for="faction in failed" :key="faction" class="mb-2">
             <FactionChip :faction="faction" />
+            <span class="text-body-2 ms-2">{{ t('item.history.soldFailed') }}</span>
             <ApiErrorAlert :error="histories[faction].error.value" @retry="histories[faction].refetch()" />
         </div>
         <template v-if="hasSold">
             <HistoryChart kind="sold" :series="series" :with-time="false" :now="now" />
             <SoldSummary :series="series" :now="now" />
         </template>
-        <p v-else-if="!fetching && failed.length === 0" class="text-body-2 text-medium-emphasis">
+        <p v-else-if="!fetching && errored.length === 0" class="text-body-2 text-medium-emphasis">
             {{ t('item.history.noSold') }}
         </p>
     </section>

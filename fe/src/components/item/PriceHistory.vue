@@ -17,8 +17,9 @@ import SoldHistory from './SoldHistory.vue'
 
 /**
  * The price history of one item variant in the three auction houses: a price line chart (lowest or
- * median price) and, on its own day axis and with its own state, the estimated units sold
- * (`SoldHistory`). Each faction loads on its own, so one failing does not hide the others.
+ * median price) and, after it and whatever the state of the prices, the estimated units sold on
+ * their own day axis (`SoldHistory`). Each faction loads on its own, so one failing does not hide
+ * the others.
  */
 const props = defineProps<{
     itemId: number
@@ -108,9 +109,9 @@ function chooseMetric(next: PriceMetric | null): void {
             :aria-busy="loading"
         >
             <HistoryChart kind="price" :series="series" :with-time="withTime" />
-            <SoldHistory :item-id="itemId" :variant="variant" :houses="houses" :range="range" :now="now" />
             <HistorySummary :series="series" :metric="metric" />
         </div>
+        <SoldHistory :item-id="itemId" :variant="variant" :houses="houses" :range="range" :now="now" />
     </section>
 </template>
 

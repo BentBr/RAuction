@@ -139,7 +139,57 @@ describe('ItemView estimated sales per day', () => {
         expect(wrapper.find('.history-charts--busy').exists()).toBe(false)
         expect(wrapper.find('.chart-bar').exists()).toBe(false)
         expect(wrapper.text()).not.toContain('No estimated sales')
-        expect(wrapper.find('.history-charts [role="progressbar"]').exists()).toBe(true)
+        expect(wrapper.find('.sold-history [role="progressbar"]').exists()).toBe(true)
+        expect(wrapper.get('.sold-history').attributes('aria-busy')).toBe('true')
+    })
+
+    it('names the sold block by its heading and is not busy once the sales have arrived', async () => {
+        respond({ item: THREE, history: { [ALLIANCE]: scans(500) }, month: { [ALLIANCE]: daily(1, 10) } })
+        const { wrapper } = await mountItem()
+        const block = wrapper.get('section.sold-history')
+        expect(block.attributes('aria-label')).toBeUndefined()
+        const heading = wrapper.get(`#${block.attributes('aria-labelledby') ?? ''}`)
+        expect(heading.element.tagName).toBe('H3')
+        expect(heading.text()).toBe('Units sold per day (estimated)')
+        expect(block.attributes('aria-busy')).toBe('false')
+        expect(block.find('[role="progressbar"]').exists()).toBe(false)
+    })
+
+    it('shows the sales of yesterday for an item with no price point in the range', async () => {
+        respond({ item: THREE, month: { [ALLIANCE]: daily(1, 9) } })
+        const { wrapper } = await mountItem('/items/42?range=day')
+        expect(wrapper.find('.chart-line').exists()).toBe(false)
+        expect(wrapper.text()).toContain('No price history for this variant in the range yet.')
+        expect(bars(wrapper)[0]).toEqual([9])
+        expect(wrapper.text()).not.toContain('No estimated sales')
+    })
+
+    it('shows the sales when every price request fails', async () => {
+        const down = new ApiError(503, { code: 'unavailable', message: 'down' })
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: down, [HORDE]: down, [NEUTRAL]: down },
+            month: { [ALLIANCE]: daily(1, 10), [HORDE]: [], [NEUTRAL]: [] },
+        })
+        const { wrapper } = await mountItem()
+        expect(wrapper.find('.chart-line').exists()).toBe(false)
+        expect(wrapper.findAll('[role="alert"]')).toHaveLength(3)
+        expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(false)
+        expect(bars(wrapper)[0]).toEqual([4, 5, 6, 7, 8, 9, 10])
+    })
+
+    it('does not hold the sales back while the prices still load', async () => {
+        get.mockImplementation((path: string, options: { params: { query?: { range?: string } } }) => {
+            if (path === ITEM) return Promise.resolve({ data: { data: THREE } })
+            if (path === HISTORY && options.params.query?.range === 'month') {
+                return Promise.resolve({ data: { data: daily(1, 10) } })
+            }
+            return new Promise(() => undefined)
+        })
+        const { wrapper } = await mountItem()
+        expect(wrapper.find('.chart-line').exists()).toBe(false)
+        expect(bars(wrapper)[0]).toEqual([4, 5, 6, 7, 8, 9, 10])
+        expect(wrapper.get('.sold-history').attributes('aria-busy')).toBe('false')
     })
 
     it('keeps the prices and the other factions when the sales of one faction fail, and retries them', async () => {
@@ -166,6 +216,9 @@ describe('ItemView estimated sales per day', () => {
         expect(alerts).toHaveLength(1)
         expect(alerts[0]?.text()).toContain('The service is unavailable')
         expect(wrapper.text()).not.toContain('No estimated sales')
+        // The alert stands in the sold block and says that it is the sales that are missing.
+        expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(true)
+        expect(wrapper.get('.sold-history').text()).toContain('The estimated sales could not be loaded.')
 
         respond({
             item: THREE,
@@ -243,7 +296,21 @@ describe('ItemView estimated sales per day in a daily range', () => {
         })
         const { wrapper } = await mountItem('/items/42?range=month')
         expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+        expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('The estimated sales could not be loaded.')
         expect(bars(wrapper)[1]).toEqual([9, 10])
+    })
+
+    it('does not claim there were no sales when a faction failed and the others have none', async () => {
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: new ApiError(503, { code: 'unavailable', message: 'down' }) },
+        })
+        const { wrapper } = await mountItem('/items/42?range=month')
+        expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+        expect(wrapper.find('.chart-bar').exists()).toBe(false)
+        expect(wrapper.text()).not.toContain('No estimated sales')
+        expect(wrapper.text()).toContain('Units sold per day (estimated)')
     })
 
     it('says so when the daily points carry no estimated sales', async () => {
