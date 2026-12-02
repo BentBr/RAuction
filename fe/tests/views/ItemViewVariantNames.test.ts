@@ -162,8 +162,8 @@ describe('ItemView variant names', () => {
         respond({ item: named })
         const { wrapper } = await mountItem('/items/42?variant=b%3A3')
         const headings = wrapper.findAll('h1, h2, h3')
-        // The item name, then the item details, the price history and the listings.
-        expect(headings.map((heading) => heading.element.tagName)).toEqual(['H1', 'H2', 'H2', 'H2'])
+        // The item name, then the item details, the price history with the units sold under it, and the listings.
+        expect(headings.map((heading) => heading.element.tagName)).toEqual(['H1', 'H2', 'H2', 'H3', 'H2'])
         expect(headings.some((heading) => heading.text().includes('Monkey'))).toBe(false)
         expect(wrapper.get('.faction-cards__variant').element.tagName).toBe('P')
     })

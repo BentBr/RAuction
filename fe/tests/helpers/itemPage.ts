@@ -19,6 +19,8 @@ export const NEUTRAL = 116
 export interface Setup {
     item?: RulesetItemDetail | ApiError
     history?: Record<number, HistoryPoint[] | ApiError>
+    /** The answer of the `month` range per house, where it differs from `history`: the daily points behind the sold chart. */
+    month?: Record<number, HistoryPoint[] | ApiError>
     listings?: Record<number, Listing[] | ApiError>
     listingsTotal?: number
     /** The item's tooltip answer; an item page without it shows no details. */
@@ -49,10 +51,14 @@ export async function chartStubs() {
     return { Line: chart('line'), Bar: chart('bar') }
 }
 
+interface HistoryCall {
+    params: { path: { house_id?: number }; query?: { range?: string } }
+}
+
 /** Answer and inspect the calls of the item page against the mocked client `get`. */
 export function itemPage(get: Mock) {
     function respond(setup: Setup): void {
-        get.mockImplementation((path: string, options: { params: { path: { house_id?: number } } }) => {
+        get.mockImplementation((path: string, options: HistoryCall) => {
             const house = options.params.path.house_id ?? 0
             if (path === ITEM) {
                 return setup.item instanceof ApiError
@@ -66,7 +72,8 @@ export function itemPage(get: Mock) {
                     : Promise.resolve({ data: { data: setup.tooltip } })
             }
             if (path === HISTORY) {
-                const history = setup.history?.[house] ?? []
+                const daily = options.params.query?.range === 'month' ? setup.month?.[house] : undefined
+                const history = daily ?? setup.history?.[house] ?? []
                 return history instanceof ApiError
                     ? Promise.reject(history)
                     : Promise.resolve({ data: { data: history } })

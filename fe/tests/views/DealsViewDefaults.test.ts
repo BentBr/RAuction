@@ -24,6 +24,16 @@ describe('DealsView default values', () => {
         expect(wrapper.get('.v-expansion-panel-text').text()).toContain('Empty fields use the defaults shown.')
     })
 
+    it('says at the look-back field that the usual price and the sales per day both use those days', async () => {
+        const { wrapper } = await mountDealsPage()
+        const hint = 'The usual price and the estimated sales per day are both computed over these days.'
+        const field = wrapper.findAll('.deal-settings .v-text-field').find((box) => box.text().includes('Look-back'))
+        expect(field?.text()).toContain(hint)
+        expect(wrapper.text().split(hint)).toHaveLength(2)
+        const describedBy = field?.get('input').attributes('aria-describedby') ?? ''
+        expect(wrapper.get(`#${describedBy}`).text()).toContain(hint)
+    })
+
     it('keeps the placeholder neutral until the first response arrives', async () => {
         get.mockReturnValue(new Promise(() => {}))
         const { wrapper } = await mountDealsPage()
