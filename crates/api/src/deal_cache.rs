@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use rauction_domain::{Deal, DealParams, HouseId, ScanId};
+use rauction_domain::{Deal, DealFilter, DealParams, HouseId, ScanId};
 use time::{Date, Duration, OffsetDateTime};
 use tokio::sync::OnceCell;
 
@@ -34,6 +34,7 @@ pub struct DealKey {
     min_discount_bps: u32,
     max_share_bps: u32,
     ah_cut_bps: u32,
+    filter: DealFilter,
 }
 
 impl DealKey {
@@ -48,6 +49,7 @@ impl DealKey {
             min_discount_bps: params.min_discount.get(),
             max_share_bps: params.max_share.get(),
             ah_cut_bps: params.ah_cut.get(),
+            filter: params.filter,
         }
     }
 }
@@ -262,6 +264,29 @@ mod tests {
 
     fn key(window_days: u16) -> DealKey {
         DealKey::new(HouseId(1), TODAY, &params(window_days))
+    }
+
+    #[test]
+    fn every_filter_is_part_of_the_key() {
+        let with = |filter: DealFilter| {
+            DealKey::new(HouseId(1), TODAY, &DealParams { filter, ..params(14) })
+        };
+        let none = DealFilter::default();
+        let variants = [
+            DealFilter { class_id: Some(2), ..none },
+            DealFilter { class_id: Some(2), subclass_id: Some(7), ..none },
+            DealFilter { max_sold_per_day: Some(60), ..none },
+            DealFilter { price_min: Some(Copper(1)), ..none },
+            DealFilter { price_max: Some(Copper(1)), ..none },
+            DealFilter { max_cost: Some(Copper(1)), ..none },
+        ];
+        assert_eq!(with(none), key(14), "no filter is the plain key");
+        for (index, filter) in variants.into_iter().enumerate() {
+            assert_ne!(with(filter), key(14), "{filter:?}");
+            for other in variants.into_iter().skip(index + 1) {
+                assert_ne!(with(filter), with(other), "{filter:?} and {other:?}");
+            }
+        }
     }
 
     fn some(cache: &DealCache, k: &DealKey, scan: i64, at: OffsetDateTime) -> bool {

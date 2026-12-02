@@ -22,7 +22,7 @@ pub struct DealParams {
 ///
 /// The category (`class_id`, `subclass_id`) is applied where the candidates are read; the
 /// rest is applied by [`score`] to the deal it builds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct DealFilter {
     /// Only items of this item class.
     pub class_id: Option<i32>,

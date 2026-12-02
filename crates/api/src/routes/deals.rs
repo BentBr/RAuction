@@ -36,6 +36,14 @@ envelope!(
 /// not a request setting and not part of it). The result is cached per market and parameters until the
 /// market's newest scan changes or 5 minutes pass. Early on the list is empty: it needs
 /// days of history.
+///
+/// Optional filters narrow the list before ranking and paging, so `meta.total` counts the
+/// filtered deals, and `settings.applied` echoes them (`null` when not given): `class` and
+/// `subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below
+/// the minimum in effect) the items selling at most that, `price_min` and `price_max` the
+/// deals whose `buy_up_to` is within the bounds. `max_cost` is the most one deal may cost: a
+/// deal that costs more keeps the cheapest units that fit (cost and profit are those of the
+/// reduced quantity and `capped_by_cost` is `true`); a deal of which no unit fits is left out.
 #[utoipa::path(
     get,
     path = "/api/v1/markets/{house_id}/deals",

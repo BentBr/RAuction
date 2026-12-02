@@ -190,6 +190,24 @@ pub struct RulesetDealsQuery {
     /// Days of history an item needs (1 to 30).
     #[param(minimum = 1, maximum = 30)]
     pub min_days: Option<u32>,
+    /// Only deals of items of this item class (see `/categories`).
+    pub class: Option<i32>,
+    /// Only deals of items of this subclass; needs `class`.
+    pub subclass: Option<i32>,
+    /// Maximum estimated units sold per day (0 to 1000000), not below the minimum in effect.
+    #[param(minimum = 0, maximum = 1_000_000)]
+    pub max_sold_per_day: Option<u32>,
+    /// Lowest unit price to pay (`buy_up_to`) in copper, inclusive.
+    #[param(minimum = 0)]
+    pub price_min: Option<i64>,
+    /// Highest unit price to pay (`buy_up_to`) in copper, inclusive; not below `price_min`.
+    #[param(minimum = 0)]
+    pub price_max: Option<i64>,
+    /// The most one deal may cost in copper (at least 1). A deal that costs more is reduced to
+    /// the cheapest units that fit (`capped_by_cost`); one of which not even a unit fits is
+    /// left out.
+    #[param(minimum = 1)]
+    pub max_cost: Option<i64>,
     /// Page, counting from 1 (default 1).
     #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
@@ -216,6 +234,12 @@ impl QueryParams for RulesetDealsQuery {
             max_share_bps: self.max_share_bps,
             window_days: self.window_days,
             min_days: self.min_days,
+            class: self.class,
+            subclass: self.subclass,
+            max_sold_per_day: self.max_sold_per_day,
+            price_min: self.price_min,
+            price_max: self.price_max,
+            max_cost: self.max_cost,
             page: self.page,
             size: self.size,
         }

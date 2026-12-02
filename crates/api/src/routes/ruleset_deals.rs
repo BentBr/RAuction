@@ -32,6 +32,10 @@ envelope!(
 /// and profits are estimates. Each market's result comes from the per-market cache (until
 /// the market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs
 /// days of history.
+///
+/// The optional filters of the market deals (`class`, `subclass`, `max_sold_per_day`,
+/// `price_min`, `price_max`, `max_cost`) apply to every house before the merge, so
+/// `meta.total` counts the filtered deals.
 #[utoipa::path(
     get,
     path = "/api/v1/rulesets/{key}/deals",

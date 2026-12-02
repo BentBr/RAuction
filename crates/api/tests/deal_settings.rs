@@ -30,6 +30,12 @@ fn defaults() -> Value {
         "max_share_bps": 2000,
         "window_days": 14,
         "min_days": 5,
+        "class": null,
+        "subclass": null,
+        "max_sold_per_day": null,
+        "price_min": null,
+        "price_max": null,
+        "max_cost": null,
     })
 }
 
@@ -72,6 +78,12 @@ async fn overrides_change_the_applied_values_and_never_the_defaults() {
                 "max_share_bps": 500,
                 "window_days": 30,
                 "min_days": 2,
+                "class": null,
+                "subclass": null,
+                "max_sold_per_day": null,
+                "price_min": null,
+                "price_max": null,
+                "max_cost": null,
             }),
             "{uri}: {body}"
         );
@@ -80,6 +92,30 @@ async fn overrides_change_the_applied_values_and_never_the_defaults() {
     let partial = ok(&state, &format!("{MARKET}?window_days=7")).await;
     assert_eq!(partial["settings"]["applied"]["window_days"], 7, "one override");
     assert_eq!(partial["settings"]["applied"]["min_days"], 5, "the rest by default");
+    db.teardown().await;
+}
+
+#[actix_web::test]
+async fn the_filters_show_in_the_applied_values_and_never_in_the_defaults() {
+    let (db, state) = state().await;
+    let query = "?class=2&subclass=7&max_sold_per_day=90&price_min=10&price_max=20&max_cost=500";
+
+    for uri in [MARKET, RULESET] {
+        let body = ok(&state, &format!("{uri}{query}")).await;
+        let applied = &body["settings"]["applied"];
+        assert_eq!(
+            (&applied["class"], &applied["subclass"], &applied["max_sold_per_day"]),
+            (&json!(2), &json!(7), &json!(90)),
+            "{uri}: {body}"
+        );
+        assert_eq!(
+            (&applied["price_min"], &applied["price_max"], &applied["max_cost"]),
+            (&json!(10), &json!(20), &json!(500)),
+            "{uri}"
+        );
+        assert_eq!(applied["min_sold_per_day"], 20, "{uri}: thresholds are untouched");
+        assert_eq!(body["settings"]["defaults"], defaults(), "{uri}");
+    }
     db.teardown().await;
 }
 
