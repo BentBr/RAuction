@@ -60,10 +60,39 @@ export function buildHistorySeries(points: FactionPoints, metric: PriceMetric): 
 }
 
 const DAY_MS = 86_400_000
+const utcDay = (timeMs: number): number => Math.floor(timeMs / DAY_MS)
+
+/**
+ * Where the estimated sales of a range come from. Only daily points carry them, so the per-scan
+ * ranges read the month of daily points and keep its last days: today and yesterday for a day,
+ * the last seven UTC days for a week. A daily range is read as it is (`days` is `null`).
+ */
+export function soldHistoryPlan(range: HistoryRangeName): { range: HistoryRangeName; days: number | null } {
+    switch (range) {
+        case 'day':
+            return { range: 'month', days: 2 }
+        case 'week':
+            return { range: 'month', days: 7 }
+        default:
+            return { range, days: null }
+    }
+}
+
+/**
+ * The points of the last `days` UTC days up to and including the day of `nowMs`, in their order.
+ * A day without a point stays absent; a point whose time cannot be read is dropped.
+ */
+export function lastUtcDays<T extends { at: string }>(points: readonly T[], days: number, nowMs: number): T[] {
+    const today = utcDay(nowMs)
+    return points.filter((point) => {
+        const day = utcDay(Date.parse(point.at))
+        return day > today - days && day <= today
+    })
+}
 
 /** Whether a time (ms) lies on the same UTC day as `nowMs`: the day whose figures are still incomplete. */
 export function isCurrentUtcDay(timeMs: number, nowMs: number): boolean {
-    return Math.floor(timeMs / DAY_MS) === Math.floor(nowMs / DAY_MS)
+    return utcDay(timeMs) === utcDay(nowMs)
 }
 
 /** The lowest and the latest price of a column; `null` when it has no price. */
