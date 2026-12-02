@@ -108,6 +108,20 @@ pub enum RulesetItemSort {
     Spread,
 }
 
+impl RulesetItemSort {
+    /// Every sort column.
+    pub const ALL: [Self; 8] = [
+        Self::Name,
+        Self::LowestPrice,
+        Self::Price(Faction::Alliance),
+        Self::Price(Faction::Horde),
+        Self::Price(Faction::Neutral),
+        Self::Quantity,
+        Self::SoldPerDay,
+        Self::Spread,
+    ];
+}
+
 /// One item's figures in the house of one faction.
 ///
 /// `min_price` is the lowest price over all variants of the item currently listed there

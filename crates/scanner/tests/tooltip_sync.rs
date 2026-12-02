@@ -17,7 +17,7 @@ mod fixtures;
 use db::TestDb;
 use fake_catalogue::FakeCatalogue;
 use rauction_domain::{FixedClock, HouseId, SnapshotKind, SourceError, Tooltip, TooltipSource};
-use rauction_persistence::lookup_failures::{LookupKind, record_failed};
+use rauction_persistence::lookup_failures::{LookupPass, record_failed};
 use rauction_persistence::tooltips::tooltip;
 use rauction_persistence::{Db, store_snapshot};
 use rauction_scanner::{ScannerError, Shutdown, sync_catalogue};
@@ -432,7 +432,7 @@ async fn an_answer_starts_the_count_of_single_item_errors_over() {
 #[tokio::test]
 async fn a_name_lookup_that_stores_a_tooltip_clears_the_failed_tooltip_lookup_of_the_item() {
     let (test_db, db) = setup(&[1, 60]).await;
-    record_failed(&db, rauction_domain::ItemId(60), LookupKind::Tooltip, NOW).await.unwrap();
+    record_failed(&db, rauction_domain::ItemId(60), LookupPass::Tooltip, NOW).await.unwrap();
     let mut source = source_with_tooltips(1, &[(60, TooltipSource::Classic, "60 Armor")]);
     source.fallback_named.insert(60);
 

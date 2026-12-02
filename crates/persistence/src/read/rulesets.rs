@@ -1,10 +1,10 @@
 //! The configured rulesets with their markets.
 
-use rauction_domain::Faction;
 use rauction_domain::views::{PerFaction, RulesetHouses, RulesetRow};
+use rauction_domain::{Faction, HouseId};
 
 use super::overview::overview;
-use crate::error::PersistenceError;
+use crate::error::{PersistenceError, stored};
 use crate::pool::Db;
 
 /// Every ruleset a configured set names, with its stored markets.
@@ -49,10 +49,11 @@ pub async fn ruleset_houses(
     if rows.is_empty() {
         return Ok(None);
     }
-    let house_of = |wanted: Faction| {
-        rows.iter()
-            .find(|r| r.faction == wanted.as_str())
-            .map(|r| rauction_domain::HouseId(r.house_id))
-    };
+    let houses = rows
+        .iter()
+        .map(|r| Ok((stored::<Faction>("markets.faction", &r.faction)?, HouseId(r.house_id))))
+        .collect::<Result<Vec<_>, PersistenceError>>()?;
+    let house_of =
+        |wanted: Faction| houses.iter().find(|(faction, _)| *faction == wanted).map(|(_, h)| *h);
     Ok(Some(PerFaction::from_fn(house_of)))
 }

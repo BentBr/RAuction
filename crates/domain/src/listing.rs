@@ -3,18 +3,25 @@
 use std::fmt;
 use std::str::FromStr;
 
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::ids::{AuctionId, ItemId};
 use crate::money::Copper;
 use crate::variant::Variant;
 
-/// Blizzard's coarse time-left bucket of an auction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// Blizzard's coarse time-left bucket of an auction, in Blizzard's spelling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum TimeLeft {
+    /// Under 30 minutes.
     Short,
+    /// 30 minutes to 2 hours.
     Medium,
+    /// 2 to 12 hours.
     Long,
+    /// Over 12 hours.
     VeryLong,
 }
 
@@ -24,6 +31,9 @@ pub enum TimeLeft {
 pub struct ParseTimeLeftError(String);
 
 impl TimeLeft {
+    /// Every bucket, shortest first.
+    pub const ALL: [Self; 4] = [Self::Short, Self::Medium, Self::Long, Self::VeryLong];
+
     /// Minimum seconds an auction in this bucket is guaranteed to still run.
     #[must_use]
     pub const fn min_remaining_secs(self) -> i64 {
@@ -57,30 +67,10 @@ impl FromStr for TimeLeft {
     type Err = ParseTimeLeftError;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
-        match s {
-            "SHORT" => Ok(Self::Short),
-            "MEDIUM" => Ok(Self::Medium),
-            "LONG" => Ok(Self::Long),
-            "VERY_LONG" => Ok(Self::VeryLong),
-            other => Err(ParseTimeLeftError(other.to_owned())),
-        }
-    }
-}
-
-/// Which auction endpoint a snapshot comes from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SnapshotKind {
-    Items,
-    Commodities,
-}
-
-impl SnapshotKind {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Items => "items",
-            Self::Commodities => "commodities",
-        }
+        Self::ALL
+            .into_iter()
+            .find(|bucket| bucket.as_str() == s)
+            .ok_or_else(|| ParseTimeLeftError(s.to_owned()))
     }
 }
 
@@ -128,11 +118,5 @@ mod tests {
         assert_eq!(TimeLeft::Medium.min_remaining_secs(), 1800, "medium");
         assert_eq!(TimeLeft::Long.min_remaining_secs(), 7200, "long");
         assert_eq!(TimeLeft::VeryLong.min_remaining_secs(), 43_200, "very long");
-    }
-
-    #[test]
-    fn snapshot_kind_text() {
-        assert_eq!(SnapshotKind::Items.as_str(), "items", "items");
-        assert_eq!(SnapshotKind::Commodities.as_str(), "commodities", "commodities");
     }
 }

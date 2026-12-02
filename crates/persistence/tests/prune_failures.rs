@@ -5,7 +5,7 @@ mod common;
 
 use common::TestDb;
 use rauction_domain::ItemId;
-use rauction_persistence::lookup_failures::{LookupKind, record_failed};
+use rauction_persistence::lookup_failures::{LookupPass, record_failed};
 use rauction_persistence::prune::{Retention, prune_batch};
 use time::Duration;
 use time::macros::datetime;
@@ -26,9 +26,9 @@ async fn failures_older_than_the_discovery_window_go_and_the_window_edge_stays()
     let db = TestDb::new().await;
     let days = |n| NOW - Duration::days(n);
     for (item, age) in [(1, 20), (2, 9), (3, 8), (4, 1)] {
-        record_failed(&db.pool, ItemId(item), LookupKind::Tooltip, days(age)).await.unwrap();
+        record_failed(&db.pool, ItemId(item), LookupPass::Tooltip, days(age)).await.unwrap();
     }
-    record_failed(&db.pool, ItemId(1), LookupKind::Icon, days(30)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Icon, days(30)).await.unwrap();
 
     let pruned = prune_batch(&db.pool, NOW, &RETENTION, 100).await.unwrap();
 
@@ -43,7 +43,7 @@ async fn failures_are_pruned_in_bounded_batches_oldest_first() {
     let db = TestDb::new().await;
     for item in 1..=5 {
         let at = NOW - Duration::days(10 + i64::from(item));
-        record_failed(&db.pool, ItemId(item), LookupKind::Name, at).await.unwrap();
+        record_failed(&db.pool, ItemId(item), LookupPass::Name, at).await.unwrap();
     }
 
     let first = prune_batch(&db.pool, NOW, &RETENTION, 2).await.unwrap();

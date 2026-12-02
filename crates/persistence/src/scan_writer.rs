@@ -6,13 +6,15 @@
 
 use std::sync::Arc;
 
-use rauction_domain::{HouseId, Listing, MonotonicClock, ScanId, SnapshotKind, SystemMonotonic};
+use rauction_domain::{
+    HouseId, Listing, MonotonicClock, ScanId, ScanStatus, SnapshotKind, SystemMonotonic,
+};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
 use crate::error::PersistenceError;
 use crate::scan_report::{Laps, StoreTimings, Written};
-use crate::scan_sql::rows::{self, History, NewScan, Status};
+use crate::scan_sql::rows::{self, History, NewScan};
 use crate::scan_sql::{Scope, close, stage, stats};
 
 /// A previous snapshot with at least this many listings arms the size guard.
@@ -144,13 +146,13 @@ pub async fn store_snapshot_with(
     if let Some(previous) = shrink_rejected(&history, modified_at, got) {
         if !history.same_rejected {
             let reason = format!("snapshot has {got} listings, the previous one had {previous}");
-            rows::insert_scan(&mut *tx, new(Status::Rejected, Some(&reason))).await?;
+            rows::insert_scan(&mut *tx, new(ScanStatus::Rejected, Some(&reason))).await?;
             tx.commit().await?;
         }
         return Ok(ScanResult::Rejected { previous, got });
     }
 
-    let scan_id = rows::insert_scan(&mut *tx, new(Status::Ok, None)).await?;
+    let scan_id = rows::insert_scan(&mut *tx, new(ScanStatus::Ok, None)).await?;
     let scope = Scope {
         house,
         kind,

@@ -1,9 +1,13 @@
 //! The in-game style tooltip of an item: display-ready text parts and nothing
 //! source specific in their shape. Text is shown as the source gives it.
 
+use std::cmp::Ordering;
+use std::str::FromStr;
+
 use serde::{Deserialize, Serialize};
 
 use crate::money::Copper;
+use crate::text_set::{UnknownText, member};
 
 /// The shape version of a stored tooltip.
 ///
@@ -12,24 +16,37 @@ use crate::money::Copper;
 /// are read as "no tooltip" and fetched again by the next pass.
 pub const TOOLTIP_SHAPE: i16 = 1;
 
-/// Which data set a tooltip was read from.
+/// Where a tooltip's text and numbers come from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum TooltipSource {
     /// The live game's own data.
     Forever,
-    /// The Classic fallback data; numbers may differ from the live game.
+    /// The Classic fallback data, used when the live data has no record of the item. Its
+    /// numbers may differ from the live game's.
     Classic,
 }
 
 impl TooltipSource {
-    /// The stored and served spelling.
+    /// Both sources, the live game's first.
+    pub const ALL: [Self; 2] = [Self::Forever, Self::Classic];
+
+    /// The stored and wire text.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Forever => "forever",
             Self::Classic => "classic",
         }
+    }
+}
+
+impl FromStr for TooltipSource {
+    type Err = UnknownText;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        member("tooltip source", &Self::ALL, Self::as_str, text)
     }
 }
 
@@ -119,34 +136,33 @@ impl Tooltip {
     }
 }
 
-/// What one lookup found, ordered from worst to best.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+/// What one lookup found. Ordered from worst to best: nothing, a Classic tooltip, a Forever one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Found {
     /// No document, or a document without tooltip data.
     Nothing,
-    Classic,
-    Forever,
+    /// A tooltip of that source.
+    Tooltip(TooltipSource),
 }
 
 impl Found {
-    /// The stored spelling of a result that can be held back (see [`judge`]).
+    /// Every result, worst first.
+    pub const ALL: [Self; 3] = [
+        Self::Nothing,
+        Self::Tooltip(TooltipSource::Classic),
+        Self::Tooltip(TooltipSource::Forever),
+    ];
+
+    /// The results that can be worse than a stored one, and so can be held back (see
+    /// [`judge`]): everything but the best.
+    pub const HELD_BACK: [Self; 2] = [Self::Nothing, Self::Tooltip(TooltipSource::Classic)];
+
+    /// The stored text: `nothing`, or the text of the tooltip's source.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Nothing => "nothing",
-            Self::Classic => "classic",
-            Self::Forever => "forever",
-        }
-    }
-
-    /// Reads the stored spelling; `None` for any other text.
-    #[must_use]
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "nothing" => Some(Self::Nothing),
-            "classic" => Some(Self::Classic),
-            "forever" => Some(Self::Forever),
-            _ => None,
+            Self::Tooltip(source) => source.as_str(),
         }
     }
 
@@ -155,11 +171,37 @@ impl Found {
     pub const fn of(result: Option<&Tooltip>) -> Self {
         match result {
             None => Self::Nothing,
-            Some(tip) => match tip.source {
-                TooltipSource::Forever => Self::Forever,
-                TooltipSource::Classic => Self::Classic,
-            },
+            Some(tip) => Self::Tooltip(tip.source),
         }
+    }
+
+    /// The position in the order worst to best.
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Nothing => 0,
+            Self::Tooltip(TooltipSource::Classic) => 1,
+            Self::Tooltip(TooltipSource::Forever) => 2,
+        }
+    }
+}
+
+impl Ord for Found {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.rank().cmp(&other.rank())
+    }
+}
+
+impl PartialOrd for Found {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl FromStr for Found {
+    type Err = UnknownText;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        member("lookup result", &Self::ALL, Self::as_str, text)
     }
 }
 
@@ -199,18 +241,20 @@ mod tests {
 
     #[test]
     fn a_better_or_equal_result_replaces_and_a_worse_one_must_be_confirmed_after_the_period() {
-        use Found::{Classic, Forever, Nothing};
+        use Found::Nothing;
+        const CLASSIC: Found = Found::Tooltip(TooltipSource::Classic);
+        const FOREVER: Found = Found::Tooltip(TooltipSource::Forever);
         let held = |found, ripe| Some(Held { found, ripe });
         assert_eq!(judge(Nothing, None, Nothing), Verdict::Replace, "nothing over nothing");
-        assert_eq!(judge(Classic, None, Forever), Verdict::Replace, "an upgrade");
-        assert_eq!(judge(Forever, None, Forever), Verdict::Replace, "the same");
-        assert_eq!(judge(Forever, None, Classic), Verdict::Hold, "a first downgrade");
-        assert_eq!(judge(Forever, None, Nothing), Verdict::Hold, "a first miss");
-        assert_eq!(judge(Forever, held(Classic, false), Classic), Verdict::Hold, "too soon");
-        assert_eq!(judge(Forever, held(Classic, true), Classic), Verdict::Replace, "confirmed");
-        assert_eq!(judge(Forever, held(Classic, true), Nothing), Verdict::Hold, "another result");
+        assert_eq!(judge(CLASSIC, None, FOREVER), Verdict::Replace, "an upgrade");
+        assert_eq!(judge(FOREVER, None, FOREVER), Verdict::Replace, "the same");
+        assert_eq!(judge(FOREVER, None, CLASSIC), Verdict::Hold, "a first downgrade");
+        assert_eq!(judge(FOREVER, None, Nothing), Verdict::Hold, "a first miss");
+        assert_eq!(judge(FOREVER, held(CLASSIC, false), CLASSIC), Verdict::Hold, "too soon");
+        assert_eq!(judge(FOREVER, held(CLASSIC, true), CLASSIC), Verdict::Replace, "confirmed");
+        assert_eq!(judge(FOREVER, held(CLASSIC, true), Nothing), Verdict::Hold, "another result");
         assert_eq!(
-            judge(Classic, held(Nothing, true), Nothing),
+            judge(CLASSIC, held(Nothing, true), Nothing),
             Verdict::Replace,
             "miss confirmed"
         );
@@ -218,13 +262,21 @@ mod tests {
 
     #[test]
     fn found_names_round_trip_and_follow_the_result() {
-        for found in [Found::Nothing, Found::Classic, Found::Forever] {
-            assert_eq!(Found::parse(found.as_str()), Some(found), "round trip");
+        let texts: Vec<&str> = Found::ALL.iter().map(|found| found.as_str()).collect();
+        assert_eq!(texts, ["nothing", "classic", "forever"], "the stored texts, worst first");
+        assert!(Found::ALL.is_sorted(), "ALL is ordered worst to best");
+        for found in Found::ALL {
+            assert_eq!(found.as_str().parse::<Found>(), Ok(found), "round trip");
         }
-        assert_eq!(Found::parse("other"), None, "unknown text");
+        assert!("other".parse::<Found>().is_err(), "unknown text");
         assert_eq!(Found::of(None), Found::Nothing, "no tooltip");
-        let classic = Tooltip::empty(TooltipSource::Classic);
-        assert_eq!(Found::of(Some(&classic)), Found::Classic, "classic");
+        for source in TooltipSource::ALL {
+            let tip = Tooltip::empty(source);
+            assert_eq!(Found::of(Some(&tip)), Found::Tooltip(source), "{source:?}");
+        }
+        let best = Found::ALL.into_iter().max();
+        let held: Vec<Found> = Found::ALL.into_iter().filter(|f| Some(*f) != best).collect();
+        assert_eq!(held, Found::HELD_BACK, "everything but the best can be held back");
     }
 
     #[test]

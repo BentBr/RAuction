@@ -1,12 +1,49 @@
 //! The auction data source boundary. The Blizzard client implements it; the
 //! scanner depends only on this trait.
 
+use std::str::FromStr;
+
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use time::OffsetDateTime;
 
 use crate::ids::HouseId;
-use crate::listing::{Listing, SnapshotKind};
+use crate::listing::Listing;
+use crate::text_set::{UnknownText, member};
+
+/// Which auction endpoint of a house a snapshot comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotKind {
+    /// The item auctions.
+    Items,
+    /// The commodity auctions.
+    Commodities,
+}
+
+impl SnapshotKind {
+    /// Both endpoints, in the order they are checked.
+    pub const ALL: [Self; 2] = [Self::Items, Self::Commodities];
+
+    /// The stored and wire text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Items => "items",
+            Self::Commodities => "commodities",
+        }
+    }
+}
+
+impl FromStr for SnapshotKind {
+    type Err = UnknownText;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        member("snapshot kind", &Self::ALL, Self::as_str, text)
+    }
+}
 
 /// An auction house (market) of the installation's ruleset.
 #[derive(Debug, Clone, PartialEq, Eq)]

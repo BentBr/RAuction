@@ -8,7 +8,6 @@ use utoipa::{IntoParams, ToSchema};
 use super::deals::{DealsQuery, DealsRequest};
 use super::items::{FilterInput, item_filter};
 use super::{QueryParams, page};
-use crate::dto::FactionDto;
 use crate::error::ApiError;
 
 /// Column the ruleset item list is sorted by.
@@ -23,7 +22,7 @@ pub enum RulesetSortColumn {
     PriceAlliance,
     /// The price in the Horde house (that faction must be selected).
     PriceHorde,
-    /// The price in the Blackwater (neutral) house (that faction must be selected).
+    /// The price in the neutral (Blackwater) house (that faction must be selected).
     PriceNeutral,
     /// Units listed over the selected factions.
     Quantity,
@@ -32,6 +31,20 @@ pub enum RulesetSortColumn {
     /// The price spread: the highest faction price minus the lowest, over the selected
     /// factions that list the item. Items listed by fewer than two factions have none and come last.
     Spread,
+}
+
+impl RulesetSortColumn {
+    /// Every column, in the order the document lists them.
+    pub const ALL: [Self; 8] = [
+        Self::Name,
+        Self::Price,
+        Self::PriceAlliance,
+        Self::PriceHorde,
+        Self::PriceNeutral,
+        Self::Quantity,
+        Self::SoldPerDay,
+        Self::Spread,
+    ];
 }
 
 /// Query string of `GET /rulesets/{key}/items`.
@@ -172,7 +185,7 @@ impl QueryParams for RulesetItemsQuery {
 #[into_params(parameter_in = Query)]
 pub struct RulesetDealsQuery {
     /// Only the suggested buys of this faction's house (default: all three).
-    pub faction: Option<FactionDto>,
+    pub faction: Option<Faction>,
     /// Cheap listings are at or below the reference price minus this share, in basis
     /// points (0 to 10000).
     #[param(minimum = 0, maximum = 10000)]
@@ -245,7 +258,7 @@ impl QueryParams for RulesetDealsQuery {
             size: self.size,
         }
         .validate()?;
-        Ok(RulesetDealsRequest { faction: self.faction.map(Faction::from), deals })
+        Ok(RulesetDealsRequest { faction: self.faction, deals })
     }
 }
 

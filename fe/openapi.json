@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "RAuction API",
-    "description": "Read-only JSON API over the WoW Forever auction house scans. Prices are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a Blackwater (neutral) house each: pick a ruleset (`/rulesets`) and compare its three factions in the ruleset routes; listings and history stay per market. Every success body is `{ data, meta? }`; every list is paged (`page` from 1, `size` 1 to 100, default 50) and carries `meta.total`; every error is `{ error: { code, message, param? } }`.",
+    "description": "Read-only JSON API over the WoW Forever auction house scans. Prices are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a neutral (Blackwater) house each: pick a ruleset (`/rulesets`) and compare its three factions in the ruleset routes; listings and history stay per market. Every success body is `{ data, meta? }`; every list is paged (`page` from 1, `size` 1 to 100, default 50) and carries `meta.total`; every error is `{ error: { code, message, param? } }`.",
     "license": {
       "name": "BUSL-1.1",
       "identifier": "BUSL-1.1"
@@ -851,7 +851,7 @@
             "description": "How far back to look (default `week`).",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/RangeParam"
+              "$ref": "#/components/schemas/HistoryRange"
             }
           }
         ],
@@ -1131,7 +1131,7 @@
           "rulesets"
         ],
         "summary": "The game rulesets with their three auction houses each.",
-        "description": "Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one\nHorde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal\nroutes of a ruleset compare its three factions. Every ruleset the scanner has stored is\nlisted: the configuration only names and orders them (configured rulesets first in configuration\norder, then the others by key, shown by their key). Per market: the listing counts\nof the newest stored scan of each kind and when each kind was last checked and last\nmodified at the source; `empty` is true for a market with no listings.",
+        "description": "Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one\nHorde and one neutral (Blackwater) house each. Users pick a ruleset; the item and deal\nroutes of a ruleset compare its three factions. Every ruleset the scanner has stored is\nlisted: the configuration only names and orders them (configured rulesets first in configuration\norder, then the others by key, shown by their key). Per market: the listing counts\nof the newest stored scan of each kind and when each kind was last checked and last\nmodified at the source; `empty` is true for a market with no listings.",
         "operationId": "list_rulesets",
         "parameters": [
           {
@@ -1228,7 +1228,7 @@
             "description": "Only the suggested buys of this faction's house (default: all three).",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/FactionDto"
+              "$ref": "#/components/schemas/Faction"
             }
           },
           {
@@ -2065,6 +2065,15 @@
           }
         }
       },
+      "Faction": {
+        "type": "string",
+        "description": "The faction an auction house serves within its ruleset.",
+        "enum": [
+          "alliance",
+          "horde",
+          "neutral"
+        ]
+      },
       "FactionDetailDto": {
         "type": "object",
         "description": "One item's figures in the house of one faction, with its variants there.",
@@ -2110,15 +2119,6 @@
             "description": "The variants listed in this house, cheapest first, each with its own figures; an item\nnobody lists there has one priceless entry."
           }
         }
-      },
-      "FactionDto": {
-        "type": "string",
-        "description": "The faction an auction house serves within its ruleset.",
-        "enum": [
-          "alliance",
-          "horde",
-          "neutral"
-        ]
       },
       "FactionFiguresDto": {
         "type": "object",
@@ -2295,6 +2295,17 @@
             "description": "Units listed (the day's average for daily ranges)."
           }
         }
+      },
+      "HistoryRange": {
+        "type": "string",
+        "description": "How far back the price history reaches.",
+        "enum": [
+          "day",
+          "week",
+          "month",
+          "quarter",
+          "all"
+        ]
       },
       "ItemDetailBody": {
         "type": "object",
@@ -2568,7 +2579,7 @@
           "source": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/TooltipSourceDto",
+                "$ref": "#/components/schemas/TooltipSource",
                 "description": "The source of the tooltip, repeated here; `null` without a tooltip."
               },
               {
@@ -2665,8 +2676,8 @@
             "format": "int32"
           },
           "time_left": {
-            "type": "string",
-            "description": "`SHORT` (under 30 minutes), `MEDIUM` (to 2 hours), `LONG` (to 12 hours) or `VERY_LONG`."
+            "$ref": "#/components/schemas/TimeLeft",
+            "description": "`SHORT` (under 30 minutes), `MEDIUM` (30 minutes to 2 hours), `LONG` (2 to 12 hours) or\n`VERY_LONG` (over 12 hours)."
           },
           "unit_price": {
             "type": "integer",
@@ -2718,7 +2729,7 @@
           "faction": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/FactionDto",
+                "$ref": "#/components/schemas/Faction",
                 "description": "The faction of the house within its ruleset; `null` together with `ruleset`."
               },
               {
@@ -2793,17 +2804,6 @@
           }
         }
       },
-      "RangeParam": {
-        "type": "string",
-        "description": "How far back the price history reaches.",
-        "enum": [
-          "day",
-          "week",
-          "month",
-          "quarter",
-          "all"
-        ]
-      },
       "RulesetDealDto": {
         "allOf": [
           {
@@ -2817,7 +2817,7 @@
             ],
             "properties": {
               "faction": {
-                "$ref": "#/components/schemas/FactionDto",
+                "$ref": "#/components/schemas/Faction",
                 "description": "The faction whose house has the cheap listings."
               },
               "house_id": {
@@ -3124,7 +3124,7 @@
             "description": "`true` when the market has no listings of either kind."
           },
           "faction": {
-            "$ref": "#/components/schemas/FactionDto"
+            "$ref": "#/components/schemas/Faction"
           },
           "house_id": {
             "type": "integer",
@@ -3171,7 +3171,7 @@
           "error": {
             "oneOf": [
               {
-                "$ref": "#/components/schemas/ScanErrorKind",
+                "$ref": "#/components/schemas/ScanFailure",
                 "description": "The category of the failure of a `failed` scan; `null` for scans that did not fail.\nThe stored error text is never returned."
               },
               {
@@ -3184,7 +3184,7 @@
             "format": "int64"
           },
           "kind": {
-            "type": "string",
+            "$ref": "#/components/schemas/SnapshotKind",
             "description": "`items` or `commodities`."
           },
           "listing_count": {
@@ -3209,12 +3209,12 @@
             "format": "date-time"
           },
           "status": {
-            "type": "string",
+            "$ref": "#/components/schemas/ScanStatus",
             "description": "`ok`, `failed` or `rejected` (a snapshot far smaller than the previous one)."
           }
         }
       },
-      "ScanErrorKind": {
+      "ScanFailure": {
         "type": "string",
         "description": "Why a scan failed. The full text stays in the database and the scanner log.",
         "enum": [
@@ -3246,6 +3246,23 @@
           }
         }
       },
+      "ScanStatus": {
+        "type": "string",
+        "description": "How a stored scan ended.",
+        "enum": [
+          "ok",
+          "failed",
+          "rejected"
+        ]
+      },
+      "SnapshotKind": {
+        "type": "string",
+        "description": "Which auction endpoint of a house a snapshot comes from.",
+        "enum": [
+          "items",
+          "commodities"
+        ]
+      },
       "SortColumn": {
         "type": "string",
         "description": "Column the item list is sorted by.",
@@ -3256,7 +3273,7 @@
           "sold_per_day"
         ]
       },
-      "StatDto": {
+      "Stat": {
         "type": "string",
         "description": "An item stat of a variant label.",
         "enum": [
@@ -3294,6 +3311,16 @@
             "type": "string"
           }
         }
+      },
+      "TimeLeft": {
+        "type": "string",
+        "description": "Blizzard's coarse time-left bucket of an auction, in Blizzard's spelling.",
+        "enum": [
+          "SHORT",
+          "MEDIUM",
+          "LONG",
+          "VERY_LONG"
+        ]
       },
       "TooltipDto": {
         "type": "object",
@@ -3446,7 +3473,7 @@
             "description": "The inventory slot, for example `Head` or `Two-Hand`."
           },
           "source": {
-            "$ref": "#/components/schemas/TooltipSourceDto"
+            "$ref": "#/components/schemas/TooltipSource"
           },
           "speed": {
             "type": [
@@ -3513,7 +3540,7 @@
           }
         }
       },
-      "TooltipSourceDto": {
+      "TooltipSource": {
         "type": "string",
         "description": "Where a tooltip's text and numbers come from.",
         "enum": [
@@ -3603,7 +3630,7 @@
           "stats": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/StatDto"
+              "$ref": "#/components/schemas/Stat"
             },
             "description": "The stats of the suffix; stats without a verified meaning are left out, so the list can\nbe empty."
           }

@@ -2,45 +2,13 @@ use rauction_domain::views::{
     FactionFigures, MarketOverview, RulesetItemDetail, RulesetItemRow, RulesetRow,
 };
 use rauction_domain::{Deal, Faction, HouseId};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use super::deals::DealDto;
 use super::items::{VariantDto, display_name};
 use super::markets::{KindStatusDto, MarketDto, ScanTiming};
-
-/// The faction an auction house serves within its ruleset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum FactionDto {
-    /// Stormwind, Ironforge and Darnassus.
-    Alliance,
-    /// Orgrimmar, Undercity and Thunder Bluff.
-    Horde,
-    /// The Blackwater houses: Booty Bay, Gadgetzan and Everlook.
-    Neutral,
-}
-
-impl From<Faction> for FactionDto {
-    fn from(faction: Faction) -> Self {
-        match faction {
-            Faction::Alliance => Self::Alliance,
-            Faction::Horde => Self::Horde,
-            Faction::Neutral => Self::Neutral,
-        }
-    }
-}
-
-impl From<FactionDto> for Faction {
-    fn from(faction: FactionDto) -> Self {
-        match faction {
-            FactionDto::Alliance => Self::Alliance,
-            FactionDto::Horde => Self::Horde,
-            FactionDto::Neutral => Self::Neutral,
-        }
-    }
-}
 
 /// One game ruleset with its three auction houses.
 #[derive(Debug, Serialize, ToSchema)]
@@ -71,7 +39,7 @@ pub struct RulesetMarketDto {
     /// Blizzard's numbered auction house; the key of the market routes (listings, history,
     /// scans).
     pub house_id: i32,
-    pub faction: FactionDto,
+    pub faction: Faction,
     pub name: String,
     /// Item auctions (gear and other single items).
     pub items: KindStatusDto,
@@ -102,7 +70,7 @@ impl RulesetMarketDto {
     /// `None` for a market without a faction (one no configured set names).
     #[must_use]
     pub fn new(market: MarketOverview, timing: ScanTiming) -> Option<Self> {
-        let faction = market.faction?.into();
+        let faction = market.faction?;
         let status = MarketDto::new(market, timing);
         Some(Self {
             house_id: status.house_id,
@@ -274,7 +242,7 @@ impl From<RulesetItemDetail> for RulesetItemDetailDto {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct RulesetDealDto {
     /// The faction whose house has the cheap listings.
-    pub faction: FactionDto,
+    pub faction: Faction,
     /// That faction's auction house.
     pub house_id: i32,
     #[serde(flatten)]
@@ -290,6 +258,6 @@ impl RulesetDealDto {
         deal: &Deal,
         label: Option<&rauction_domain::views::ItemLabel>,
     ) -> Self {
-        Self { faction: faction.into(), house_id: house.0, deal: DealDto::new(deal, label) }
+        Self { faction, house_id: house.0, deal: DealDto::new(deal, label) }
     }
 }

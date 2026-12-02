@@ -10,59 +10,12 @@ pub struct VariantLabelDto {
     pub name: Option<String>,
     /// The stats of the suffix; stats without a verified meaning are left out, so the list can
     /// be empty.
-    pub stats: Vec<StatDto>,
-}
-
-/// An item stat of a variant label.
-#[derive(Debug, Clone, Copy, Serialize, ToSchema, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-pub enum StatDto {
-    Agility,
-    Strength,
-    Intellect,
-    Spirit,
-    Stamina,
-    DefenseRating,
-    AttackPower,
-    SpellHealing,
-    SpellDamage,
-    ManaRegeneration,
-    SpellPower,
-    HealthRegeneration,
-    FireResistance,
-    FrostResistance,
-    ShadowResistance,
-    NatureResistance,
-    ArcaneResistance,
-}
-
-impl From<Stat> for StatDto {
-    fn from(stat: Stat) -> Self {
-        match stat {
-            Stat::Agility => Self::Agility,
-            Stat::Strength => Self::Strength,
-            Stat::Intellect => Self::Intellect,
-            Stat::Spirit => Self::Spirit,
-            Stat::Stamina => Self::Stamina,
-            Stat::DefenseRating => Self::DefenseRating,
-            Stat::AttackPower => Self::AttackPower,
-            Stat::SpellHealing => Self::SpellHealing,
-            Stat::SpellDamage => Self::SpellDamage,
-            Stat::ManaRegeneration => Self::ManaRegeneration,
-            Stat::SpellPower => Self::SpellPower,
-            Stat::HealthRegeneration => Self::HealthRegeneration,
-            Stat::FireResistance => Self::FireResistance,
-            Stat::FrostResistance => Self::FrostResistance,
-            Stat::ShadowResistance => Self::ShadowResistance,
-            Stat::NatureResistance => Self::NatureResistance,
-            Stat::ArcaneResistance => Self::ArcaneResistance,
-        }
-    }
+    pub stats: Vec<Stat>,
 }
 
 impl From<VariantLabel> for VariantLabelDto {
     fn from(label: VariantLabel) -> Self {
-        Self { name: label.name, stats: label.stats.into_iter().map(StatDto::from).collect() }
+        Self { name: label.name, stats: label.stats }
     }
 }
 
@@ -81,22 +34,13 @@ mod tests {
         let label = label_of(&Variant::from_stored("b:12721")).expect("labelled");
 
         assert_eq!(label.name.as_deref(), Some("of the Monkey"), "name");
-        assert_eq!(label.stats, vec![StatDto::Agility, StatDto::Stamina], "stats");
+        assert_eq!(label.stats, vec![Stat::Agility, Stat::Stamina], "stats");
         let sent = serde_json::to_value(&label).expect("serializes");
         assert_eq!(
             sent,
             serde_json::json!({"name": "of the Monkey", "stats": ["agility", "stamina"]}),
             "name and stats only, no level"
         );
-    }
-
-    #[test]
-    fn every_stat_is_sent_under_its_domain_name() {
-        for stat in Stat::ALL {
-            let sent = serde_json::to_value(StatDto::from(stat)).expect("serializes");
-
-            assert_eq!(sent, serde_json::json!(stat.key()), "{stat:?}");
-        }
     }
 
     #[test]

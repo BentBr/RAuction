@@ -17,7 +17,9 @@ use std::sync::Arc;
 use db::TestDb;
 use fake_source::FakeSource;
 use fixtures::{COMMODITIES, ITEMS, fresh, fresh_commodities, fresh_with, not_modified};
-use rauction_domain::{AuctionSource, Clock, FixedClock, HouseId, Schedule, SourceError};
+use rauction_domain::{
+    AuctionSource, Clock, FixedClock, HouseId, ScanStatus, Schedule, SourceError,
+};
 use rauction_persistence::read::{recent_scans, scanner_activity};
 use rauction_persistence::{Db, markets};
 use rauction_scanner::{ScanReport, Scanner, Shutdown};
@@ -57,7 +59,7 @@ const fn counts(stored: u32, unchanged: u32, failed: u32, rejected: u32) -> Scan
 }
 
 /// The statuses of every scan of the test house, newest first.
-async fn statuses(db: &Db) -> Vec<String> {
+async fn statuses(db: &Db) -> Vec<ScanStatus> {
     recent_scans(db, HouseId(HOUSE), 1000).await.unwrap().into_iter().map(|s| s.status).collect()
 }
 
@@ -107,7 +109,7 @@ async fn the_first_snapshot_after_404_answers_is_stored_normally() {
     let report = f.scanner.run_due(&f.db, &f.stop).await;
 
     assert_eq!(report, counts(2, 0, 0, 0), "both kinds stored");
-    assert_eq!(statuses(&f.db).await, vec!["ok", "ok"], "only ok scans");
+    assert_eq!(statuses(&f.db).await, vec![ScanStatus::Ok, ScanStatus::Ok], "only ok scans");
     let rows = markets::list(&f.db).await.unwrap();
     assert_eq!(rows[0].items_modified_at, Some(published), "modified time stored");
     f.test_db.teardown().await;
@@ -150,7 +152,7 @@ async fn empty_snapshots_for_many_rounds_leave_no_failed_or_rejected_scan_then_l
         assert_eq!(unchanged, counts(0, 2, 0, 0), "hour {hour}: unchanged is cheap");
     }
     let before = statuses(&f.db).await;
-    assert!(before.iter().all(|s| s == "ok"), "only ok scans: {before:?}");
+    assert!(before.iter().all(|s| *s == ScanStatus::Ok), "only ok scans: {before:?}");
 
     let published = datetime!(2026-11-30 09:58 UTC) + Duration::hours(hours);
     f.clock.set(T0 + Duration::hours(hours));
@@ -164,7 +166,7 @@ async fn empty_snapshots_for_many_rounds_leave_no_failed_or_rejected_scan_then_l
         "the first populated snapshot is stored, not rejected"
     );
     let after = statuses(&f.db).await;
-    assert!(after.iter().all(|s| s == "ok"), "still only ok scans: {after:?}");
+    assert!(after.iter().all(|s| *s == ScanStatus::Ok), "still only ok scans: {after:?}");
     assert_eq!(after.len(), before.len() + 2, "two more scans");
     let newest = recent_scans(&f.db, HouseId(HOUSE), 2).await.unwrap();
     assert!(newest.iter().all(|s| s.listing_count > 0), "listings were counted: {newest:?}");

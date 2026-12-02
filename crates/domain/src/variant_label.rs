@@ -7,13 +7,18 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use serde::Serialize;
+
 const TABLE_TEXT: &str = include_str!("../data/variant_names.tsv");
 
 /// An item stat whose id is verified.
 ///
 /// The reference to re-check the ids against is the `ItemModType` enumeration of `TrinityCore`
 /// (`src/server/game/Entities/Item/ItemTemplate.h`, `ITEM_MOD_AGILITY = 3` and so on).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(description = "An item stat of a variant label."))]
+#[serde(rename_all = "snake_case")]
 pub enum Stat {
     Agility,
     Strength,
@@ -81,9 +86,9 @@ impl Stat {
         })
     }
 
-    /// The stable lowercase wire name.
+    /// The wire text.
     #[must_use]
-    pub const fn key(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Agility => "agility",
             Self::Strength => "strength",
@@ -313,7 +318,7 @@ mod tests {
             (56, "arcane_resistance"),
         ];
         for (id, name) in pinned {
-            assert_eq!(Stat::from_id(id).map(Stat::key), Some(name), "stat id {id}");
+            assert_eq!(Stat::from_id(id).map(Stat::as_str), Some(name), "stat id {id}");
         }
         let named: Vec<u32> = (0..1000).filter(|id| Stat::from_id(*id).is_some()).collect();
         let expected: Vec<u32> = pinned.iter().map(|(id, _)| *id).collect();

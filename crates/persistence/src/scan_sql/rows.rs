@@ -1,28 +1,10 @@
 //! Scan rows and the lookups the guards of `store_snapshot` are built on.
 
-use rauction_domain::{HouseId, ScanId, SnapshotKind};
+use rauction_domain::{HouseId, ScanId, ScanStatus, SnapshotKind};
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
 
 use crate::error::PersistenceError;
-
-/// Scan row statuses, as stored.
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum Status {
-    Ok,
-    Failed,
-    Rejected,
-}
-
-impl Status {
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Ok => "ok",
-            Self::Failed => "failed",
-            Self::Rejected => "rejected",
-        }
-    }
-}
 
 pub(crate) struct NewScan<'a> {
     pub(crate) house: HouseId,
@@ -31,7 +13,7 @@ pub(crate) struct NewScan<'a> {
     pub(crate) source_modified_at: Option<OffsetDateTime>,
     pub(crate) listing_count: i32,
     pub(crate) skipped_count: i32,
-    pub(crate) status: Status,
+    pub(crate) status: ScanStatus,
     pub(crate) error: Option<&'a str>,
 }
 
@@ -147,7 +129,7 @@ impl NewScan<'_> {
             source_modified_at: None,
             listing_count: 0,
             skipped_count: 0,
-            status: Status::Failed,
+            status: ScanStatus::Failed,
             error: Some(error),
         }
     }

@@ -20,9 +20,6 @@ use tracing::{debug, error, warn};
 use crate::error::ScannerError;
 use crate::store::{StoreSetup, log_stored};
 
-/// Both snapshot kinds, in scan order.
-pub(crate) const KINDS: [SnapshotKind; 2] = [SnapshotKind::Items, SnapshotKind::Commodities];
-
 /// One thing to check: the item auctions or the commodity auctions of a house.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Endpoint {
@@ -32,7 +29,7 @@ pub struct Endpoint {
 
 /// What a check of one endpoint came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Outcome {
+pub enum CheckOutcome {
     Stored,
     /// Not modified, already stored, or older than what is stored.
     Unchanged,
@@ -45,7 +42,7 @@ pub enum Outcome {
 /// downloaded again while it stays the current one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Checked {
-    pub outcome: Outcome,
+    pub outcome: CheckOutcome,
     pub seen: Option<OffsetDateTime>,
 }
 
@@ -59,12 +56,12 @@ pub struct ScanReport {
 }
 
 impl ScanReport {
-    pub const fn count(&mut self, outcome: Outcome) {
+    pub const fn count(&mut self, outcome: CheckOutcome) {
         let slot = match outcome {
-            Outcome::Stored => &mut self.stored,
-            Outcome::Unchanged => &mut self.unchanged,
-            Outcome::Failed => &mut self.failed,
-            Outcome::Rejected => &mut self.rejected,
+            CheckOutcome::Stored => &mut self.stored,
+            CheckOutcome::Unchanged => &mut self.unchanged,
+            CheckOutcome::Failed => &mut self.failed,
+            CheckOutcome::Rejected => &mut self.rejected,
         };
         *slot = slot.saturating_add(1);
     }
@@ -82,7 +79,7 @@ pub(crate) const fn modified_at(row: &MarketRow, kind: SnapshotKind) -> Option<O
 /// Ask the source for `endpoint` and write the answer.
 ///
 /// `since` goes out as `If-Modified-Since`; `store` says how a fresh snapshot is written. Every
-/// failure is recorded and returned as [`Outcome::Failed`]; nothing here stops the caller from
+/// failure is recorded and returned as [`CheckOutcome::Failed`]; nothing here stops the caller from
 /// going on with the next endpoint.
 pub async fn check_endpoint(
     db: &Db,
@@ -114,7 +111,7 @@ pub async fn check_endpoint(
             match stored {
                 Ok(stored @ ScanResult::Stored { .. }) => {
                     log_stored(endpoint, listings.len(), skipped, &stored);
-                    Checked { outcome: Outcome::Stored, seen }
+                    Checked { outcome: CheckOutcome::Stored, seen }
                 }
                 Ok(ScanResult::Duplicate | ScanResult::Stale) => {
                     touch(db, endpoint, started_at, seen).await
@@ -122,7 +119,7 @@ pub async fn check_endpoint(
                 Ok(ScanResult::Rejected { previous, got }) => {
                     warn!(%house, kind = kind.as_str(), previous, got, "rejected a much smaller snapshot");
                     let touched = touch(db, endpoint, started_at, seen).await;
-                    Checked { outcome: Outcome::Rejected, seen: touched.seen }
+                    Checked { outcome: CheckOutcome::Rejected, seen: touched.seen }
                 }
                 Err(e) => {
                     let message = format!("{STORAGE_FAILURE_PREFIX} {e}");
@@ -162,10 +159,10 @@ async fn touch(
     seen: Option<OffsetDateTime>,
 ) -> Checked {
     match markets::touch_checked(db, endpoint.house, endpoint.kind, at).await {
-        Ok(()) => Checked { outcome: Outcome::Unchanged, seen },
+        Ok(()) => Checked { outcome: CheckOutcome::Unchanged, seen },
         Err(e) => {
             error!(house = %endpoint.house, error = %e, "could not set the checked time");
-            Checked { outcome: Outcome::Failed, seen }
+            Checked { outcome: CheckOutcome::Failed, seen }
         }
     }
 }
@@ -181,7 +178,7 @@ async fn record(
     if let Err(e) = record_failure(db, endpoint.house, endpoint.kind, started_at, message).await {
         error!(house = %endpoint.house, error = %e, "could not record the failed scan");
     }
-    Checked { outcome: Outcome::Failed, seen }
+    Checked { outcome: CheckOutcome::Failed, seen }
 }
 
 /// The houses of Blizzard's index sorted by what the configuration names.
@@ -290,7 +287,7 @@ pub async fn scan_once(
     let mut report = ScanReport::default();
     let store = StoreSetup::default();
     for house in houses {
-        for kind in KINDS {
+        for kind in SnapshotKind::ALL {
             let since =
                 rows.iter().find(|r| r.house_id == house).and_then(|r| modified_at(r, kind));
             let endpoint = Endpoint { house, kind };

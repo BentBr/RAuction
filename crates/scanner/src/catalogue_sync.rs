@@ -12,7 +12,7 @@ use rauction_persistence::Db;
 use rauction_persistence::catalogue::{
     has_active_listings, items_missing_icon, set_icon, upsert_classes, upsert_items,
 };
-use rauction_persistence::lookup_failures::LookupKind;
+use rauction_persistence::lookup_failures::LookupPass;
 use tracing::{info, warn};
 
 use crate::error::ScannerError;
@@ -187,7 +187,7 @@ async fn sync_icons(
     stop: &Shutdown,
 ) -> Result<u64, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut attempts = Attempts::new(LookupKind::Icon, "icon");
+    let mut attempts = Attempts::new(LookupPass::Icon, "icon");
     let mut resolved = 0_u64;
     let mut progress = Progress::start("icon", monotonic);
     loop {

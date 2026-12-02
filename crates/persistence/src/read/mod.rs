@@ -24,10 +24,10 @@ pub use history::history;
 pub use items::{item_row, item_variants, list_items};
 pub use listings::current_listings;
 pub use overview::{
-    item_exists, item_labels, markets_overview, newest_ok_scan, ping, scan_log, scanner_activity,
+    item_exists, item_labels, markets_overview, newest_ok_scan, ping, scanner_activity,
 };
 pub use ruleset_item::ruleset_item;
 pub use ruleset_items::list_ruleset_items;
 pub use rulesets::{ruleset_houses, rulesets};
-pub use scans::recent_scans;
+pub use scans::{recent_scans, scan_log};
 pub use tooltip::item_tooltip;

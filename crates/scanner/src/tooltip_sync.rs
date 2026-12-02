@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use rauction_domain::{CatalogueSource, Clock, ItemId, MonotonicClock, SourceError};
 use rauction_persistence::Db;
-use rauction_persistence::lookup_failures::LookupKind;
+use rauction_persistence::lookup_failures::LookupPass;
 use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip};
 use tracing::{info, warn};
 
@@ -61,7 +61,7 @@ pub(crate) async fn run_tooltip_pass(
     periods: TooltipPeriods,
 ) -> Result<TooltipCounts, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut attempts = Attempts::new(LookupKind::Tooltip, "item tooltip");
+    let mut attempts = Attempts::new(LookupPass::Tooltip, "item tooltip");
     let mut counts = TooltipCounts::default();
     let mut throttled = false;
     let mut progress = Progress::start("item tooltip", monotonic);

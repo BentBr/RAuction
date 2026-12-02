@@ -70,7 +70,10 @@ describe('ScansView', () => {
     })
 
     it('shows a status it does not know as it is', async () => {
-        respondWith([scan(1, { status: 'paused', kind: 'bundles' })])
+        // A newer server may send values the generated types do not list.
+        const status = 'paused' as Scan['status']
+        const kind = 'bundles' as Scan['kind']
+        respondWith([scan(1, { status, kind })])
         const { wrapper } = await mountScans()
         expect(wrapper.text()).toContain('paused')
         expect(wrapper.text()).toContain('bundles')

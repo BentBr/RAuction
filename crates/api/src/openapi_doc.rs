@@ -1,18 +1,21 @@
 //! The `OpenAPI` document of the whole HTTP surface, built from the annotations
 //! on the handlers and DTOs. The `rauction-openapi` binary prints it.
 
+use rauction_domain::views::HistoryRange;
+use rauction_domain::{
+    Faction, ScanFailure, ScanStatus, SnapshotKind, Stat, TimeLeft, TooltipSource,
+};
 use utoipa::OpenApi;
 
 use crate::dto::{
-    CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionDto,
-    FactionFiguresDto, HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto,
-    ItemTooltipDto, KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto,
-    RulesetItemDetailDto, RulesetItemDto, RulesetMarketDto, ScanDto, ScanErrorKind, StatDto,
-    SubclassDto, TooltipDto, TooltipSetDto, TooltipSourceDto, TooltipStatDto, VariantDto,
-    VariantLabelDto,
+    CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionFiguresDto,
+    HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto, ItemTooltipDto,
+    KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
+    RulesetItemDto, RulesetMarketDto, ScanDto, SubclassDto, TooltipDto, TooltipSetDto,
+    TooltipStatDto, VariantDto, VariantLabelDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
-use crate::query::{RangeParam, RulesetSortColumn, SortColumn};
+use crate::query::{RulesetSortColumn, SortColumn};
 use crate::response::PageMeta;
 use crate::routes::{
     categories, deals, health, history, items, listings, markets, ruleset_deals, rulesets, scans,
@@ -27,7 +30,7 @@ use crate::routes::{
         description = "Read-only JSON API over the WoW Forever auction house scans. Prices \
             are integer copper, timestamps RFC 3339 in UTC. Every sold figure is an estimate. \
             Blizzard's numbered auction houses are game rulesets with an Alliance, a Horde and a \
-            Blackwater (neutral) house each: pick a ruleset (`/rulesets`) and compare its three \
+            neutral (Blackwater) house each: pick a ruleset (`/rulesets`) and compare its three \
             factions in the ruleset routes; listings and history stay per market. \
             Every success body is `{ data, meta? }`; every list is paged (`page` from 1, \
             `size` 1 to 100, default 50) and carries `meta.total`; every error is \
@@ -51,18 +54,18 @@ use crate::routes::{
         tooltip::item_tooltip_route,
     ),
     components(schemas(
-        ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, RangeParam, SortColumn, RulesetSortColumn,
-        FactionDto, RulesetDto, RulesetMarketDto, FactionFiguresDto, RulesetItemDto,
+        ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, HistoryRange, SortColumn, RulesetSortColumn,
+        Faction, RulesetDto, RulesetMarketDto, FactionFiguresDto, RulesetItemDto,
         FactionDetailDto, RulesetItemDetailDto, RulesetDealDto,
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
         HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
-        VariantDto, VariantLabelDto, StatDto, ListingDto, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
-        ScanErrorKind,
+        VariantDto, VariantLabelDto, Stat, ListingDto, TimeLeft, HistoryPointDto, DealDto, DealSettingsDto, DealThresholdsDto, ScanDto,
+        ScanFailure, ScanStatus, SnapshotKind,
         health::HealthBody, markets::MarketListBody, categories::CategoryListBody,
         items::ItemListBody, items::ItemDetailBody, listings::ListingListBody,
         history::HistoryBody, deals::DealListBody, scans::ScanListBody,
-        ItemTooltipDto, TooltipDto, TooltipSetDto, TooltipSourceDto, TooltipStatDto,
+        ItemTooltipDto, TooltipDto, TooltipSetDto, TooltipSource, TooltipStatDto,
         tooltip::ItemTooltipBody,
     )),
     tags(
@@ -107,27 +110,6 @@ mod tests {
 
     fn document() -> serde_json::Value {
         serde_json::to_value(ApiDoc::openapi()).unwrap()
-    }
-
-    #[test]
-    fn the_stats_of_a_variant_label_are_an_enum_of_exactly_the_named_stats() {
-        let doc = document();
-        let schemas = &doc["components"]["schemas"];
-        let named: Vec<&str> = rauction_domain::Stat::ALL.iter().map(|stat| stat.key()).collect();
-
-        let listed: Vec<&str> = schemas["StatDto"]["enum"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|value| value.as_str().unwrap())
-            .collect();
-
-        assert_eq!(listed, named, "the enum values are the domain stat names, in id order");
-        assert_eq!(
-            schemas["VariantLabelDto"]["properties"]["stats"]["items"]["$ref"],
-            "#/components/schemas/StatDto",
-            "the stats list refers to the enum"
-        );
     }
 
     /// Every `(schema, fields)` pair: the fields are listed as required in the schema.
@@ -340,34 +322,6 @@ mod tests {
                     &operation["responses"][status]["content"]["application/json"]["schema"];
                 assert_eq!(schema["$ref"], "#/components/schemas/ErrorEnvelope", "{path} {status}");
             }
-        }
-    }
-
-    #[test]
-    fn the_ruleset_sorts_and_factions_are_enumerated() {
-        let doc = document();
-        let schemas = &doc["components"]["schemas"];
-        let names = |schema: &str| -> Vec<String> {
-            schemas[schema]["enum"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|v| v.as_str().unwrap().to_owned())
-                .collect()
-        };
-        assert_eq!(names("FactionDto"), ["alliance", "horde", "neutral"], "factions");
-        let sorts = names("RulesetSortColumn");
-        for wanted in [
-            "name",
-            "price",
-            "price_alliance",
-            "price_horde",
-            "price_neutral",
-            "quantity",
-            "sold_per_day",
-            "spread",
-        ] {
-            assert!(sorts.iter().any(|s| s == wanted), "sort {wanted} in {sorts:?}");
         }
     }
 

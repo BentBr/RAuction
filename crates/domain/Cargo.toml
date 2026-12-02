@@ -10,6 +10,11 @@ async-trait.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 time.workspace = true
+utoipa = { workspace = true, optional = true }
+
+[features]
+# Derives the OpenAPI schema of the enums the API serves as they are.
+openapi = ["dep:utoipa"]
 
 [dev-dependencies]
 serde_json.workspace = true

@@ -1,5 +1,5 @@
-use rauction_domain::ItemId;
 use rauction_domain::views::{HistoryPoint, ItemRow, ListingRow};
+use rauction_domain::{ItemId, TimeLeft};
 use serde::Serialize;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
@@ -157,8 +157,9 @@ pub struct ListingDto {
     /// The current bid in copper, when the auction has one.
     #[schema(required = true)]
     pub bid: Option<i64>,
-    /// `SHORT` (under 30 minutes), `MEDIUM` (to 2 hours), `LONG` (to 12 hours) or `VERY_LONG`.
-    pub time_left: String,
+    /// `SHORT` (under 30 minutes), `MEDIUM` (30 minutes to 2 hours), `LONG` (2 to 12 hours) or
+    /// `VERY_LONG` (over 12 hours).
+    pub time_left: TimeLeft,
     #[serde(with = "time::serde::rfc3339")]
     pub first_seen_at: OffsetDateTime,
 }

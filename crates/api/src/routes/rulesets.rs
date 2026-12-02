@@ -30,7 +30,7 @@ envelope!(
 /// The game rulesets with their three auction houses each.
 ///
 /// Blizzard's fifteen numbered auction houses are five game rulesets with one Alliance, one
-/// Horde and one Blackwater (neutral) house each. Users pick a ruleset; the item and deal
+/// Horde and one neutral (Blackwater) house each. Users pick a ruleset; the item and deal
 /// routes of a ruleset compare its three factions. Every ruleset the scanner has stored is
 /// listed: the configuration only names and orders them (configured rulesets first in configuration
 /// order, then the others by key, shown by their key). Per market: the listing counts

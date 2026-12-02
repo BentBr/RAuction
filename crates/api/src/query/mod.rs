@@ -18,7 +18,7 @@ pub use rulesets::{
     RulesetSortColumn,
 };
 use serde::de::DeserializeOwned;
-pub use series::{HistoryQuery, HistoryRequest, ListingsQuery, ListingsRequest, RangeParam};
+pub use series::{HistoryQuery, HistoryRequest, ListingsQuery, ListingsRequest};
 
 use crate::error::ApiError;
 

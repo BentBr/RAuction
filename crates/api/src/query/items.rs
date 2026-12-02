@@ -21,6 +21,11 @@ pub enum SortColumn {
     SoldPerDay,
 }
 
+impl SortColumn {
+    /// Every column, in the order the document lists them.
+    pub const ALL: [Self; 4] = [Self::Name, Self::Price, Self::Quantity, Self::SoldPerDay];
+}
+
 /// Query string of `GET /markets/{house_id}/items`.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
