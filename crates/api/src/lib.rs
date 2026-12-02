@@ -2,6 +2,7 @@
 //!
 //! `build_app` assembles the actix `App` for the binary and for the tests.
 
+pub mod compression;
 pub mod deal_cache;
 pub mod dto;
 pub mod error;
@@ -19,7 +20,7 @@ use actix_cors::Cors;
 use actix_web::body::MessageBody;
 use actix_web::dev::{ServiceFactory, ServiceRequest, ServiceResponse};
 use actix_web::http::{Method, header};
-use actix_web::middleware::{Condition, from_fn};
+use actix_web::middleware::{Compress, Condition, from_fn};
 use actix_web::{App, web};
 pub use error::{ApiError, ErrorBody, ErrorCode, ErrorEnvelope};
 pub use openapi_doc::ApiDoc;
@@ -56,6 +57,9 @@ fn cors(origins: &[String]) -> Condition<Cors> {
 /// The actix `App`: the `/api/v1` routes, the `OpenAPI` JSON under `/api/openapi.json`
 /// and the Swagger UI under `/api/docs`, with request tracing and CORS for `cors_origins`.
 ///
+/// Every answer is compressed with zstd or gzip as the client's `Accept-Encoding` asks
+/// (`compression`).
+///
 /// The concrete body type is a deeply nested middleware product, so it is exposed
 /// through `impl ServiceFactory` bounded only by `MessageBody`.
 pub fn build_app(
@@ -75,6 +79,8 @@ pub fn build_app(
         .app_data(extractors::path_config())
         .wrap(tracing_actix_web::TracingLogger::<request_id::RequestSpan>::new())
         .wrap(cors(cors_origins))
+        .wrap(Compress::default())
+        .wrap(from_fn(compression::vary_accept_encoding))
         .wrap(from_fn(request_id::request_id_middleware))
         .service(routes::api_scope())
         .service(routes::docs::docs_redirect)
