@@ -148,32 +148,6 @@ describe('ItemView price history', () => {
         expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
     })
 
-    it('draws only the points of the new range once its first answer is there, never both ranges', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000), [HORDE]: days(2000) } })
-        const { wrapper } = await mountItem('/items/42?range=week')
-        const answer = get.getMockImplementation()
-        get.mockImplementation(
-            (path: string, options: { params: { path: { house_id?: number }; query: { range?: string } } }) =>
-                path === HISTORY && options.params.query.range === 'all' && options.params.path.house_id === HORDE
-                    ? new Promise(() => undefined)
-                    : answer?.(path, options),
-        )
-        await wrapper
-            .findAll('button')
-            .find((button) => button.text() === 'All')
-            ?.trigger('click')
-        await flushPromises()
-        const chart = chartData(wrapper, 'price')
-        expect(chart.labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
-        // The Horde still holds its week: it waits, it is not drawn among the daily points.
-        expect(chart.datasets.map((set) => set.data)).toEqual([
-            [1000, 1100],
-            [null, null],
-            [null, null],
-        ])
-        expect(wrapper.find('.price-history .history-charts--busy').exists()).toBe(true)
-    })
-
     it('switches to the date-only axis once the points of a daily range have arrived', async () => {
         respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper } = await mountItem('/items/42?range=week')

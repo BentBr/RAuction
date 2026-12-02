@@ -7,7 +7,6 @@ import {
     HISTORY_RANGES,
     isCurrentUtcDay,
     isPerScan,
-    shownRange,
     sumColumn,
     summarizePrices,
 } from '@/utils/history'
@@ -98,20 +97,6 @@ describe('history ranges', () => {
 
     it('have a point per scan for day and week and a point per day for all', () => {
         expect(HISTORY_RANGES.map(isPerScan)).toEqual([true, true, false])
-    })
-})
-
-describe('shownRange', () => {
-    it('is the requested range before any answer is there', () => {
-        expect(shownRange([], 'day')).toBe('day')
-    })
-
-    it('stays the range on screen while the requested one has no answer yet', () => {
-        expect(shownRange(['week', 'week'], 'all')).toBe('week')
-    })
-
-    it('is the requested range from its first answer on', () => {
-        expect(shownRange(['week', 'all', 'week'], 'all')).toBe('all')
     })
 })
 

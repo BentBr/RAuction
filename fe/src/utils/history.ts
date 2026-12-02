@@ -44,15 +44,6 @@ export function isPerScan(range: HistoryRangeName): boolean {
     return range !== 'all'
 }
 
-/**
- * The range the charts draw. While another range loads, the answers on screen are still those of
- * the range before: that one is drawn until the first answer of the requested range is there, so
- * points per scan and points per day never share an axis.
- */
-export function shownRange(loaded: readonly HistoryRangeName[], requested: HistoryRangeName): HistoryRangeName {
-    return loaded.includes(requested) ? requested : (loaded[0] ?? requested)
-}
-
 /** The points by their time in ms; a point whose time cannot be read is dropped. */
 function byTime<Point extends { at: string }>(points: readonly Point[] | undefined): Map<number, Point> {
     const map = new Map<number, Point>()

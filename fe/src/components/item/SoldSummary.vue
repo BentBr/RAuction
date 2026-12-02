@@ -9,9 +9,10 @@ import { type HistorySeries, historyFormats, isCurrentUtcDay, sumColumn } from '
 import { formatCount } from '@/utils/number'
 
 /**
- * The estimated units sold per faction as a table for assistive technology: the total over the
- * range on screen and, when a point is a UTC day, a row per day before it, the current day
- * reading "today so far". Points per scan are too many to list, so they only give the total.
+ * The estimated units sold per faction as a table for assistive technology. Points per scan are too
+ * many to list: the table is then one row, the total of each faction over the range on screen.
+ * When a point is a UTC day, there is a row per day under a "Period" column, the current day
+ * reading "today so far", and the totals follow as the footer.
  */
 const props = defineProps<{ series: HistorySeries; perDay: boolean; now?: number | undefined }>()
 const NO_FIGURE = '—'
@@ -46,22 +47,22 @@ const totals = computed(() => FACTIONS.map((faction) => countText(sumColumn(prop
             </caption>
             <thead>
                 <tr>
-                    <th scope="col">{{ t('item.history.period') }}</th>
+                    <th v-if="days.length > 0" scope="col">{{ t('item.history.period') }}</th>
                     <th v-for="faction in FACTIONS" :key="faction" scope="col">{{ factionLabel.name(faction) }}</th>
                 </tr>
             </thead>
-            <tbody>
+            <tbody v-if="days.length > 0">
                 <tr v-for="day in days" :key="day.time">
                     <th scope="row">{{ day.label }}</th>
                     <td v-for="(sold, index) in day.sold" :key="index">{{ sold }}</td>
                 </tr>
             </tbody>
-            <tfoot>
+            <component :is="days.length > 0 ? 'tfoot' : 'tbody'">
                 <tr>
-                    <th scope="row">{{ t('item.history.soldTotal') }}</th>
+                    <th v-if="days.length > 0" scope="row">{{ t('item.history.soldTotal') }}</th>
                     <td v-for="(total, index) in totals" :key="index">{{ total }}</td>
                 </tr>
-            </tfoot>
+            </component>
         </table>
     </div>
 </template>

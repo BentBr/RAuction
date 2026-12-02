@@ -188,8 +188,14 @@ describe('ItemView estimated sales', () => {
         const { wrapper } = await mountItem()
         const table = soldTable(wrapper)
         expect(table.text()).toContain('Estimated units sold in the range, per faction')
-        expect(soldRows(wrapper)).toEqual([])
-        expect(table.get('tfoot tr').text()).toBe('Total in range1,5000—')
+        // One row of totals under the faction names: no period column, no empty body, no footer.
+        expect(table.findAll('thead th').map((cell) => cell.text())).toEqual(['Alliance', 'Horde', 'Blackwater'])
+        expect(table.findAll('tbody')).toHaveLength(1)
+        expect(table.findAll('tbody tr')).toHaveLength(1)
+        expect(table.findAll('tbody td').map((cell) => cell.text())).toEqual(['1,500', '0', '—'])
+        expect(table.find('tbody th').exists()).toBe(false)
+        expect(table.find('tfoot').exists()).toBe(false)
+        expect(table.text()).not.toContain('Period')
         expect(table.text()).not.toContain('today so far')
     })
 
@@ -214,6 +220,8 @@ describe('ItemView estimated sales', () => {
         expect(points[2]).not.toBe(points[0])
         expect(soldRows(wrapper).map((row) => row.includes('today so far'))).toEqual([false, false, true])
         expect(soldTable(wrapper).get('tfoot tr').text()).toBe('Total in range279—')
+        expect(soldTable(wrapper).findAll('thead th')[0]?.text()).toBe('Period')
+        expect(soldTable(wrapper).findAll('tbody')).toHaveLength(1)
     })
 
     it('does not mark the scans of today as unfinished', async () => {
