@@ -97,7 +97,7 @@ impl HouseSet {
         }
     }
 
-    /// The name users see: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`; any other key as given.
+    /// The name users see: `PvP`, `Normal`, `Roleplay`, `Roleplay PvP`, `Hardcore`; any other key as given.
     #[must_use]
     pub fn display_name(&self) -> String {
         match self.key.as_str() {
@@ -105,6 +105,7 @@ impl HouseSet {
             "normal" => "Normal".to_owned(),
             "roleplay" => "Roleplay".to_owned(),
             "roleplay-pvp" => "Roleplay PvP".to_owned(),
+            "hardcore" => "Hardcore".to_owned(),
             other => other.to_owned(),
         }
     }
@@ -151,6 +152,7 @@ mod tests {
             ("normal", "Normal"),
             ("roleplay", "Roleplay"),
             ("roleplay-pvp", "Roleplay PvP"),
+            ("hardcore", "Hardcore"),
             ("hardcore-x", "hardcore-x"),
         ] {
             assert_eq!(HouseSet::new(key, 1, 2, 3).display_name(), name, "{key}");

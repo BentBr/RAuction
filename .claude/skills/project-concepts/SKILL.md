@@ -22,9 +22,9 @@ worker crate, no alerts. Other WoW versions are out of scope.
   Alliance, one Horde and one Blackwater (neutral) house each, and ignores the ruleset in its route
   path (`BNET_RULESET_ID` is only that path value; every ruleset lists the same houses and returns
   identical auctions). `BNET_HOUSE_SETS` says which three houses (alliance, horde, neutral) belong to
-  which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125`
-  (`110,113,116` PvP and `111,114,117` Normal are confirmed in game, the two roleplay sets are not confirmed
-  which is which, `112,115,118` is empty). A second region is a second compose project with its own
+  which ruleset key; default `pvp:110,113,116;normal:111,114,117;roleplay:119,120,121;roleplay-pvp:123,124,125;hardcore:112,115,118`
+  (`110,113,116` PvP and `111,114,117` Normal are confirmed in game, `112,115,118` is Hardcore as provided by the
+  owner and holds no listings yet, the two roleplay sets are assumed, not confirmed which is which). A second region is a second compose project with its own
   `.env` and database.
 - The one-row `installation` table stores the region; scanner and API refuse to start on a different
   region. The ruleset is not stored.
@@ -34,7 +34,8 @@ worker crate, no alerts. Other WoW versions are out of scope.
   side. Every auction row is keyed by house ID. Item auctions
   and commodity auctions of a house are fetched separately but belong to the same market. Several
   houses share a name ("Alliance", "Horde", "Blackwater"); the ruleset and faction tell them apart.
-  Empty houses are kept but hidden in the UI.
+  Empty houses are kept but hidden in the UI; a house that never held a listing answers 404 or an empty
+  snapshot, which the scanner treats as no data, not as a fault (see the scanner decisions).
 
 ## Blizzard Forever API (undocumented, found by the community)
 
@@ -62,7 +63,9 @@ worker crate, no alerts. Other WoW versions are out of scope.
   `SCAN_RETRY_SECONDS` (60) inside the `SCAN_WINDOW_SECONDS` (600) around the expected publication
   (`SCAN_EXPECTED_PERIOD_SECONDS`, 3600 after the last `Last-Modified`): get token, request with
   `If-Modified-Since`; on 304 only touch `last_checked_at`. Parse straight into typed listings, never a generic JSON tree,
-  and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on.
+  and write in batches inside one transaction. A failure is a `failed` scan row; other houses go on. A 404 for an endpoint with no stored snapshot (a house that
+  never held a listing) is no failure: only `last_checked_at` moves, no scan row is written and the next check is one
+  interval away.
 - Guards: bid-only auctions, quantity 0 and a unit price of 0 are skipped and counted; a snapshot with under half the
   previous listings (previous at least 1000), or an empty one after a non-empty one, is rejected and
   writes nothing until a second newer snapshot confirms it; a `Last-Modified` already
