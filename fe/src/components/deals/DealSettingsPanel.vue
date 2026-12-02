@@ -145,17 +145,17 @@ const amountOf = (field: DealAmountField): number | null => fieldValue(settings.
                         hide-details="auto"
                         @update:model-value="setField(field, $event)"
                     />
-                    <FilterGroup :label="t('deals.settings.priceGroup')" class="deal-settings__price">
+                    <FilterGroup :label="t('deals.settings.priceGroup')" label-hidden class="deal-settings__price">
                         <CopperInput
                             :model-value="amountOf('priceMin')"
-                            :label="t('deals.settings.from')"
+                            :label="t('deals.settings.priceFrom')"
                             :aria-label="t('deals.settings.priceMin')"
                             :error-messages="amountErrors('priceMin')"
                             @update:model-value="setAmount('priceMin', $event)"
                         />
                         <CopperInput
                             :model-value="amountOf('priceMax')"
-                            :label="t('deals.settings.to')"
+                            :label="t('deals.settings.priceTo')"
                             :aria-label="t('deals.settings.priceMax')"
                             :error-messages="amountErrors('priceMax')"
                             @update:model-value="setAmount('priceMax', $event)"
@@ -174,7 +174,12 @@ const amountOf = (field: DealAmountField): number | null => fieldValue(settings.
                         class="deal-settings__server"
                         :text="rejection.text"
                     />
-                    <v-btn variant="text" :disabled="!hasDealSettings(settings)" @click="resetSettings()">
+                    <v-btn
+                        variant="text"
+                        class="deal-settings__reset"
+                        :disabled="!hasDealSettings(settings)"
+                        @click="resetSettings()"
+                    >
                         {{ t('deals.settings.reset') }}
                     </v-btn>
                 </div>
@@ -187,21 +192,40 @@ const amountOf = (field: DealAmountField): number | null => fieldValue(settings.
 .deal-settings__title {
     margin-inline-end: 16px;
 }
+.deal-settings {
+    --deal-settings-gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: var(--deal-settings-gap);
+    align-items: start;
+}
+/* A hint or an error under a field may wrap in a narrow column: a readable line height, and the row grows with it. */
+.deal-settings :deep(.v-messages__message) {
+    line-height: 1.4;
+}
 .deal-settings__server {
     grid-column: 1 / -1;
 }
+/* The two price fields take a column each: the group's inner gap is the grid's, so they stay on its column lines. */
 .deal-settings__price {
     grid-column: span 2;
+    --filter-group-gap: var(--deal-settings-gap);
+}
+/* The last column of the row, as high as a compact field so that it shares the fields' vertical centre. */
+.deal-settings__reset {
+    grid-column: -2 / -1;
+    justify-self: end;
+    height: 40px;
 }
 @media (max-width: 599px) {
     .deal-settings__price {
         grid-column: auto;
     }
-}
-.deal-settings {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 12px;
-    align-items: start;
+    .deal-settings__price :deep(.filter-group__fields) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    .deal-settings__reset {
+        justify-self: stretch;
+    }
 }
 </style>

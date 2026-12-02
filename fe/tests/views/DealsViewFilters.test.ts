@@ -163,6 +163,35 @@ describe('DealsView category and limits', () => {
             expect(wrapper.find('[role="group"][aria-label="Highest price per item"]').exists()).toBe(true)
         })
 
+        it('keeps the price fields one named group whose fields carry the group name in their own label', async () => {
+            const { wrapper } = await mountDealsPage()
+            const group = wrapper.get('fieldset.deal-settings__price')
+            // The group is named for assistive technology only: a visible legend would push its fields out of the row.
+            expect(group.get('legend').text()).toBe('Price per item')
+            expect(group.get('legend').classes()).toContain('visually-hidden')
+            const amounts = group.findAll('[role="group"]')
+            expect(amounts.map((amount) => amount.attributes('aria-label'))).toEqual([
+                'Lowest price per item',
+                'Highest price per item',
+            ])
+            expect(amounts.map((amount) => amount.get('label.v-field-label').text())).toEqual([
+                'Price per item from',
+                'Price per item to',
+            ])
+            expect(
+                wrapper
+                    .get('[role="group"][aria-label="Maximum investment"]')
+                    .element.closest('fieldset.deal-settings__price'),
+            ).toBeNull()
+        })
+
+        it('keeps the reset button in the grid of the fields', async () => {
+            const { wrapper } = await mountDealsPage()
+            const reset = wrapper.findAll('button').find((button) => button.text() === 'Reset to defaults')
+            expect(reset?.classes()).toContain('deal-settings__reset')
+            expect(reset?.element.parentElement?.classList.contains('deal-settings')).toBe(true)
+        })
+
         it('writes the amounts as copper after a pause in typing and clears one', async () => {
             const { wrapper, router } = await mountDealsPage('/deals?page=2')
             vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
