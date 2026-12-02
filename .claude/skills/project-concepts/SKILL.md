@@ -87,13 +87,19 @@ enchantment and suffix amounts are not available. The API serves it at `/items/{
 
 ## Item variants
 
-The same item ID can differ hugely in value (suffixes, bonus lists, cages). Each listing has a
-`variant` text key: sorted `bonus_lists` as `b:5,12742`, `modifiers` pairs as `m:28=5238`, joined
-with `;`, empty when none. Statistics, daily rows, history and deals key on item ID plus variant.
-Commodities have no variant.
+The same item ID can differ hugely in value (random suffixes such as "of the Whale"). A variant is
+what the game's auction house lists as one entry: one item with one suffix. Each listing has a
+`variant` text key: its sorted, de-duplicated `bonus_lists` as `b:5,12742`, empty when none. The
+auctions' `modifiers` (only type 28, a content tuning or scaling id, was ever seen) are not part of
+it: the game shows auctions that differ only in their scaling as one item (verified in game), so an
+item without suffixes has exactly one variant. Statistics, daily rows, history and deals key on item
+ID plus variant. Commodities have no variant. Keys of 0.1.5 and earlier carried the modifier too
+(`b:12719;m:28=5249`); migration 0021 rewrote them once and merged the statistics and daily rows
+that then shared a key (least minimum, summed quantities and sales, the median as the
+quantity-weighted median of the merged medians: an approximation for those past rows only). An old
+key in the API's `variant` parameter is read in the new form.
 
-Readable names: a small table of game client data (bonus list id to suffix name and stats, content tuning id,
-modifier type 28, to level), as published by wago.tools for one game build, is committed as
+Readable names: a small table of game client data (bonus list id to suffix name and stats), as published by wago.tools for one game build, is committed as
 `crates/domain/data/variant_names.tsv` and compiled into `rauction-domain` (`describe(key)`). The API returns it as
 `variant_label` next to the raw key; unknown ids give `null` and the raw key is shown. English only, not Blizzard API
 data; regenerate after a game patch with `rdt variant-names`.

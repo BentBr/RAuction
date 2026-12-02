@@ -1,15 +1,11 @@
 //! Readable names for variant keys, from a small table of game data compiled into the binary.
 //!
 //! The table (`data/variant_names.tsv`, written by `scripts/variant-names.sh`) maps a bonus list id
-//! to its suffix name and stat ids, and a content tuning id (modifier type 28) to the level the
-//! item is scaled to. Everything here is pure: the table is parsed once, a key is split into its
-//! parts and unknown ids simply give nothing.
+//! to its suffix name and stat ids. Everything here is pure: the table is parsed once, a key is
+//! split into its bonus list ids and unknown ids simply give nothing.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
-
-/// The modifier type that carries a content tuning id.
-const CONTENT_TUNING_MODIFIER: i32 = 28;
 
 const TABLE_TEXT: &str = include_str!("../data/variant_names.tsv");
 
@@ -117,8 +113,6 @@ pub struct VariantLabel {
     pub name: Option<String>,
     /// The stats of the suffix, in table order without repeats.
     pub stats: Vec<Stat>,
-    /// The level the item is scaled to.
-    pub level: Option<u8>,
 }
 
 /// A line of the table that does not parse.
@@ -138,7 +132,6 @@ struct Bonus {
 #[derive(Debug, Default)]
 struct Table {
     bonus: HashMap<i32, Bonus>,
-    tuning: HashMap<i32, u8>,
 }
 
 fn fail(line: usize, reason: &str) -> TableError {
@@ -164,18 +157,6 @@ fn parse_bonus(line: usize, fields: &[&str], table: &mut Table) -> Result<(), Ta
     }
 }
 
-fn parse_tuning(line: usize, fields: &[&str], table: &mut Table) -> Result<(), TableError> {
-    let [id, level] = fields else {
-        return Err(fail(line, "a tuning line has three tab separated fields"));
-    };
-    let id: i32 = id.parse().map_err(|_| fail(line, "the content tuning id is not a number"))?;
-    let level: u8 = level.parse().map_err(|_| fail(line, "the level is not a number below 256"))?;
-    match table.tuning.insert(id, level) {
-        Some(_) => Err(fail(line, "the content tuning id appears twice")),
-        None => Ok(()),
-    }
-}
-
 fn parse_table(text: &str) -> Result<Table, TableError> {
     let mut table = Table::default();
     for (index, raw) in text.lines().enumerate() {
@@ -188,37 +169,22 @@ fn parse_table(text: &str) -> Result<Table, TableError> {
         let rest: Vec<&str> = fields.collect();
         match kind {
             "bonus" => parse_bonus(line, &rest, &mut table)?,
-            "tuning" => parse_tuning(line, &rest, &mut table)?,
-            _ => return Err(fail(line, "the line is neither a bonus nor a tuning line")),
+            _ => return Err(fail(line, "the line is not a bonus line")),
         }
     }
     Ok(table)
 }
 
-/// The bonus list ids and the content tuning id named by a variant key.
-///
-/// Parts that do not parse are ignored.
-fn key_ids(key: &str) -> (Vec<i32>, Option<i32>) {
-    let mut bonus = Vec::new();
-    let mut tuning: Option<i32> = None;
-    for part in key.split(';') {
-        if let Some(list) = part.strip_prefix("b:") {
-            bonus.extend(list.split(',').filter_map(|id| id.parse::<i32>().ok()));
-        } else if let Some(list) = part.strip_prefix("m:") {
-            let pairs = list.split(',').filter_map(|pair| pair.split_once('='));
-            let found = pairs.filter_map(|(kind, value)| {
-                let kind: i32 = kind.parse().ok()?;
-                let value: i32 = value.parse().ok()?;
-                (kind == CONTENT_TUNING_MODIFIER).then_some(value)
-            });
-            tuning = found.chain(tuning).min();
-        }
-    }
-    (bonus, tuning)
+/// The bonus list ids named by a variant key. Parts that do not parse are ignored.
+fn key_ids(key: &str) -> Vec<i32> {
+    key.split(';')
+        .filter_map(|part| part.strip_prefix("b:"))
+        .flat_map(|list| list.split(',').filter_map(|id| id.parse::<i32>().ok()))
+        .collect()
 }
 
 fn describe_in(table: &Table, key: &str) -> Option<VariantLabel> {
-    let (bonus_ids, tuning_id) = key_ids(key);
+    let bonus_ids = key_ids(key);
     let known: Vec<&Bonus> = bonus_ids.iter().filter_map(|id| table.bonus.get(id)).collect();
     let name = known.iter().find_map(|bonus| bonus.name.clone());
     let mut stats: Vec<Stat> = Vec::new();
@@ -227,12 +193,7 @@ fn describe_in(table: &Table, key: &str) -> Option<VariantLabel> {
             stats.push(stat);
         }
     }
-    let level = tuning_id.and_then(|id| table.tuning.get(&id).copied());
-    (name.is_some() || !stats.is_empty() || level.is_some()).then_some(VariantLabel {
-        name,
-        stats,
-        level,
-    })
+    (name.is_some() || !stats.is_empty()).then_some(VariantLabel { name, stats })
 }
 
 fn bundled() -> &'static Table {
@@ -242,8 +203,6 @@ fn bundled() -> &'static Table {
 }
 
 /// The readable label of a variant key, `None` for the plain item and for keys with nothing known.
-///
-/// With several modifiers of type 28 (content tuning) in a key, the lowest value is used.
 #[must_use]
 pub fn describe(key: &str) -> Option<VariantLabel> {
     describe_in(bundled(), key)
@@ -262,7 +221,6 @@ mod tests {
         let table = parse_table(TABLE_TEXT).expect("every line of the committed table parses");
 
         assert!(table.bonus.len() > 100, "bonus rows: {}", table.bonus.len());
-        assert!(table.tuning.len() > 20, "tuning rows: {}", table.tuning.len());
     }
 
     #[test]
@@ -278,48 +236,17 @@ mod tests {
             let found = label(key);
             assert_eq!(found.name.as_deref(), Some(name), "{key} name");
             assert_eq!(found.stats, stats, "{key} stats");
-            assert_eq!(found.level, None, "{key} has no level");
         }
     }
 
     #[test]
-    fn content_tuning_gives_the_level() {
-        for (id, level) in [(5249, 18), (5240, 16), (5247, 30), (5243, 42), (5238, 48)] {
-            let found = label(&format!("m:28={id}"));
-            assert_eq!(found.level, Some(level), "tuning {id}");
-            assert_eq!((found.name, found.stats), (None, vec![]), "tuning {id} names nothing");
+    fn a_scaling_modifier_names_nothing() {
+        for key in ["m:28=5249", "m:28=5240", "m:9=5240"] {
+            assert_eq!(describe(key), None, "{key}");
         }
-    }
-
-    #[test]
-    fn bonus_and_tuning_combine() {
         let found = label("b:12721;m:28=5240");
-
-        assert_eq!(found.name.as_deref(), Some("of the Monkey"), "name");
+        assert_eq!(found.name.as_deref(), Some("of the Monkey"), "the suffix of an older key");
         assert_eq!(found.stats, vec![Stat::Agility, Stat::Stamina], "stats");
-        assert_eq!(found.level, Some(16), "level");
-    }
-
-    #[test]
-    fn an_unknown_bonus_keeps_the_known_tuning() {
-        let found = label("b:1;m:28=5240");
-
-        assert_eq!((found.name, found.stats, found.level), (None, vec![], Some(16)), "level only");
-    }
-
-    #[test]
-    fn an_unknown_tuning_keeps_the_known_bonus() {
-        let found = label("b:12728;m:28=1");
-
-        assert_eq!(found.name.as_deref(), Some("of Agility"), "name");
-        assert_eq!(found.level, None, "no level");
-    }
-
-    #[test]
-    fn other_modifier_types_are_not_a_level() {
-        assert_eq!(describe("m:9=5240"), None, "type 9 is not a content tuning id");
-        let found = label("b:12728;m:9=2,28=5249");
-        assert_eq!(found.level, Some(18), "the pair of type 28 among several");
     }
 
     #[test]
@@ -344,9 +271,8 @@ mod tests {
             ("bonus\tx\tname\t5", 1),
             ("# c\nbonus\t1\tname", 2),
             ("bonus\t1\tn\t5\nbonus\t1\tn\t5", 2),
-            ("tuning\t1\t999", 1),
-            ("tuning\t1", 1),
-            ("tuning\t1\t5\ntuning\t1\t6", 2),
+            ("tuning\t5249\t18", 1),
+            ("bonus\t1\tn\t5\ntuning\t1\t5", 2),
             ("other\t1", 1),
             ("bonus\t1\tn\tx", 1),
         ];
@@ -409,13 +335,5 @@ mod tests {
 
         assert!(!names.is_empty(), "the table has names");
         assert!(!names.contains(&"Test"), "a developer row is in the table");
-    }
-
-    #[test]
-    fn with_several_content_tuning_modifiers_the_lowest_value_is_used() {
-        for key in ["m:28=5240,28=5249", "m:28=5249,28=5240", "m:28=5249;m:28=5240"] {
-            assert_eq!(label(key).level, Some(16), "{key}");
-        }
-        assert_eq!(describe("m:28=1,28=5249"), None, "the lowest value is unknown: no label");
     }
 }

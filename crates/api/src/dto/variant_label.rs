@@ -11,9 +11,6 @@ pub struct VariantLabelDto {
     /// The stats of the suffix; stats without a verified meaning are left out, so the list can
     /// be empty.
     pub stats: Vec<StatDto>,
-    /// The level the item is scaled to; `null` when the key has no known scaling.
-    #[schema(required = true)]
-    pub level: Option<u8>,
 }
 
 /// An item stat of a variant label.
@@ -65,11 +62,7 @@ impl From<Stat> for StatDto {
 
 impl From<VariantLabel> for VariantLabelDto {
     fn from(label: VariantLabel) -> Self {
-        Self {
-            name: label.name,
-            stats: label.stats.into_iter().map(StatDto::from).collect(),
-            level: label.level,
-        }
+        Self { name: label.name, stats: label.stats.into_iter().map(StatDto::from).collect() }
     }
 }
 
@@ -85,11 +78,16 @@ mod tests {
 
     #[test]
     fn a_known_key_becomes_the_wire_object() {
-        let label = label_of(&Variant::from_stored("b:12721;m:28=5240")).expect("labelled");
+        let label = label_of(&Variant::from_stored("b:12721")).expect("labelled");
 
         assert_eq!(label.name.as_deref(), Some("of the Monkey"), "name");
         assert_eq!(label.stats, vec![StatDto::Agility, StatDto::Stamina], "stats");
-        assert_eq!(label.level, Some(16), "level");
+        let sent = serde_json::to_value(&label).expect("serializes");
+        assert_eq!(
+            sent,
+            serde_json::json!({"name": "of the Monkey", "stats": ["agility", "stamina"]}),
+            "name and stats only, no level"
+        );
     }
 
     #[test]

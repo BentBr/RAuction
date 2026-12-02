@@ -352,17 +352,36 @@ scanner and the migrator connect normally.
 `fe/openapi.json` is the committed OpenAPI document, generated from the annotations in `rauction-api`:
 `rdt openapi` rewrites it and `rdt openapi-check` (also a CI job) fails when it is out of date.
 
+### Variants
+
+A variant is what the game's auction house lists as one entry: one item ID with one random suffix
+("of the Whale", "of the Monkey"). Its key is the auction's sorted bonus list ids (`b:12719`, empty
+for the plain item). The auctions also carry modifier type 28, a content tuning (scaling) id; the
+game shows auctions that differ only in it as one item, so it is not part of the key, and an item
+without suffixes has exactly one variant. Statistics, daily rows, sales, history and suggested buys
+are keyed by item ID plus variant.
+
+Keys stored by version 0.1.5 and earlier also held the modifier (`b:12719;m:28=5249`, `m:28=7566`).
+Migration 0021 rewrites every stored key to the new form once, when the migrator runs before the
+scanner starts, and merges the rows that then share a key: listings and sales (rows per auction)
+only change their key; per scan (`item_stats`) and per day (`item_daily`) the merged row takes the
+least minimum, the summed quantities, listing counts and sales, and as its median the median of the
+merged rows' medians weighted by their quantity (the sold median weighted by the sold units). The
+true median of the merged listings was never stored, so for those past rows the median is an
+approximation; every row written after the migration is exact. On the development data (3.8 million
+listings, 1.6 million statistics rows) the migration took about one minute under 1 CPU and 512 MB.
+A `variant` query parameter in the older form (from a bookmark) is read in the new form.
+
 ### Variant names
 
 Every variant row of the item detail routes, every deal row and, as `cheapest_variant_label`, every
-row of the per-market item list carries `variant_label`: `null`, or `{ name, stats, level }` with the
-suffix name (`of the Monkey`), the stats it gives (an enum: `agility`, `stamina`, ...) and the level
-the item is scaled to. The raw key (`b:12721;m:28=5240`) stays the identifier
-everywhere, also in the `variant` query parameter, and is what to show when `variant_label` is `null`
-(the plain item, or ids the bundled table does not know).
+row of the per-market item list carries `variant_label`: `null`, or `{ name, stats }` with the
+suffix name (`of the Monkey`) and the stats it gives (an enum: `agility`, `stamina`, ...). The raw
+key (`b:12721`) stays the identifier everywhere, also in the `variant` query parameter, and is what
+to show when `variant_label` is `null` (the plain item, or ids the bundled table does not know).
 
-Blizzard's API has no route that names bonus lists or content tuning ids, so the names come from the
-game client's own data tables (`ItemBonus`, `ItemNameDescription`, `ContentTuning`) as published by
+Blizzard's API has no route that names bonus lists, so the names come from the
+game client's own data tables (`ItemBonus`, `ItemNameDescription`) as published by
 wago.tools for one game build. They are compiled into the API from
 `crates/domain/data/variant_names.tsv`, are English only, and are not part of Blizzard's API. After a
 game patch run `rdt variant-names [build]` (`./scripts/variant-names.sh`), review the diff of the
@@ -447,7 +466,7 @@ run with `cargo test -p rauction-arch-tests`.
 | `./scripts/coverage.sh` | `cargo-llvm-cov` over the workspace inside the compose `rust` service; `all`, `summary`, `check` (fails below 90 % lines), `lcov`, `json`; reports land in `coverage/` |
 | `./scripts/check-file-size.sh` | Fail when a source file exceeds 500 lines (warn above 300) |
 | `./scripts/openapi.sh` | Generate the OpenAPI document with `rauction-openapi` inside the compose `rust` service: `write` (to `fe/openapi.json`, creating `fe/`), `check` (fails on drift), `print` |
-| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus, ItemNameDescription and ContentTuning through the compose tooling services `variant-names-download` (curl) and `variant-names` (Python, no network); developer rows named `Test` are dropped; stable output, an unchanged table keeps its file and generation date |
+| `./scripts/variant-names.sh` | Regenerate `crates/domain/data/variant_names.tsv` for a game build (default `1.60.1.71139`, or the first argument) from the wago.tools exports ItemBonus and ItemNameDescription through the compose tooling services `variant-names-download` (curl) and `variant-names` (Python, no network); developer rows named `Test` are dropped; stable output, an unchanged table keeps its file and generation date |
 | `./scripts/sqlx-prepare.sh` | Migrate the dev database and regenerate `.sqlx/` inside the compose network |
 | `./scripts/fe-in-container.sh` | Run a pnpm script of `fe/` in the compose `node` service (`install`, `openapi-codegen`, `test`, `lint`, `build`, ...) |
 | `./scripts/fe-coverage.sh` | Frontend coverage: `run` (vitest with coverage, fails below 90 %) and `export` (copy the reports and the badge JSON to `coverage/fe/`, a directory the host user owns) |

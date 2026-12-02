@@ -18,7 +18,7 @@ pub struct DealDto {
     pub icon_url: Option<String>,
     /// Variant key; empty for the plain item.
     pub variant: String,
-    /// What the key means (suffix name, stats, scaled level); `null` for the plain item and
+    /// What the key means (suffix name and stats); `null` for the plain item and
     /// for keys the bundled game data does not know.
     #[schema(required = true)]
     pub variant_label: Option<VariantLabelDto>,

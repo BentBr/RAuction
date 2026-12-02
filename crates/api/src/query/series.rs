@@ -34,17 +34,19 @@ const fn range_of(range: RangeParam) -> HistoryRange {
     }
 }
 
-/// The variant key; absent or empty is the plain item.
+/// The variant key; absent or empty is the plain item. A key in an older form (with the
+/// scaling modifier, from a bookmark) is read as its current form.
 fn variant(value: Option<String>) -> Result<Variant, ApiError> {
-    Ok(text("variant", value)?.map_or_else(Variant::none, |v| Variant::from_stored(&v)))
+    Ok(text("variant", value)?.map_or_else(Variant::none, |v| Variant::normalized(&v)))
 }
 
 /// Query string of `GET /markets/{house_id}/items/{item_id}/listings`.
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListingsQuery {
-    /// Variant key (`b:5,12742`, `m:28=5238`, both joined with `;`); empty or absent is the
-    /// plain item. Keys are the `variant` values of the item's `variants`.
+    /// Variant key: the sorted bonus list ids of the suffix (`b:5,12742`); empty or absent is
+    /// the plain item. Keys are the `variant` values of the item's `variants`. A key in the
+    /// older form with a scaling modifier (`b:5;m:28=5238`, `m:28=5238`) is read without it.
     pub variant: Option<String>,
     /// Page, counting from 1 (default 1).
     #[param(minimum = 1, default = 1)]
@@ -72,7 +74,8 @@ impl QueryParams for ListingsQuery {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct HistoryQuery {
-    /// Variant key; empty or absent is the plain item.
+    /// Variant key as in the listings; empty or absent is the plain item, a key in the older
+    /// form with a scaling modifier is read without it.
     pub variant: Option<String>,
     /// How far back to look (default `week`).
     pub range: Option<RangeParam>,
@@ -124,6 +127,16 @@ mod tests {
             assert_eq!(history(&format!("range={name}")).unwrap().range, range, "{name}");
         }
         assert_eq!(history("variant=b%3A5%2C12742").unwrap().variant.as_str(), "b:5,12742");
+    }
+
+    #[test]
+    fn an_older_key_is_read_in_its_current_form() {
+        let cases =
+            [("b%3A5%3Bm%3A28%3D5238", "b:5"), ("m%3A28%3D5238", ""), ("garbage", "garbage")];
+        for (raw, key) in cases {
+            let request = history(&format!("variant={raw}")).unwrap();
+            assert_eq!(request.variant.as_str(), key, "{raw}");
+        }
     }
 
     #[test]

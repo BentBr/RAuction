@@ -64,13 +64,14 @@ impl From<ItemRow> for ItemDto {
     }
 }
 
-/// One variant of an item (the same item ID with different suffix or bonus data).
+/// One variant of an item: what the game lists as one entry (the same item ID with one
+/// suffix). Auctions that differ only in their scaling (content tuning) are one variant.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct VariantDto {
-    /// Variant key: sorted bonus lists as `b:5,12742`, modifiers as `m:28=5238`, joined
-    /// with `;`; empty for the plain item.
+    /// Variant key: the sorted bonus list ids of the suffix as `b:5,12742`; empty for the
+    /// plain item.
     pub variant: String,
-    /// What the key means (suffix name, stats, scaled level); `null` for the plain item and
+    /// What the key means (suffix name and stats); `null` for the plain item and
     /// for keys the bundled game data does not know. The raw key stays the identifier.
     #[schema(required = true)]
     pub variant_label: Option<VariantLabelDto>,
