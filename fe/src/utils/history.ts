@@ -10,6 +10,7 @@ export interface HistoryPointLike {
     estimated_sold: number | null
 }
 
+/** The ranges a price history can be asked for (the contract's `HistoryRange`), shortest first. */
 export const HISTORY_RANGES = ['day', 'week', 'month', 'quarter', 'all'] as const
 export type HistoryRangeName = (typeof HISTORY_RANGES)[number]
 export const DEFAULT_RANGE: HistoryRangeName = 'week'

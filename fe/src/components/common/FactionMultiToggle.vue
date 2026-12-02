@@ -1,19 +1,20 @@
 <script setup lang="ts">
 import { mdiCheck } from '@mdi/js'
 
+import type { Faction } from '@/api/types'
 import { useFactionLabel } from '@/composables/useFactionLabel'
-import { FACTIONS, type FactionKey } from '@/utils/faction'
+import { FACTIONS } from '@/utils/faction'
 
 /**
  * Choose any of the three auction houses, at least one. Each house is a toggle button in its
  * faction colour (`aria-pressed`); the last selected one stays on (`aria-disabled`, still
  * focusable) and the selection is reported in the fixed house order.
  */
-const props = defineProps<{ modelValue: readonly FactionKey[]; label: string }>()
-const emit = defineEmits<{ 'update:modelValue': [selected: FactionKey[]] }>()
+const props = defineProps<{ modelValue: readonly Faction[]; label: string }>()
+const emit = defineEmits<{ 'update:modelValue': [selected: Faction[]] }>()
 const factionLabel = useFactionLabel()
 
-function toggle(faction: FactionKey): void {
+function toggle(faction: Faction): void {
     const on = props.modelValue.includes(faction)
     if (on && props.modelValue.length === 1) return
     emit(
@@ -21,7 +22,7 @@ function toggle(faction: FactionKey): void {
         FACTIONS.filter((candidate) => (candidate === faction ? !on : props.modelValue.includes(candidate))),
     )
 }
-const isLast = (faction: FactionKey): boolean => props.modelValue.length === 1 && props.modelValue.includes(faction)
+const isLast = (faction: Faction): boolean => props.modelValue.length === 1 && props.modelValue.includes(faction)
 </script>
 
 <template>
