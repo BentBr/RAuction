@@ -12,6 +12,7 @@ mod overview;
 mod ruleset_item;
 mod ruleset_items;
 mod rulesets;
+mod sales;
 mod scans;
 mod search;
 mod sold;
@@ -29,5 +30,6 @@ pub use overview::{
 pub use ruleset_item::ruleset_item;
 pub use ruleset_items::list_ruleset_items;
 pub use rulesets::{ruleset_houses, rulesets};
+pub use sales::sales;
 pub use scans::{recent_scans, scan_log};
 pub use tooltip::item_tooltip;

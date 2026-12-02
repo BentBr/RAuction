@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT (day::timestamp AT TIME ZONE 'UTC') AS \"at!\", min_price, median_price, avg_quantity, sold_qty FROM item_daily WHERE house_id = $1 AND item_id = $2 AND variant = $3 AND ($4::date IS NULL OR day >= $4) AND day <= $5 ORDER BY day",
+  "query": "SELECT (day::timestamp AT TIME ZONE 'UTC') AS \"at!\", min_price, median_price, avg_quantity FROM item_daily WHERE house_id = $1 AND item_id = $2 AND variant = $3 AND day <= $4 ORDER BY day",
   "describe": {
     "columns": [
       {
@@ -41,17 +41,6 @@
             "name": "avg_quantity"
           }
         }
-      },
-      {
-        "ordinal": 4,
-        "name": "sold_qty",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "item_daily",
-            "name": "sold_qty"
-          }
-        }
       }
     ],
     "parameters": {
@@ -59,7 +48,6 @@
         "Int4",
         "Int4",
         "Text",
-        "Date",
         "Date"
       ]
     },
@@ -67,9 +55,8 @@
       null,
       false,
       false,
-      false,
       false
     ]
   },
-  "hash": "108da2420d0a7ba9083abd21be77fc77ba876c34b1bf0bf92fbd3f67171c3461"
+  "hash": "c3240ccd90e09136df7db606c17192048eace84b6b945c4ce465a262b6dbf48e"
 }

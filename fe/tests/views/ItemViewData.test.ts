@@ -4,8 +4,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import type { Listing } from '@/api/types'
 import { pageQuery } from '../helpers/mount'
-import { factionDetail, historyPoint, listing, rulesetItemDetail, variant } from '../helpers/fixtures'
-import { ALLIANCE, HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
+import { factionDetail, historyPoint, listing, rulesetItemDetail, salesPoint, variant } from '../helpers/fixtures'
+import {
+    ALLIANCE,
+    chartData,
+    HISTORY,
+    HORDE,
+    ITEM,
+    itemPage,
+    LISTINGS,
+    NEUTRAL,
+    SALES,
+    THREE,
+} from '../helpers/itemPage'
 
 const get = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ client: { GET: get } }))
@@ -14,37 +25,24 @@ vi.mock('vue-chartjs', async () => (await import('../helpers/itemPage')).chartSt
 const { respond, callsTo, mountItem } = itemPage(get)
 
 describe('ItemView price history', () => {
-    const days = (price: number, sold: number | null) => [
-        historyPoint('2026-11-29T00:00:00Z', price, { estimated_sold: sold }),
-        historyPoint('2026-11-30T00:00:00Z', price + 100, { estimated_sold: sold }),
+    const days = (price: number) => [
+        historyPoint('2026-11-29T00:00:00Z', price),
+        historyPoint('2026-11-30T00:00:00Z', price + 100),
     ]
 
     beforeEach(() => {
         get.mockReset()
     })
 
-    function chartData(wrapper: Awaited<ReturnType<typeof mountItem>>['wrapper'], kind: 'line' | 'bar') {
-        return JSON.parse(wrapper.get(`.chart-${kind}`).attributes('data-chart') ?? '{}') as {
-            datasets: { label: string; data: (number | null)[]; borderColor?: string; backgroundColor?: string[] }[]
-        }
-    }
-
     it('draws one price line per faction from the three houses and defaults to a week', async () => {
         respond({
             item: THREE,
-            history: { [ALLIANCE]: days(1000, null), [HORDE]: days(2000, null), [NEUTRAL]: days(3000, null) },
+            history: { [ALLIANCE]: days(1000), [HORDE]: days(2000), [NEUTRAL]: days(3000) },
         })
         const { wrapper } = await mountItem()
-        // The price lines read the week; the sold bars read the month of daily points.
-        expect(callsTo(HISTORY).map((call) => call.params.query['range'])).toEqual([
-            'week',
-            'week',
-            'week',
-            'month',
-            'month',
-            'month',
-        ])
-        const data = chartData(wrapper, 'line')
+        expect(callsTo(HISTORY).map((call) => call.params.query['range'])).toEqual(['week', 'week', 'week'])
+        expect(callsTo(SALES).map((call) => call.params.query['range'])).toEqual(['week', 'week', 'week'])
+        const data = chartData(wrapper, 'price')
         expect(data.datasets.map((set) => set.label)).toEqual(['Alliance', 'Horde', 'Blackwater'])
         expect(data.datasets.map((set) => set.data)).toEqual([
             [1000, 1100],
@@ -54,26 +52,26 @@ describe('ItemView price history', () => {
     })
 
     it('switches the lines to the median price', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper } = await mountItem()
         const buttons = wrapper.findAll('button').filter((button) => button.text() === 'Median price')
         await buttons[0]?.trigger('click')
         await flushPromises()
-        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([1050, 1150])
+        expect(chartData(wrapper, 'price').datasets[0]?.data).toEqual([1050, 1150])
     })
 
     it('writes the range to the URL and requests it', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper, router } = await mountItem()
         await wrapper
             .findAll('button')
-            .find((button) => button.text() === 'Month')
+            .find((button) => button.text() === 'All')
             ?.trigger('click')
         await vi.waitFor(() => {
-            expect(pageQuery(router)).toEqual({ range: 'month' })
+            expect(pageQuery(router)).toEqual({ range: 'all' })
         })
         await flushPromises()
-        expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ range: 'month' })
+        expect(callsTo(HISTORY).at(-1)?.params.query).toMatchObject({ range: 'all' })
         await wrapper
             .findAll('button')
             .find((button) => button.text() === 'Week')
@@ -84,7 +82,7 @@ describe('ItemView price history', () => {
     })
 
     it('keeps the median choice in the URL, with the lowest price as the absent default', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper, router } = await mountItem()
         const choose = async (text: string) =>
             wrapper
@@ -102,33 +100,38 @@ describe('ItemView price history', () => {
     })
 
     it('opens on the median from the URL and ignores a junk metric', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const median = await mountItem('/items/42?metric=median')
-        expect(chartData(median.wrapper, 'line').datasets[0]?.data).toEqual([1050, 1150])
+        expect(chartData(median.wrapper, 'price').datasets[0]?.data).toEqual([1050, 1150])
         const junk = await mountItem('/items/42?metric=mean')
-        expect(chartData(junk.wrapper, 'line').datasets[0]?.data).toEqual([1000, 1100])
+        expect(chartData(junk.wrapper, 'price').datasets[0]?.data).toEqual([1000, 1100])
     })
 
     it('keeps the previous chart, dimmed with a progress bar, while another range loads', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        respond({
+            item: THREE,
+            history: { [ALLIANCE]: days(1000) },
+            sales: { [ALLIANCE]: [salesPoint('2026-11-30T00:00:00Z', 4)] },
+        })
         const { wrapper } = await mountItem()
         expect(wrapper.find('.history-charts--busy').exists()).toBe(false)
         get.mockReturnValue(new Promise(() => undefined))
         await wrapper
             .findAll('button')
-            .find((button) => button.text() === 'Quarter')
+            .find((button) => button.text() === 'All')
             ?.trigger('click')
         await vi.waitFor(() => {
             expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
         })
+        expect(wrapper.findAll('.history-charts--busy')).toHaveLength(2)
         expect(wrapper.find('.history-charts').attributes('aria-busy')).toBe('true')
-        expect(chartData(wrapper, 'line').datasets[0]?.data).toEqual([1000, 1100])
-        expect(wrapper.find('.chart-bar').exists()).toBe(true)
+        expect(chartData(wrapper, 'price').datasets[0]?.data).toEqual([1000, 1100])
+        expect(chartData(wrapper, 'sold').datasets[0]?.data).toEqual([null, 4])
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     })
 
     it('keeps the axis format of the points on screen while another range loads', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper } = await mountItem('/items/42?range=week')
         const labels = () =>
             (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] }).labels
@@ -137,7 +140,7 @@ describe('ItemView price history', () => {
         get.mockReturnValue(new Promise(() => undefined))
         await wrapper
             .findAll('button')
-            .find((button) => button.text() === 'Quarter')
+            .find((button) => button.text() === 'All')
             ?.trigger('click')
         await vi.waitFor(() => {
             expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
@@ -145,32 +148,12 @@ describe('ItemView price history', () => {
         expect(labels().every((label) => TIME_OF_DAY.test(label))).toBe(true)
     })
 
-    it('uses the date-only axis while the houses show different ranges', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4), [HORDE]: days(2000, 4) } })
-        const { wrapper } = await mountItem('/items/42?range=week')
-        const answer = get.getMockImplementation()
-        get.mockImplementation(
-            (path: string, options: { params: { path: { house_id?: number }; query: { range?: string } } }) =>
-                path === HISTORY && options.params.query.range === 'month' && options.params.path.house_id === HORDE
-                    ? new Promise(() => undefined)
-                    : answer?.(path, options),
-        )
-        await wrapper
-            .findAll('button')
-            .find((button) => button.text() === 'Month')
-            ?.trigger('click')
-        await flushPromises()
-        const labels = (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] })
-            .labels
-        expect(labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
-    })
-
     it('switches to the date-only axis once the points of a daily range have arrived', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper } = await mountItem('/items/42?range=week')
         await wrapper
             .findAll('button')
-            .find((button) => button.text() === 'Month')
+            .find((button) => button.text() === 'All')
             ?.trigger('click')
         await flushPromises()
         const labels = (JSON.parse(wrapper.get('.chart-line').attributes('data-chart') ?? '{}') as { labels: string[] })
@@ -178,16 +161,30 @@ describe('ItemView price history', () => {
         expect(labels.some((label) => /\d{1,2}:\d{2}/.test(label))).toBe(false)
     })
 
-    it('falls back to a week for a junk range', async () => {
+    it.each(['year', 'month', 'quarter'])('falls back to a week for the range %s without an error', async (range) => {
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
+        const { wrapper } = await mountItem(`/items/42?range=${range}`)
+        expect(callsTo(HISTORY).map((call) => call.params.query['range'])).toEqual(['week', 'week', 'week'])
+        expect(callsTo(SALES).map((call) => call.params.query['range'])).toEqual(['week', 'week', 'week'])
+        expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+        expect(wrapper.get('[aria-label="Time range"] .v-btn--active').text()).toBe('Week')
+        expect(chartData(wrapper, 'price').datasets[0]?.data).toEqual([1000, 1100])
+    })
+
+    it('offers the ranges day, week and all', async () => {
         respond({ item: THREE })
-        await mountItem('/items/42?range=year')
-        expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ range: 'week' })
+        const { wrapper } = await mountItem()
+        expect(wrapper.findAll('[aria-label="Time range"] button').map((button) => button.text())).toEqual([
+            'Day',
+            'Week',
+            'All',
+        ])
     })
 
     it('gives the chart a text alternative with the lowest and the latest price', async () => {
         respond({
             item: THREE,
-            history: { [ALLIANCE]: [...days(1000, null), historyPoint('2026-12-01T00:00:00Z', 500)] },
+            history: { [ALLIANCE]: [...days(1000), historyPoint('2026-12-01T00:00:00Z', 500)] },
         })
         const { wrapper } = await mountItem()
         const table = wrapper.get('div.visually-hidden table')
@@ -200,7 +197,7 @@ describe('ItemView price history', () => {
     })
 
     it('leaves factions without a point out of the tooltip', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper } = await mountItem()
         const line = wrapper.findComponent({ name: 'line-stub' })
         const options = line.props('options') as {
@@ -222,7 +219,7 @@ describe('ItemView price history', () => {
     })
 
     it('names the metric shown in the text alternative', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
+        respond({ item: THREE, history: { [ALLIANCE]: days(1000) } })
         const { wrapper } = await mountItem()
         await wrapper
             .findAll('button')
@@ -246,12 +243,14 @@ describe('ItemView price history', () => {
             item: THREE,
             history: {
                 [ALLIANCE]: new ApiError(503, { code: 'unavailable', message: 'down' }),
-                [HORDE]: days(2000, null),
+                [HORDE]: days(2000),
             },
         })
         const { wrapper } = await mountItem()
         expect(wrapper.text()).toContain('The service is unavailable')
-        expect(chartData(wrapper, 'line').datasets[1]?.data).toEqual([2000, 2100])
+        expect(wrapper.get('.price-history').text()).toContain('The price history could not be loaded.')
+        expect(wrapper.get('.sold-history').find('[role="alert"]').exists()).toBe(false)
+        expect(chartData(wrapper, 'price').datasets[1]?.data).toEqual([2000, 2100])
         const before = callsTo(HISTORY).length
         const retry = wrapper.findAll('[role="alert"] button').find((button) => button.text() === 'Retry')
         await retry?.trigger('click')
@@ -395,5 +394,6 @@ describe('ItemView listings', () => {
         await mountItem()
         expect(callsTo(LISTINGS)).toHaveLength(0)
         expect(callsTo(HISTORY)).toHaveLength(0)
+        expect(callsTo(SALES)).toHaveLength(0)
     })
 })

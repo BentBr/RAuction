@@ -146,7 +146,7 @@ async fn a_key_in_the_older_form_with_the_scaling_modifier_selects_its_suffix() 
 
     let suffix = ok(&state, &format!("{base}/listings?variant=b%3A12721%3Bm%3A28%3D5240")).await;
     let plain = ok(&state, &format!("{base}/listings?variant=m%3A28%3D7566")).await;
-    let history = ok(&state, &format!("{base}/history?variant=m%3A28%3D7566&range=month")).await;
+    let history = ok(&state, &format!("{base}/history?variant=m%3A28%3D7566&range=all")).await;
 
     assert_eq!(suffix["meta"]["total"], 1, "the old key names the suffix: {suffix}");
     assert_eq!(plain["meta"]["total"], 1, "a scaling-only key is the plain item: {plain}");

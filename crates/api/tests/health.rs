@@ -272,6 +272,7 @@ async fn only_get_is_served_on_every_route() {
         "/api/v1/markets/1/items/1",
         "/api/v1/markets/1/items/1/listings",
         "/api/v1/markets/1/items/1/history",
+        "/api/v1/markets/1/items/1/sales",
         "/api/v1/markets/1/deals",
         "/api/v1/markets/1/scans",
     ];

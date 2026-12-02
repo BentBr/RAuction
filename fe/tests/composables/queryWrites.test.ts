@@ -28,14 +28,14 @@ describe('URL writes from several components of one page', () => {
         await Promise.all([
             result.paging.setSize(25),
             result.faction.setFaction('horde'),
-            result.range.setRange('month'),
+            result.range.setRange('all'),
             result.variant.setVariant('b:5'),
             result.deals.setField('minDiscount', '30'),
         ])
         expect(router.currentRoute.value.query).toEqual({
             size: '25',
             faction: 'horde',
-            range: 'month',
+            range: 'all',
             variant: 'b:5',
             min_discount: '30',
         })

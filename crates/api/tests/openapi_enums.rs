@@ -102,7 +102,7 @@ fn every_enum_schema_lists_exactly_its_rust_enum() {
 fn the_wire_texts_are_the_ones_clients_know() {
     let texts = |all: Vec<String>| all.join(" ");
     assert_eq!(texts(written(&Faction::ALL)), "alliance horde neutral", "factions");
-    assert_eq!(texts(written(&HistoryRange::ALL)), "day week month quarter all", "ranges");
+    assert_eq!(texts(written(&HistoryRange::ALL)), "day week all", "ranges");
     assert_eq!(texts(written(&ScanStatus::ALL)), "ok failed rejected", "scan statuses");
     assert_eq!(texts(written(&SnapshotKind::ALL)), "items commodities", "snapshot kinds");
     assert_eq!(texts(written(&TimeLeft::ALL)), "SHORT MEDIUM LONG VERY_LONG", "time left");

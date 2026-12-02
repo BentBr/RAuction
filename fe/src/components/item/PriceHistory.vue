@@ -1,25 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useFactionHistories } from '@/api/hooks/history'
 import type { Faction } from '@/api/types'
-import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
-import FactionChip from '@/components/common/FactionChip.vue'
 import { useHistoryMetric } from '@/composables/useHistoryMetric'
 import { useHistoryRange } from '@/composables/useHistoryRange'
-import { FACTIONS } from '@/utils/faction'
-import { buildHistorySeries, HISTORY_RANGES, PRICE_METRICS } from '@/utils/history'
+import { useItemHistory } from '@/composables/useItemHistory'
+import { hasValue, HISTORY_RANGES, PRICE_METRICS } from '@/utils/history'
 
+import HistoryBlock from './HistoryBlock.vue'
 import HistoryChart from './HistoryChart.vue'
 import HistorySummary from './HistorySummary.vue'
 import SoldHistory from './SoldHistory.vue'
 
 /**
- * The price history of one item variant in the three auction houses: a price line chart (lowest or
- * median price) and, after it and whatever the state of the prices, the estimated units sold on
- * their own day axis (`SoldHistory`). Each faction loads on its own, so one failing does not hide
- * the others.
+ * The history of one item variant in the three auction houses: a line chart of the price (lowest
+ * or median) and under it the same chart of the estimated units sold (`SoldHistory`). The one
+ * range control drives both, and both stand on the same time axis, so they line up point for
+ * point. Prices and sales load and fail on their own, per faction: one missing does not hide the
+ * others, and the sold chart shows whatever the state of the prices.
  */
 const props = defineProps<{
     itemId: number
@@ -31,33 +30,17 @@ const { t } = useI18n()
 const { range, setRange } = useHistoryRange()
 const { metric, setMetric } = useHistoryMetric()
 
-const histories = useFactionHistories(
+const { series, perScan, price, sold } = useItemHistory(
     () => props.houses,
     () => props.itemId,
     () => props.variant,
     range,
+    metric,
 )
-
-const series = computed(() =>
-    buildHistorySeries(
-        {
-            alliance: histories.alliance.data.value?.points,
-            horde: histories.horde.data.value?.points,
-            neutral: histories.neutral.data.value?.points,
-        },
-        metric.value,
-    ),
-)
-const failed = computed(() => FACTIONS.filter((faction) => histories[faction].error.value !== null))
-const loading = computed(() => FACTIONS.some((faction) => histories[faction].isFetching.value))
-const noData = computed(() => !loading.value && failed.value.length === 0 && series.value.times.length === 0)
-// The axis follows the points on screen, which are still the previous range's while a new one loads.
-// Houses that disagree for a moment get dates only; the time of day shows only when every series
-// on screen is intraday.
-const withTime = computed(() => {
-    const shown = FACTIONS.flatMap((faction) => histories[faction].data.value?.range ?? [])
-    return shown.length > 0 && shown.every((shownRange) => shownRange === 'day' || shownRange === 'week')
-})
+const hasPrices = computed(() => hasValue(series.value.price))
+// The value axis both charts agree on: the wider of what each needs.
+const axisNeeds = reactive({ price: 0, sold: 0 })
+const axisWidth = computed(() => Math.max(axisNeeds.price, axisNeeds.sold))
 
 function chooseRange(next: string | null): void {
     const found = HISTORY_RANGES.find((candidate) => candidate === next)
@@ -98,31 +81,33 @@ function chooseMetric(next: string | null): void {
                 </v-btn>
             </v-btn-toggle>
         </div>
-        <v-progress-linear v-if="loading" indeterminate height="2" color="primary" />
-        <div v-for="faction in failed" :key="faction" class="mb-2">
-            <FactionChip :faction="faction" />
-            <ApiErrorAlert :error="histories[faction].error.value" @retry="histories[faction].refetch()" />
-        </div>
-        <p v-if="noData" class="text-body-2 text-medium-emphasis py-4">{{ t('item.history.empty') }}</p>
-        <div
-            v-else-if="series.times.length > 0"
-            class="history-charts"
-            :class="{ 'history-charts--busy': loading }"
-            :aria-busy="loading"
+        <HistoryBlock
+            class="price-history"
+            :fetching="price.fetching.value"
+            :failures="price.failures.value"
+            :failed-text="t('item.history.priceFailed')"
+            :has-data="hasPrices"
+            :empty-text="t('item.history.empty')"
+            @retry="price.retry"
         >
-            <HistoryChart kind="price" :series="series" :with-time="withTime" />
+            <HistoryChart
+                kind="price"
+                :series="series"
+                :with-time="perScan"
+                :axis-width="axisWidth"
+                @axis-width="(width) => (axisNeeds.price = width)"
+            />
             <HistorySummary :series="series" :metric="metric" />
-        </div>
-        <SoldHistory :item-id="itemId" :variant="variant" :houses="houses" :range="range" :now="now" />
+        </HistoryBlock>
+        <SoldHistory
+            :series="series"
+            :per-scan="perScan"
+            :fetching="sold.fetching.value"
+            :failures="sold.failures.value"
+            :axis-width="axisWidth"
+            :now="now"
+            @retry="sold.retry"
+            @axis-width="(width) => (axisNeeds.sold = width)"
+        />
     </section>
 </template>
-
-<style scoped>
-.history-charts {
-    transition: opacity 0.15s;
-}
-/* The previous range stays visible, dimmed, until the new points arrive. */
-.history-charts--busy {
-    opacity: 0.5;
-}
-</style>

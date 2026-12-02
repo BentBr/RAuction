@@ -1,8 +1,8 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import type { Mock } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import type { HistoryPoint, ItemTooltip, Listing, RulesetItemDetail } from '@/api/types'
+import type { HistoryPoint, ItemTooltip, Listing, RulesetItemDetail, SalesPoint } from '@/api/types'
 import ItemView from '@/views/ItemView.vue'
 
 import { factionDetail, rulesetItemDetail } from './fixtures'
@@ -10,6 +10,7 @@ import { mountApp, withRuleset } from './mount'
 
 export const ITEM = '/api/v1/rulesets/{key}/items/{item_id}'
 export const HISTORY = '/api/v1/markets/{house_id}/items/{item_id}/history'
+export const SALES = '/api/v1/markets/{house_id}/items/{item_id}/sales'
 export const TOOLTIP = '/api/v1/items/{item_id}/tooltip'
 export const LISTINGS = '/api/v1/markets/{house_id}/items/{item_id}/listings'
 export const ALLIANCE = 110
@@ -19,8 +20,8 @@ export const NEUTRAL = 116
 export interface Setup {
     item?: RulesetItemDetail | ApiError
     history?: Record<number, HistoryPoint[] | ApiError>
-    /** The answer of the `month` range per house, where it differs from `history`: the daily points behind the sold chart. */
-    month?: Record<number, HistoryPoint[] | ApiError>
+    /** The estimated sales per house; a house without an entry has none. */
+    sales?: Record<number, SalesPoint[] | ApiError>
     listings?: Record<number, Listing[] | ApiError>
     listingsTotal?: number
     /** The item's tooltip answer; an item page without it shows no details. */
@@ -48,11 +49,36 @@ export async function chartStubs() {
             setup: (props) => () =>
                 h('div', { class: `chart chart-${name}`, 'data-chart': JSON.stringify(props.data) }),
         })
-    return { Line: chart('line'), Bar: chart('bar') }
+    return { Line: chart('line') }
+}
+
+export type ChartKind = 'price' | 'sold'
+const CHART: Record<ChartKind, string> = {
+    price: '.price-history .chart-line',
+    sold: '.sold-history .chart-line',
+}
+export interface DrawnChart {
+    labels: string[]
+    datasets: { label: string; data: (number | null)[]; borderColor?: string; pointBackgroundColor?: string[] }[]
+}
+
+/** Whether the price chart or the sold chart of the item page is drawn. */
+export function hasChart(wrapper: VueWrapper, kind: ChartKind): boolean {
+    return wrapper.find(CHART[kind]).exists()
+}
+
+/** What the price chart or the sold chart of the item page draws. */
+export function chartData(wrapper: VueWrapper, kind: ChartKind): DrawnChart {
+    return JSON.parse(wrapper.get(CHART[kind]).attributes('data-chart') ?? '{}') as DrawnChart
+}
+
+/** The values per faction that a chart of the item page draws. */
+export function chartValues(wrapper: VueWrapper, kind: ChartKind): (number | null)[][] {
+    return chartData(wrapper, kind).datasets.map((set) => set.data)
 }
 
 interface HistoryCall {
-    params: { path: { house_id?: number }; query?: { range?: string } }
+    params: { path: { house_id?: number } }
 }
 
 /** Answer and inspect the calls of the item page against the mocked client `get`. */
@@ -71,12 +97,9 @@ export function itemPage(get: Mock) {
                     ? Promise.reject(setup.tooltip)
                     : Promise.resolve({ data: { data: setup.tooltip } })
             }
-            if (path === HISTORY) {
-                const daily = options.params.query?.range === 'month' ? setup.month?.[house] : undefined
-                const history = daily ?? setup.history?.[house] ?? []
-                return history instanceof ApiError
-                    ? Promise.reject(history)
-                    : Promise.resolve({ data: { data: history } })
+            if (path === HISTORY || path === SALES) {
+                const points = (path === HISTORY ? setup.history : setup.sales)?.[house] ?? []
+                return points instanceof ApiError ? Promise.reject(points) : Promise.resolve({ data: { data: points } })
             }
             if (path === LISTINGS) {
                 const rows = setup.listings?.[house] ?? []

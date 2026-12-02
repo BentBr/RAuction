@@ -18,6 +18,7 @@ pub mod listings;
 pub mod markets;
 pub mod ruleset_deals;
 pub mod rulesets;
+pub mod sales;
 pub mod scans;
 pub mod tooltip;
 
@@ -37,6 +38,7 @@ pub fn api_scope() -> Scope {
         .configure(items::configure)
         .configure(listings::configure)
         .configure(history::configure)
+        .configure(sales::configure)
         .configure(deals::configure)
         .configure(ruleset_deals::configure)
         .configure(scans::configure)

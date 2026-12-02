@@ -193,7 +193,15 @@ async fn an_unknown_market_is_404_on_every_market_route() {
     let clock = fixed_clock();
     let (db, state) = seeded(&clock).await;
 
-    for route in ["items", "items/1", "items/1/listings", "items/1/history", "deals", "scans"] {
+    for route in [
+        "items",
+        "items/1",
+        "items/1/listings",
+        "items/1/history",
+        "items/1/sales",
+        "deals",
+        "scans",
+    ] {
         let body = fails(&state, &format!("/api/v1/markets/99/{route}"), 404, "not_found").await;
         assert_eq!(body["error"]["message"], "market not found", "{route}");
     }
@@ -331,21 +339,25 @@ async fn history_gives_points_per_scan_or_per_day_and_rejects_a_bad_range() {
     let prices: Vec<i64> =
         week["data"].as_array().unwrap().iter().map(|p| p["min_price"].as_i64().unwrap()).collect();
     assert_eq!(prices, vec![5000, 4000], "oldest first, one point per scan: {week}");
-    assert!(week["data"][0]["estimated_sold"].is_null(), "per-scan points have no sold figure");
-
-    let month = ok(&state, &format!("{url}?range=month")).await;
-    assert_eq!(month["data"][0]["at"], "2026-11-30T00:00:00Z", "midnight UTC");
-    assert!(
-        month["data"][0]["estimated_sold"].is_number(),
-        "daily points carry the estimate: {month}"
+    assert_eq!(week["data"][0]["at"], "2026-11-30T10:00:00Z", "the time of the scan");
+    assert_eq!(
+        week["data"][0],
+        serde_json::json!({
+            "at": "2026-11-30T10:00:00Z", "min_price": 5000, "median_price": 5000, "quantity": 1
+        }),
+        "a price point carries no sold figure"
     );
-    for range in ["day", "quarter", "all"] {
-        ok(&state, &format!("{url}?range={range}")).await;
-    }
+    assert_eq!(ok(&state, &format!("{url}?range=day")).await["data"], week["data"], "day");
+
+    let all = ok(&state, &format!("{url}?range=all")).await;
+    assert_eq!(all["data"].as_array().unwrap().len(), 1, "one point per day: {all}");
+    assert_eq!(all["data"][0]["at"], "2026-11-30T00:00:00Z", "midnight UTC");
     let variant = ok(&state, &format!("{url}?variant=b%3A5")).await;
     assert_eq!(variant["data"][0]["min_price"], 9000, "variant history: {variant}");
-    let body = fails(&state, &format!("{url}?range=bogus"), 400, "invalid_parameter").await;
-    assert_eq!(body["error"]["param"], "range", "{body}");
+    for range in ["bogus", "month", "quarter"] {
+        let body = fails(&state, &format!("{url}?range={range}"), 400, "invalid_parameter").await;
+        assert_eq!(body["error"]["param"], "range", "{range}: {body}");
+    }
     db.teardown().await;
 }
 
@@ -383,7 +395,7 @@ async fn listings_and_history_of_an_unknown_item_are_404_but_an_empty_variant_or
     );
     let no_variant = ok(&state, &format!("{ITEMS}/1/listings?variant=b%3A9")).await;
     assert_eq!(no_variant["meta"]["total"], 0, "no listing of that variant: {no_variant}");
-    let history = ok(&state, &format!("{ITEMS}/1/history?variant=b%3A9&range=quarter")).await;
+    let history = ok(&state, &format!("{ITEMS}/1/history?variant=b%3A9&range=all")).await;
     assert_eq!(history["data"], serde_json::json!([]), "no points for that variant");
     db.teardown().await;
 }
