@@ -1,4 +1,4 @@
-import type { ScanErrorKind } from '@/api/types'
+import type { ScanFailure, ScanStatus, SnapshotKind } from '@/api/types'
 
 export default {
     scans: {
@@ -16,12 +16,12 @@ export default {
         kinds: {
             items: 'Items',
             commodities: 'Commodities',
-        },
+        } satisfies Record<SnapshotKind, string>,
         statuses: {
             ok: 'OK',
             failed: 'Failed',
             rejected: 'Rejected',
-        },
+        } satisfies Record<ScanStatus, string>,
         errorKinds: {
             source_unavailable: 'Source unreachable',
             source_status: 'Source answered with an error',
@@ -30,11 +30,11 @@ export default {
             storage: 'Storing the snapshot failed',
             no_snapshot: 'No stored snapshot to compare with',
             unknown: 'Unknown failure',
-        } satisfies Record<ScanErrorKind, string>,
+        } satisfies Record<ScanFailure, string>,
         statusHint: {
             ok: 'The snapshot was stored.',
             failed: 'The scan failed; the error says why.',
             rejected: 'The snapshot was far smaller than the previous one and was not stored.',
-        },
+        } satisfies Record<ScanStatus, string>,
     },
 }

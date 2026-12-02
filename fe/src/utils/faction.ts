@@ -1,4 +1,4 @@
-/** The three auction houses of a ruleset, in the order they are shown. */
+/** The three auction houses of a ruleset (the contract's `Faction`), in the order they are shown. */
 export const FACTIONS = ['alliance', 'horde', 'neutral'] as const
 
 export type FactionKey = (typeof FACTIONS)[number]

@@ -1,12 +1,17 @@
 import type { ThemeDefinition } from 'vuetify'
 
+import type { QualityTokens } from '@/utils/quality'
+
+type Colors = QualityTokens & Record<string, string>
+
 /**
  * Every colour of the app is defined here, once. Components reference theme colours (Vuetify
  * props or `rgb(var(--v-theme-<name>))`), never literals. `quality-*` are the WoW item quality
  * colours (lifted on the dark surface for legibility); `money-*` colour the coin units;
  * `tooltip-*` colour the item tooltip, which is dark in both themes like the game's (the same values in
  * each theme; their contrast is checked against `tooltip-surface`); `faction-*` are the Alliance blue, Horde red and Blackwater amber, tuned per theme so the text
- * stays readable on its surface.
+ * stays readable on its surface. Every quality of `QUALITIES` has both of its colours in each theme
+ * (`QualityTokens`; `typecheck` fails on a missing one).
  */
 const dark: ThemeDefinition = {
     dark: true,
@@ -55,7 +60,7 @@ const dark: ThemeDefinition = {
         'tooltip-coin-gold': '#ffd100',
         'tooltip-coin-silver': '#c7c7cf',
         'tooltip-coin-copper': '#b87333',
-    },
+    } satisfies Colors,
     variables: {
         'border-color': '#ffffff',
         'border-opacity': 0.1,
@@ -112,7 +117,7 @@ const light: ThemeDefinition = {
         'tooltip-coin-gold': '#ffd100',
         'tooltip-coin-silver': '#c7c7cf',
         'tooltip-coin-copper': '#b87333',
-    },
+    } satisfies Colors,
 }
 
 export const vuetifyTheme = {

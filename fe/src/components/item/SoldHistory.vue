@@ -3,12 +3,12 @@ import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useFactionHistories } from '@/api/hooks/history'
-import type { Faction } from '@/api/types'
+import type { Faction, HistoryRange } from '@/api/types'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import FactionChip from '@/components/common/FactionChip.vue'
 import { useUtcToday } from '@/composables/useNow'
 import { FACTIONS } from '@/utils/faction'
-import { buildHistorySeries, type HistoryRangeName, lastUtcDays, soldHistoryPlan } from '@/utils/history'
+import { buildHistorySeries, lastUtcDays, soldHistoryPlan } from '@/utils/history'
 
 import HistoryChart from './HistoryChart.vue'
 import SoldSummary from './SoldSummary.vue'
@@ -26,7 +26,7 @@ const props = defineProps<{
     itemId: number
     variant: string
     houses: Record<Faction, number | null>
-    range: HistoryRangeName
+    range: HistoryRange
     now?: number | undefined
 }>()
 const { t } = useI18n()

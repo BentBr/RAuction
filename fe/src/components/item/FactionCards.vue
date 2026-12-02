@@ -2,11 +2,11 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { RulesetItemDetail, VariantLabel } from '@/api/types'
+import type { Faction, RulesetItemDetail, VariantLabel } from '@/api/types'
 import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
 import { useVariantText } from '@/composables/useVariantText'
-import { FACTIONS, type FactionKey } from '@/utils/faction'
+import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { formatCount } from '@/utils/number'
 
@@ -30,7 +30,7 @@ const props = defineProps<{
 const { t } = useI18n()
 const variantText = useVariantText()
 
-function figuresOf(faction: FactionKey): CardFigures {
+function figuresOf(faction: Faction): CardFigures {
     const detail = props.item[faction]
     if (props.variant === null || props.variant === undefined) return detail
     // An entry without a price still has its units and sales; only a faction without the entry has none.
@@ -48,7 +48,7 @@ const figures = computed(() => ({
     horde: figuresOf('horde'),
     neutral: figuresOf('neutral'),
 }))
-const cheapest = computed<FactionKey[]>(() => {
+const cheapest = computed<Faction[]>(() => {
     const prices = {
         alliance: figures.value.alliance.min_price,
         horde: figures.value.horde.min_price,

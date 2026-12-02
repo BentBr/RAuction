@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { Bar, Line } from 'vue-chartjs'
 
 import '@/plugins/charts'
+import type { Faction } from '@/api/types'
 import { useChartColors } from '@/composables/useChartColors'
 import { useUtcToday } from '@/composables/useNow'
 import { useFactionLabel } from '@/composables/useFactionLabel'
@@ -49,7 +50,7 @@ function isPartial(index: number): boolean {
 }
 
 const labels = computed(() => props.series.times.map((time) => formats.value.axis.format(time)))
-const column = (faction: (typeof FACTIONS)[number]): (number | null)[] =>
+const column = (faction: Faction): (number | null)[] =>
     props.kind === 'price' ? props.series.price[faction] : props.series.sold[faction]
 
 const lineData = computed<ChartData<'line'>>(() => ({

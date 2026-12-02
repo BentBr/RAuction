@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { VDataTableServer, VTooltip } from 'vuetify/components'
+import { VChip, VDataTableServer, VTooltip } from 'vuetify/components'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
@@ -77,6 +77,7 @@ describe('ScansView', () => {
         const { wrapper } = await mountScans()
         expect(wrapper.text()).toContain('paused')
         expect(wrapper.text()).toContain('bundles')
+        expect(wrapper.findComponent(VDataTableServer).findComponent(VChip).props('color')).toBe('secondary')
     })
 
     it('shows an error alert when the scans request fails', async () => {

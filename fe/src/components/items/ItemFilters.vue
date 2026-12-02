@@ -18,9 +18,8 @@ import {
     MAX_LEVEL,
     MAX_SEARCH_LENGTH,
     normalizeSearch,
-    QUALITIES,
 } from '@/utils/itemFilters'
-import { qualityVar } from '@/utils/quality'
+import { FILTER_QUALITIES, qualityVar } from '@/utils/quality'
 
 const { t } = useI18n()
 const { filters, update, reset } = useItemFilters()
@@ -35,7 +34,7 @@ const { text: search, flush: flushSearch } = useDebouncedText(
 )
 
 const qualityItems = computed(() =>
-    QUALITIES.map((quality) => ({ title: t(`items.quality.${quality}`), value: quality })),
+    FILTER_QUALITIES.map((quality) => ({ title: t(`items.quality.${quality}`), value: quality })),
 )
 const levelError = computed(() => (levelRangeInvalid(filters.value) ? [t('items.levelRangeError')] : []))
 const priceError = computed(() => (priceRangeInvalid(filters.value) ? [t('items.priceRangeError')] : []))

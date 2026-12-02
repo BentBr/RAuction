@@ -1,4 +1,5 @@
-import type { HistoryRange } from '@/api/types'
+import type { HistoryRange, TimeLeft } from '@/api/types'
+import type { PriceMetric } from '@/utils/history'
 
 export default {
     item: {
@@ -19,8 +20,7 @@ export default {
                 HistoryRange,
                 string
             >,
-            min: 'Lowest price',
-            median: 'Median price',
+            metrics: { min: 'Lowest price', median: 'Median price' } satisfies Record<PriceMetric, string>,
             todaySoFar: 'today so far',
             soldSummary: 'Estimated units sold per day, per faction',
             day: 'Day',
@@ -29,7 +29,7 @@ export default {
             soldFailed: 'The estimated sales could not be loaded.',
             empty: 'No price history for this variant in the range yet.',
             summary: 'Lowest and latest value of the {metric} in the range, per faction',
-            metricName: { min: 'lowest price', median: 'median price' },
+            metricName: { min: 'lowest price', median: 'median price' } satisfies Record<PriceMetric, string>,
             faction: 'Faction',
             lowest: 'Lowest in range',
             latest: 'Latest',
@@ -49,7 +49,7 @@ export default {
                 MEDIUM: '30 min – 2 h',
                 LONG: '2 – 12 h',
                 VERY_LONG: 'Over 12 h',
-            },
+            } satisfies Record<TimeLeft, string>,
         },
     },
 }

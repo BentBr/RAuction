@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useScans } from '@/api/hooks/scans'
+import type { ScanStatus } from '@/api/types'
 import FactionToggle from '@/components/common/FactionToggle.vue'
 import QueryState from '@/components/common/QueryState.vue'
 import RulesetGate from '@/components/common/RulesetGate.vue'
@@ -29,7 +30,13 @@ const error = computed(() => (selected.ruleset.value === undefined ? selected.er
 const pending = computed(() => selected.isPending.value || scans.isPending.value)
 const retry = (): unknown => (selected.ruleset.value === undefined ? selected.refetch() : scans.refetch())
 
-const STATUS_COLOR: Record<string, string> = { ok: 'success', failed: 'error', rejected: 'warning' }
+// Every status of the contract has a colour. The lookup stays open to other text: a page loaded before
+// an API upgrade can meet a status added since, which gets the neutral colour.
+const STATUS_COLOR: Partial<Record<string, string>> = {
+    ok: 'success',
+    failed: 'error',
+    rejected: 'warning',
+} satisfies Record<ScanStatus, string>
 
 const headers = computed(() => [
     { key: 'started_at', title: t('scans.started'), sortable: false },
