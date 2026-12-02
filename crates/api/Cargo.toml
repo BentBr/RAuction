@@ -32,9 +32,12 @@ utoipa-swagger-ui.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+# The compression tests decode gzip and zstd answers.
+flate2.workspace = true
 serde_json.workspace = true
 # The shared test harness and the seeding helpers of the persistence tests use sqlx.
 sqlx.workspace = true
+zstd.workspace = true
 
 [lints]
 workspace = true
