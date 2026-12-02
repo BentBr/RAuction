@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.7](https://github.com/BentBr/RAuction/compare/rauction-v0.1.6...rauction-v0.1.7) (2026-12-02)
+
+
+### Features
+
+* sold chart like the price chart, ranges day, week and all ([#29](https://github.com/BentBr/RAuction/issues/29)) ([462ae0d](https://github.com/BentBr/RAuction/commit/462ae0d004c9ee7e2f29aed7d51301f1d001903a804028fc17ed6f485694e80f))
+
+
+### Performance Improvements
+
+* **persistence:** read the newest statistics through the primary key, no JIT ([#27](https://github.com/BentBr/RAuction/issues/27)) ([8686e5b](https://github.com/BentBr/RAuction/commit/8686e5bfc07e37c03e765b3f72c6486ee6385808e61b51509cb02ac5dd601708))
+
 ## [0.1.6](https://github.com/BentBr/RAuction/compare/rauction-v0.1.5...rauction-v0.1.6) (2026-12-02)
 
 
