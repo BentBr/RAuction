@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useHistory } from '@/api/hooks/history'
+import { useFactionHistories } from '@/api/hooks/history'
 import type { Faction } from '@/api/types'
 import ApiErrorAlert from '@/components/common/ApiErrorAlert.vue'
 import FactionChip from '@/components/common/FactionChip.vue'
@@ -13,12 +13,12 @@ import { buildHistorySeries, HISTORY_RANGES, type PriceMetric } from '@/utils/hi
 
 import HistoryChart from './HistoryChart.vue'
 import HistorySummary from './HistorySummary.vue'
-import SoldSummary from './SoldSummary.vue'
+import SoldHistory from './SoldHistory.vue'
 
 /**
  * The price history of one item variant in the three auction houses: a price line chart (lowest or
- * median price) and a bar chart of the estimated units sold. Each faction loads on its own, so one
- * failing does not hide the others.
+ * median price) and, on its own day axis and with its own state, the estimated units sold
+ * (`SoldHistory`). Each faction loads on its own, so one failing does not hide the others.
  */
 const props = defineProps<{
     itemId: number
@@ -30,26 +30,12 @@ const { t } = useI18n()
 const { range, setRange } = useHistoryRange()
 const { metric, setMetric } = useHistoryMetric()
 
-const histories = {
-    alliance: useHistory(
-        () => props.houses.alliance,
-        () => props.itemId,
-        () => props.variant,
-        range,
-    ),
-    horde: useHistory(
-        () => props.houses.horde,
-        () => props.itemId,
-        () => props.variant,
-        range,
-    ),
-    neutral: useHistory(
-        () => props.houses.neutral,
-        () => props.itemId,
-        () => props.variant,
-        range,
-    ),
-}
+const histories = useFactionHistories(
+    () => props.houses,
+    () => props.itemId,
+    () => props.variant,
+    range,
+)
 
 const series = computed(() =>
     buildHistorySeries(
@@ -64,7 +50,6 @@ const series = computed(() =>
 const failed = computed(() => FACTIONS.filter((faction) => histories[faction].error.value !== null))
 const loading = computed(() => FACTIONS.some((faction) => histories[faction].isFetching.value))
 const noData = computed(() => !loading.value && failed.value.length === 0 && series.value.times.length === 0)
-const hasSold = computed(() => FACTIONS.some((faction) => series.value.sold[faction].some((value) => value !== null)))
 // The axis follows the points on screen, which are still the previous range's while a new one loads.
 // Houses that disagree for a moment get dates only; the time of day shows only when every series
 // on screen is intraday.
@@ -123,12 +108,7 @@ function chooseMetric(next: PriceMetric | null): void {
             :aria-busy="loading"
         >
             <HistoryChart kind="price" :series="series" :with-time="withTime" />
-            <h3 class="text-subtitle-2 mt-4 mb-1">{{ t('item.history.soldTitle') }}</h3>
-            <template v-if="hasSold">
-                <HistoryChart kind="sold" :series="series" :with-time="withTime" :now="now" />
-                <SoldSummary :series="series" :now="now" />
-            </template>
-            <p v-else class="text-body-2 text-medium-emphasis">{{ t('item.history.soldPerDayOnly') }}</p>
+            <SoldHistory :item-id="itemId" :variant="variant" :houses="houses" :range="range" :now="now" />
             <HistorySummary :series="series" :metric="metric" />
         </div>
     </section>

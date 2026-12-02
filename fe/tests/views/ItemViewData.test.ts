@@ -34,7 +34,15 @@ describe('ItemView price history', () => {
             history: { [ALLIANCE]: days(1000, null), [HORDE]: days(2000, null), [NEUTRAL]: days(3000, null) },
         })
         const { wrapper } = await mountItem()
-        expect(callsTo(HISTORY).map((call) => call.params.query['range'])).toEqual(['week', 'week', 'week'])
+        // The price lines read the week; the sold bars read the month of daily points.
+        expect(callsTo(HISTORY).map((call) => call.params.query['range'])).toEqual([
+            'week',
+            'week',
+            'week',
+            'month',
+            'month',
+            'month',
+        ])
         const data = chartData(wrapper, 'line')
         expect(data.datasets.map((set) => set.label)).toEqual(['Alliance', 'Horde', 'Blackwater'])
         expect(data.datasets.map((set) => set.data)).toEqual([
@@ -107,7 +115,7 @@ describe('ItemView price history', () => {
         get.mockReturnValue(new Promise(() => undefined))
         await wrapper
             .findAll('button')
-            .find((button) => button.text() === 'Month')
+            .find((button) => button.text() === 'Quarter')
             ?.trigger('click')
         await vi.waitFor(() => {
             expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
@@ -128,7 +136,7 @@ describe('ItemView price history', () => {
         get.mockReturnValue(new Promise(() => undefined))
         await wrapper
             .findAll('button')
-            .find((button) => button.text() === 'Month')
+            .find((button) => button.text() === 'Quarter')
             ?.trigger('click')
         await vi.waitFor(() => {
             expect(wrapper.find('.history-charts--busy').exists()).toBe(true)
@@ -175,46 +183,6 @@ describe('ItemView price history', () => {
         expect(callsTo(HISTORY)[0]?.params.query).toMatchObject({ range: 'week' })
     })
 
-    it('draws the estimated sold bars for a daily range and null where there is none', async () => {
-        respond({
-            item: THREE,
-            history: {
-                [ALLIANCE]: days(1000, 4),
-                [HORDE]: [historyPoint('2026-11-29T00:00:00Z', 5, { estimated_sold: 2 })],
-            },
-        })
-        const { wrapper } = await mountItem('/items/42?range=month')
-        const bars = chartData(wrapper, 'bar')
-        expect(bars.datasets.map((set) => set.data)).toEqual([
-            [4, 4],
-            [2, null],
-            [null, null],
-        ])
-        expect(wrapper.text()).toContain('Units sold per day (estimated)')
-    })
-
-    it('marks the sold bar of the current UTC day as today so far', async () => {
-        vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-11-30T15:00:00Z') })
-        try {
-            respond({ item: THREE, history: { [ALLIANCE]: days(1000, 4) } })
-            const { wrapper } = await mountItem('/items/42?range=month')
-            const fills = chartData(wrapper, 'bar').datasets[0]?.backgroundColor ?? []
-            expect(fills).toHaveLength(2)
-            expect(fills[1]).not.toBe(fills[0])
-            const rows = wrapper.findAll('table')[0]?.findAll('tbody th') ?? []
-            expect(rows.map((row) => row.text().includes('today so far'))).toEqual([false, true])
-        } finally {
-            vi.useRealTimers()
-        }
-    })
-
-    it('explains why there are no bars for per-scan ranges', async () => {
-        respond({ item: THREE, history: { [ALLIANCE]: days(1000, null) } })
-        const { wrapper } = await mountItem()
-        expect(wrapper.find('.chart-bar').exists()).toBe(false)
-        expect(wrapper.text()).toContain('Estimated sales are given per day.')
-    })
-
     it('gives the chart a text alternative with the lowest and the latest price', async () => {
         respond({
             item: THREE,
@@ -241,13 +209,13 @@ describe('ItemView price history', () => {
         expect(options.plugins.tooltip.filter({ parsed: { y: null } })).toBe(false)
     })
 
-    it('draws no empty charts and no range hint while the first load runs', async () => {
+    it('draws no empty charts and no empty text while the first load runs', async () => {
         get.mockImplementation((path: string) =>
             path === ITEM ? Promise.resolve({ data: { data: THREE } }) : new Promise(() => {}),
         )
         const { wrapper } = await mountItem()
         expect(wrapper.find('.chart').exists()).toBe(false)
-        expect(wrapper.text()).not.toContain('Estimated sales are given per day.')
+        expect(wrapper.text()).not.toContain('No estimated sales')
         expect(wrapper.text()).not.toContain('No price history')
         expect(wrapper.find('[role="progressbar"]').exists()).toBe(true)
     })

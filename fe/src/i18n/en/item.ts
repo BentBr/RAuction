@@ -25,7 +25,7 @@ export default {
             soldSummary: 'Estimated units sold per day, per faction',
             day: 'Day',
             soldTitle: 'Units sold per day (estimated)',
-            soldPerDayOnly: 'Estimated sales are given per day. Choose month, quarter or all to see them.',
+            noSold: 'No estimated sales in this period.',
             empty: 'No price history for this variant in the range yet.',
             summary: 'Lowest and latest value of the {metric} in the range, per faction',
             metricName: { min: 'lowest price', median: 'median price' },
