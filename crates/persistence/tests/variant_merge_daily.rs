@@ -1,6 +1,6 @@
-//! The variant key migration on data written by the scan writer: daily rows of a day whose
-//! statistics are all still stored are rebuilt exactly as the writer builds them, a day whose
-//! statistics are partly pruned is merged by rule, and keys with a modifier are refused afterwards.
+//! The variant key migration on data written by the scan writer: daily rows of the current day
+//! are rebuilt with the writer's own statement, a day with statistics for only some of its scans
+//! is merged by rule, and keys with a modifier are refused afterwards.
 
 #![expect(
     clippy::unwrap_used,
@@ -53,9 +53,11 @@ async fn amulet_days(pool: &PgPool) -> Vec<Daily> {
     .unwrap()
 }
 
-/// Day 2026-11-29: one snapshot whose statistics are pruned afterwards. Day 2026-11-30: three
-/// snapshots with the amulet in several scaled forms, sales by decrease and by vanishing.
-async fn seeded_before_the_migration() -> TestDb {
+/// Day 2026-11-29: two snapshots, the second with a sale (auction 14 vanished). Day 2026-11-30:
+/// three snapshots with the amulet in several scaled forms, sales by decrease and by vanishing.
+/// With `prune_first_scan` the statistics of the first snapshot of 2026-11-30 are deleted
+/// afterwards while its scan row stays, as a prune that has not reached the scan row leaves it.
+async fn seeded_before_the_migration(prune_first_scan: bool) -> TestDb {
     let db = TestDb::migrated_to(Some(20)).await;
     let early = [
         amulet(11, "m:28=1", 1, 500),
@@ -63,8 +65,10 @@ async fn seeded_before_the_migration() -> TestDb {
         amulet(13, "", 1, 700),
         keeper(),
     ];
-    store(&db, hours(-24), &early).await;
-    sqlx::query("DELETE FROM item_stats WHERE at < $1").bind(t0()).execute(&db.pool).await.unwrap();
+    let mut first = early.to_vec();
+    first.push(amulet(14, "", 1, 600));
+    store(&db, hours(-24), &first).await;
+    store(&db, hours(-23), &early).await;
     let snapshots = [
         vec![
             amulet(1, "m:28=1", 1, 500),
@@ -93,12 +97,19 @@ async fn seeded_before_the_migration() -> TestDb {
     for (hour, listings) in (0..).zip(snapshots) {
         store(&db, hours(hour), &listings).await;
     }
+    if prune_first_scan {
+        sqlx::query("DELETE FROM item_stats WHERE at = $1")
+            .bind(hours(0))
+            .execute(&db.pool)
+            .await
+            .unwrap();
+    }
     db
 }
 
 #[tokio::test]
 async fn daily_rows_of_a_day_with_its_statistics_are_what_the_writer_builds() {
-    let db = seeded_before_the_migration().await;
+    let db = seeded_before_the_migration(false).await;
 
     sqlx::migrate!("../../migrations").run(&db.pool).await.unwrap();
     let migrated = amulet_days(&db.pool).await;
@@ -121,24 +132,27 @@ async fn daily_rows_of_a_day_with_its_statistics_are_what_the_writer_builds() {
 }
 
 #[tokio::test]
-async fn a_day_whose_statistics_are_partly_pruned_is_merged_by_rule() {
-    let db = seeded_before_the_migration().await;
+async fn a_day_with_statistics_for_only_some_of_its_scans_is_merged_by_rule() {
+    let db = seeded_before_the_migration(true).await;
 
     sqlx::migrate!("../../migrations").run(&db.pool).await.unwrap();
 
-    let early: Vec<Daily> =
-        amulet_days(&db.pool).await.into_iter().filter(|r| r.0 == date!(2026 - 11 - 29)).collect();
+    let day = date!(2026 - 11 - 30);
+    let rows: Vec<Daily> = amulet_days(&db.pool).await.into_iter().filter(|r| r.0 == day).collect();
     assert_eq!(
-        early,
-        vec![(date!(2026 - 11 - 29), String::new(), 300, 500, 3, 0, 0, None)],
-        "least minimum, median of 300, 500 and 700 by units, summed units; kept, not rebuilt"
+        rows,
+        vec![
+            (day, String::new(), 300, 450, 5, 2, 2, Some(300)),
+            (day, "b:7".to_owned(), 800, 800, 3, 1, 1, Some(900)),
+        ],
+        "merged by rule: least listed minimum, medians weighted by units and by sales, sums"
     );
     db.teardown().await;
 }
 
 #[tokio::test]
 async fn a_key_with_a_modifier_is_refused_after_the_migration() {
-    let db = seeded_before_the_migration().await;
+    let db = seeded_before_the_migration(false).await;
     sqlx::migrate!("../../migrations").run(&db.pool).await.unwrap();
 
     let statements = [

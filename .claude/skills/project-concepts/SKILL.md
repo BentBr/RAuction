@@ -98,8 +98,9 @@ it: the game shows auctions that differ only in their scaling as one item (verif
 item without suffixes has exactly one variant. Statistics, daily rows, history and deals key on item
 ID plus variant. Commodities have no variant. Keys of 0.1.5 and earlier carried the modifier too
 (`b:12719;m:28=5249`); migration 0021 rewrote them once and merged the statistics and daily rows
-that then shared a key: daily rows of days whose statistics are still stored are rebuilt exactly as
-the scanner builds them, per-scan statistics and older daily rows are merged by rule (least
+that then shared a key: daily rows of days whose statistics and sales are both still complete are
+rebuilt with the scanner's own daily aggregation, per-scan statistics and every other daily row
+are merged by rule (least
 minimum, summed quantities and sales, medians weighted by listing or sale counts: approximations
 for those past rows only). Check constraints refuse an old key afterwards, so the scanner and the
 API must be stopped before the upgrade (README, "Upgrading to the suffix variant key"). An old key

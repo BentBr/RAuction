@@ -17,10 +17,11 @@
 --    median is an approximation for the merged past rows; rows written afterwards are exact.
 -- 3. `item_daily` (one row per house, item, key and UTC day) is derived by the scan writer from
 --    `item_stats` and `sales_est` (`recompute_daily` in `crates/persistence/src/scan_sql/stats.rs`).
---    For a day whose statistics are all still stored (every `ok` scan of the house that day has
---    its `item_stats`, and the day is not the first remaining day of a house whose older history
---    is gone) the merged rows are rebuilt from the merged statistics and the sales with exactly
---    that statement's aggregation, so they equal what the writer would build. For the other days
+--    For a day whose statistics and sales are both still complete (the conditions are at the
+--    statement below) the merged rows are rebuilt from the merged statistics and the sales with
+--    exactly that statement's aggregation, so they equal what the writer builds from the merged
+--    statistics: minimum, average quantity and the sold columns are exact, the median is the
+--    median of the merged per-scan medians (each itself merged by rule). For the other days
 --    the rows are merged by rule: min_price the least listed minimum (the least of all when no
 --    row was listed), median_price the median of the medians weighted by `avg_quantity` (the
 --    lowest when nothing was listed), avg_quantity, sold_qty and sold_count the sums,
@@ -73,24 +74,61 @@ SELECT DISTINCT house_id, item_id, day, variant_suffix_key(variant) AS key
 FROM item_daily
 WHERE variant LIKE '%m:%';
 
--- The house days whose statistics are all still stored (see 3. above).
+-- The house days whose statistics and sales are both still complete (see 3. above). The prune
+-- deletes `item_stats` and `sales_est` older than the statistics retention, oldest first, but
+-- keeps the statistics of the newest `ok` scan of each house and kind however old, and deletes
+-- sales with no such exception; the two tables are pruned by separate statements, so an
+-- interrupted prune can leave statistics whose sales are gone. A day is exact only when
+--   (a) every `ok` scan of the house that day still has its statistics (or listed nothing);
+--   (b) it is later than the first day of the house with statistics of a scan that is not such a
+--       kept newest scan: that first day may have lost scans whose rows were deleted already, and
+--       a day before it can only hold kept statistics. A house whose only statistics are kept
+--       newest scans has an exact day only when it has no daily row before that day (its very
+--       first scans);
+--   (c) it is later than the first day of the house's oldest remaining sale (sales go oldest
+--       first, so every sale after that day is still there, while that day itself can be cut in
+--       the middle), or the house's daily rows of that day record no sold unit, so nothing can be
+--       lost. A house without any sale row passes (c) only through its daily rows.
+-- Every other day is merged by rule, which never drops what the daily rows hold. In the normal
+-- case the current day is later than both first days and stays exact; an installation whose data
+-- starts on the current day has its first day merged by rule.
 CREATE TEMP TABLE variant_merge_exact_days ON COMMIT DROP AS
-WITH scan_days AS (
+WITH kept AS (
+    SELECT DISTINCT ON (house_id, kind) id
+    FROM scans
+    WHERE status = 'ok'
+    ORDER BY house_id, kind, source_modified_at DESC NULLS LAST
+), scan_days AS (
     SELECT s.house_id, (s.source_modified_at AT TIME ZONE 'UTC')::date AS day,
            bool_and(s.listing_count = 0
                     OR EXISTS (SELECT 1 FROM item_stats st WHERE st.scan_id = s.id)) AS complete
     FROM scans s
     WHERE s.status = 'ok' AND s.source_modified_at IS NOT NULL
     GROUP BY 1, 2
-), first_days AS (
-    SELECT house_id, min(day) AS day FROM scan_days GROUP BY house_id
+), first_stats AS (
+    SELECT s.house_id, min((s.source_modified_at AT TIME ZONE 'UTC')::date) AS day
+    FROM scans s
+    WHERE s.status = 'ok' AND s.source_modified_at IS NOT NULL
+      AND s.id NOT IN (SELECT id FROM kept)
+      AND EXISTS (SELECT 1 FROM item_stats st WHERE st.scan_id = s.id)
+    GROUP BY s.house_id
+), first_sales AS (
+    SELECT house_id, (min(at) AT TIME ZONE 'UTC')::date AS day
+    FROM sales_est
+    GROUP BY house_id
 )
 SELECT d.house_id, d.day
 FROM scan_days d
-JOIN first_days f ON f.house_id = d.house_id
+LEFT JOIN first_stats f ON f.house_id = d.house_id
+LEFT JOIN first_sales fs ON fs.house_id = d.house_id
 WHERE d.complete
-  AND (d.day > f.day
-       OR NOT EXISTS (SELECT 1 FROM item_daily x WHERE x.house_id = d.house_id AND x.day < d.day));
+  AND CASE WHEN f.day IS NOT NULL THEN d.day > f.day
+           ELSE NOT EXISTS (SELECT 1 FROM item_daily x
+                            WHERE x.house_id = d.house_id AND x.day < d.day)
+      END
+  AND (d.day > fs.day
+       OR NOT EXISTS (SELECT 1 FROM item_daily x
+                      WHERE x.house_id = d.house_id AND x.day = d.day AND x.sold_count > 0));
 
 -- Merge by rule (every touched day; the exact days are rebuilt right after).
 WITH gone AS (
@@ -131,7 +169,7 @@ WITH day AS (
            l.median_price, l.avg_quantity, so.n AS sold_n, so.qty AS sold_qty,
            so.min_price AS sold_min, so.median_price AS sold_median
     FROM variant_merge_daily t
-    JOIN variant_merge_exact_days e ON e.house_id = t.house_id AND e.day = t.day
+    JOIN variant_merge_exact_days ex ON ex.house_id = t.house_id AND ex.day = t.day
     CROSS JOIN LATERAL (
         SELECT count(*) AS n, min(s.min_price) AS min_price,
                percentile_disc(0.5) WITHIN GROUP (ORDER BY s.median_price) AS median_price,

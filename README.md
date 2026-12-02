@@ -151,18 +151,29 @@ keys in the old form; after the migration the constraints refuse them, so its sn
 instead of being stored. The API's reads would wait on the migration's table locks and answer 503
 until it finishes. The migrator runs before the new scanner and API start (`depends_on`).
 
-Duration: measured on a copy of real old-form scanner data expanded to production size (7.5
-million listings, 6.6 million statistics rows of 24 hourly scans, 1.1 million daily rows, 0.7
-million sales), with Postgres limited to 1 CPU and 512 MB: 5 minutes 21 seconds in total (listings
-68 s, sales 5 s, statistics 167 s, daily rows 58 s merged and 11 s rebuilt, constraints and
-analyse 6 s). It grows with the number of statistics rows and listings; plan for 5 to 10 minutes
-on two slow cores and keep the scanner and the API stopped until the migrator has exited.
+Duration and downtime: the migration locks `listings`, `sales_est`, `item_stats` and `item_daily`
+for its whole run, so the site has no data for as long as it takes. Its time grows with the number
+of statistics rows and listings. Read both before the upgrade (planner estimates, instant):
+
+```bash
+docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT relname, reltuples::bigint FROM pg_class WHERE relname IN ('"'"'item_stats'"'"', '"'"'listings'"'"')"'
+```
+
+Measured with Postgres limited to one CPU and 512 MB, on a copy of real old-form scanner data
+expanded to 7.5 million listings, 6.6 million statistics rows (24 hourly scans), 1.1 million daily
+rows and 0.7 million sales: 5 minutes 21 seconds (listings 68 s, sales 5 s, statistics 167 s,
+daily rows 58 s merged and 11 s rebuilt, constraints and analyse 6 s). That is about 25 seconds per
+million statistics rows plus 9 seconds per million listings, plus about a tenth for the rest.
+Production keeps up to `RETENTION_ITEM_STATS_DAYS` (8) days of hourly scans, which can be several
+times the measured statistics rows: 20 million statistics rows and 7 million listings come to
+roughly 10 to 11 minutes. Keep the scanner and the API stopped until the migrator has exited.
 
 Disk: the rewritten rows are new row versions, so the tables grow by about a third until
-autovacuum reuses the space (3.1 GB grew by 0.95 GB in the measurement); the sorts spill about 0.6
-GB of temporary files; and the migration writes about 5 GB of WAL, which checkpoints recycle, so
-`pg_wal` stays near `max_wal_size` (2 GB by default in `compose.prod.yaml`). Have free space of
-about the database size plus `max_wal_size` before you start; check it with
+autovacuum reuses the space (3.1 GB grew by 0.95 GB in the measurement); the sorts spill temporary
+files (0.6 GB there, growing with the statistics rows); and the migration writes WAL (5 GB there),
+which checkpoints recycle, so `pg_wal` stays near `max_wal_size` (2 GB by default in
+`compose.prod.yaml`). Rule: have free space of at least the database size plus `max_wal_size`
+before you start; check it with
 `docker compose -f compose.prod.yaml exec postgres df -h /var/lib/postgresql`.
 
 Interrupted: the migration runs in one transaction, so a stop, a crash or an error rolls it back as
@@ -410,12 +421,16 @@ scanner starts, and merges the rows that then share a key:
 |---|---|
 | `listings`, `sales_est` | Rows per auction: only the key changes. |
 | `item_stats` (per scan) | Least minimum, summed quantity and listing count, median = the merged medians weighted by their listing count. |
-| `item_daily`, a day whose statistics are all still stored | Rebuilt from the merged statistics and the sales exactly as the scanner builds a daily row. |
-| `item_daily`, older days | Least listed minimum, median weighted by the listed units, summed average quantity, sold units and sales, sold median weighted by the number of sales. |
+| `item_daily`, a day whose statistics and sales are both still complete | Rebuilt from the merged statistics and the sales with the scanner's own daily aggregation: minimum, average quantity and the sold columns are exact, the median is the median of the merged per-scan medians. |
+| `item_daily`, every other day | Least listed minimum, median weighted by the listed units, summed average quantity, sold units and sales, sold median weighted by the number of sales. |
 
-The true medians of the merged listings and sales were never stored, so the merged per-scan medians
-and the merged rows of older days are approximations; the daily rows of the stored statistics
-window and every row written after the migration are exact. Afterwards a check constraint on each
+A day counts as complete when every successful scan of the house that day still has its
+statistics, it is later than the house's first day with statistics of a scan other than the kept
+newest one, and it is later than the day of the house's oldest remaining sale (or its daily rows
+record no sale). Everything else is merged by rule, which keeps whatever the daily rows hold. The
+true medians of the merged listings and sales were never stored, so all merged medians and the
+rule-merged rows are approximations; every row written after the migration is exact. Afterwards a
+check constraint on each
 table refuses a key in the older form. A `variant` query parameter in the older form (from a
 bookmark) is read in the new form. How to upgrade: "Upgrading to the suffix variant key" under
 Production.

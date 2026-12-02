@@ -22,7 +22,9 @@ pub struct DailyKey {
 ///
 /// Each row is rebuilt (never incremented) from every `item_stats` and `sales_est` row of its
 /// day, with the writer's own statement; a key with neither statistics nor sales that day loses
-/// its row. One transaction.
+/// its row. One transaction. Nothing in the binaries calls it: the tests of the variant key
+/// migration compare its result with the rows the migration rebuilt (integration tests can only
+/// reach public items).
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
