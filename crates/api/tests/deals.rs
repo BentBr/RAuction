@@ -172,8 +172,8 @@ async fn an_identical_request_is_served_from_the_cache_until_a_new_scan_arrives(
     let second = ok(&state, DEALS).await;
     assert_eq!(second, first, "the second identical request does not query again");
     assert_eq!(state.deal_cache.len(), 1, "one entry");
-    let other = ok(&state, &format!("{DEALS}?max_share_bps=10000")).await;
-    assert_eq!(other["meta"]["total"], 0, "other parameters are a separate entry");
+    let other = ok(&state, &format!("{DEALS}?min_discount_bps=0")).await;
+    assert_eq!(other["meta"]["total"], 0, "another query is a separate entry");
     assert_eq!(state.deal_cache.len(), 2, "two entries");
 
     items_snapshot(&db, t0() + Duration::minutes(30), &[(1, 1, "", 10, 600)]).await;

@@ -33,9 +33,17 @@ envelope!(
 /// Sold figures are estimates, so the profit is too. Thresholds not given default to the
 /// server's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five
 /// thresholds actually used (`applied`) and the server `defaults` (the auction house cut is
-/// not a request setting and not part of it). The result is cached per market and parameters until the
+/// not a request setting and not part of it). The candidates are cached per market and the parameters of their query until the
 /// market's newest scan changes or 5 minutes pass. Early on the list is empty: it needs
 /// days of history.
+///
+/// Optional filters narrow the list before ranking and paging, so `meta.total` counts the
+/// filtered deals, and `settings.applied` echoes them (`null` when not given): `class` and
+/// `subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below
+/// the minimum in effect) the items selling at most that, `price_min` and `price_max` the
+/// deals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a
+/// deal that costs more keeps the cheapest units that fit (cost and profit are those of the
+/// reduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.
 #[utoipa::path(
     get,
     path = "/api/v1/markets/{house_id}/deals",
@@ -70,8 +78,9 @@ pub async fn list_deals(
     })
 }
 
-/// The scored and ranked suggested buys of `house` for `params`, from the per-market cache
-/// until the market's newest scan changes or the entry expires.
+/// The scored and ranked suggested buys of `house` for `params`. The candidates come from the
+/// per-market cache until the market's newest scan changes or the entry expires; they are
+/// scored, filtered and ranked per request.
 ///
 /// # Errors
 /// [`ApiError::Storage`] or unavailable on a database failure.
@@ -84,15 +93,13 @@ pub(super) async fn ranked(
     let scan = newest_ok_scan(&state.db, house).await?;
     let today = state.today();
     let key = DealKey::new(house, today, params);
-    state
+    let candidates = state
         .deal_cache
         .get_or_compute(key, scan, now, || async {
-            let inputs = deal_candidates(&state.db, house, params, today).await?;
-            Ok::<_, ApiError>(rank(
-                inputs.iter().filter_map(|input| score(input, params)).collect(),
-            ))
+            Ok::<_, ApiError>(deal_candidates(&state.db, house, params, today).await?)
         })
-        .await
+        .await?;
+    Ok(Arc::new(rank(candidates.iter().filter_map(|input| score(input, params)).collect())))
 }
 
 /// The number of rows as the paging block's total.

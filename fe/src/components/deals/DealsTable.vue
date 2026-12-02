@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mdiInformationOutline } from '@mdi/js'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -78,6 +79,16 @@ function rowKey(deal: RulesetDeal): string {
         </template>
         <template #item.quantity="{ item }">
             <span class="tabular">{{ formatCount(item.quantity) }}</span>
+            <span
+                v-if="item.capped_by_cost"
+                class="deal-capped"
+                role="img"
+                tabindex="0"
+                :aria-label="t('deals.cappedByCost')"
+            >
+                <v-icon :icon="mdiInformationOutline" size="small" />
+                <v-tooltip activator="parent" location="bottom" :text="t('deals.cappedByCost')" />
+            </span>
         </template>
         <template #item.cost="{ item }">
             <MoneyText :copper="item.cost" />
@@ -113,6 +124,11 @@ function rowKey(deal: RulesetDeal): string {
 </template>
 
 <style scoped>
+.deal-capped {
+    margin-inline-start: 4px;
+    cursor: help;
+    color: rgb(var(--v-theme-warning));
+}
 .deal-profit :deep(span) {
     color: rgb(var(--v-theme-success));
 }
