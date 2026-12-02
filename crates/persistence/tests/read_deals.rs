@@ -5,22 +5,25 @@
     reason = "test helpers outside #[test] fns: unwrap is the assertion, date arithmetic cannot overflow"
 )]
 
+#[path = "common/read_catalogue_fixtures.rs"]
+mod catalogue_fixtures;
 mod common;
 #[path = "common/read_daily_fixtures.rs"]
 mod daily_fixtures;
 #[path = "common/read_fixtures.rs"]
 mod fixtures;
 
+use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
 use daily_fixtures::{daily, today};
 use fixtures::{HOUSE, Row, handle, items_snapshot, snapshot, t0};
 use rauction_domain::{
-    Bps, Copper, DealInput, DealParams, HouseId, ItemId, SnapshotKind, Variant, score,
+    Bps, Copper, DealFilter, DealInput, DealParams, HouseId, ItemId, SnapshotKind, Variant, score,
 };
 use rauction_persistence::read::deal_candidates;
 use time::Duration;
 
-const fn params() -> DealParams {
+fn params() -> DealParams {
     DealParams {
         window_days: 14,
         min_days: 5,
@@ -28,6 +31,7 @@ const fn params() -> DealParams {
         min_discount: Bps::new(2500).unwrap(),
         max_share: Bps::new(2000).unwrap(),
         ah_cut: Bps::new(500).unwrap(),
+        filter: DealFilter::default(),
     }
 }
 
@@ -199,5 +203,68 @@ async fn sold_per_day_is_rounded_down_for_the_gate_and_the_output() {
         "19.5 a day does not pass a minimum of 20"
     );
     assert_eq!(score(&strict[0], &params()).unwrap().quantity, 4, "the cap uses 24, not 25");
+    db.teardown().await;
+}
+
+/// Three equally good items: 1 a sword (class 2, subclass 7), 2 an axe (2, 8), 3 a potion (0, 1).
+/// Item 4 is cheap too but has no catalogue entry.
+async fn categorised(db: &TestDb) {
+    seed_classes(db).await;
+    seed_catalogue(
+        db,
+        &[
+            catalogue_item(1, "Sword", "COMMON", 2, 7, 1),
+            catalogue_item(2, "Axe", "COMMON", 2, 8, 1),
+            catalogue_item(3, "Potion", "COMMON", 0, 1, 1),
+        ],
+    )
+    .await;
+    for item in 1..=4 {
+        history(db, item, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    }
+    items_snapshot(
+        db,
+        t0(),
+        &[(1, 1, "", 1, 100), (2, 2, "", 1, 100), (3, 3, "", 1, 100), (4, 4, "", 1, 100)],
+    )
+    .await;
+}
+
+async fn in_category(db: &TestDb, class: Option<i32>, subclass: Option<i32>) -> Vec<i32> {
+    let filtered = DealParams {
+        filter: DealFilter { class_id: class, subclass_id: subclass, ..DealFilter::default() },
+        ..params()
+    };
+    let found = deal_candidates(&handle(db), HOUSE, &filtered, today()).await.unwrap();
+    found.iter().map(|c| c.item_id.0).collect()
+}
+
+#[tokio::test]
+async fn without_a_category_every_candidate_counts_catalogued_or_not() {
+    let db = TestDb::new().await;
+    categorised(&db).await;
+
+    assert_eq!(in_category(&db, None, None).await, vec![1, 2, 3, 4]);
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_class_keeps_only_its_items() {
+    let db = TestDb::new().await;
+    categorised(&db).await;
+
+    assert_eq!(in_category(&db, Some(2), None).await, vec![1, 2], "weapons");
+    assert_eq!(in_category(&db, Some(0), None).await, vec![3], "consumables");
+    assert!(in_category(&db, Some(9), None).await.is_empty(), "a class with no candidates");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_subclass_narrows_the_class() {
+    let db = TestDb::new().await;
+    categorised(&db).await;
+
+    assert_eq!(in_category(&db, Some(2), Some(8)).await, vec![2], "axes");
+    assert!(in_category(&db, Some(0), Some(8)).await.is_empty(), "subclass 8 is not a potion's");
     db.teardown().await;
 }
