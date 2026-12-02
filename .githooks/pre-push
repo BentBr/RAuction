@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 set -e
 
-# All gates always run. There is no bypass.
+# The quick gates: formatting, lints, the repository rules and type checks. The test suites
+# (workspace tests against Postgres, frontend tests), cargo-machete, knip, coverage and the image
+# builds run in CI, whose `ci-gate` check is required before a merge. There is no bypass of this
+# hook; what it does not run, CI does.
 #
 # Host cargo is allowed only on machines IT marked as Rust dev machines (the marker file
 # exists; it is only ever tested for, never created). Everywhere else the Rust gates run
 # in the compose `rust` service. RAUCTION_HOOK_DOCKER=1 forces the container path on a
-# marked machine; nothing turns the gates off.
+# marked machine; nothing turns these gates off.
 host_cargo=0
 if [ -z "${RAUCTION_HOOK_DOCKER:-}" ]; then
     for marker in \
@@ -28,35 +31,17 @@ cargo_gate() {
     fi
 }
 
-# cargo-machete: on the host, or installed (pinned, as in CI) into the target volume of the
-# rust service and run there.
-machete() {
-    if [ "$host_cargo" = 1 ]; then
-        cargo machete
-        return
-    fi
-    ./scripts/cargo-in-network.sh install cargo-machete --version 0.9.2 --locked --root /workspace/target/tools
-    local tty_flag=()
-    if [ ! -t 0 ]; then
-        tty_flag=(-T)
-    fi
-    docker compose --profile tools run --rm ${tty_flag[@]+"${tty_flag[@]}"} rust \
-        sh -c 'PATH=/workspace/target/tools/bin:$PATH cargo machete'
-}
-
 run() {
     local name="$1"; shift
     echo "[pre-push] $name"
     "$@"
 }
 
-run "rust fmt"    cargo_gate fmt --all -- --check
-run "clippy"      cargo_gate clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
-run "arch tests"  cargo_gate test -p rauction-arch-tests
-run "rust tests"  ./scripts/cargo-in-network.sh test --workspace
-run "machete"     machete
-run "file-size"   ./scripts/check-file-size.sh
-run "fe codegen"  ./scripts/fe-in-container.sh openapi-codegen
-for check in format:check lint knip typecheck test; do
+run "rust fmt"     cargo_gate fmt --all -- --check
+run "clippy"       cargo_gate clippy --workspace --all-targets --all-features -- -D clippy::all -D warnings -D clippy::pedantic -D clippy::nursery
+run "arch tests"   cargo_gate test -p rauction-arch-tests
+run "file-size"    ./scripts/check-file-size.sh
+run "fe codegen"   ./scripts/fe-in-container.sh openapi-codegen
+for check in format:check lint typecheck; do
     run "fe $check" ./scripts/fe-in-container.sh "$check"
 done

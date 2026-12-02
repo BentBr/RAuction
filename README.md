@@ -456,9 +456,10 @@ run with `cargo test -p rauction-arch-tests`.
 ## Gates
 
 - `.githooks/commit-msg`: Conventional Commits.
-- `.githooks/pre-push`: rustfmt, clippy (pedantic and nursery denied), arch tests, workspace
-  tests in Docker, cargo-machete, file size, and the frontend checks (format, lint, knip, typecheck,
-  tests) in the node container. Never skip it with `--no-verify`.
+- `.githooks/pre-push`: the quick gates: rustfmt, clippy (pedantic and nursery denied), arch tests,
+  file size, and the frontend format, lint and type checks in the node container. The test suites,
+  cargo-machete, knip, coverage and the image builds run in CI, where `ci-gate` is required for a
+  merge. Never skip it with `--no-verify`.
   Host `cargo` is used only on machines carrying the IT dev-machine marker file
   (`/Library/Application Support/ClaudeCode/dev-machine` on macOS, `/etc/claude-code/dev-machine` on
   Linux); the hook only tests that the file exists. Without it, rustfmt, clippy, the arch tests and
