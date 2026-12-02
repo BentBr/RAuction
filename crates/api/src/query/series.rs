@@ -3,36 +3,10 @@
 use rauction_domain::Variant;
 use rauction_domain::views::{HistoryRange, Page};
 use serde::Deserialize;
-use utoipa::{IntoParams, ToSchema};
+use utoipa::IntoParams;
 
 use super::{QueryParams, page, text};
 use crate::error::ApiError;
-
-/// How far back the price history reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum RangeParam {
-    /// The last 24 hours, one point per scan.
-    Day,
-    /// The last 7 days, one point per scan.
-    Week,
-    /// The last 30 days, one point per day.
-    Month,
-    /// The last 90 days, one point per day.
-    Quarter,
-    /// Every stored day: at most the daily retention (`RETENTION_ITEM_DAILY_DAYS`).
-    All,
-}
-
-const fn range_of(range: RangeParam) -> HistoryRange {
-    match range {
-        RangeParam::Day => HistoryRange::Day,
-        RangeParam::Week => HistoryRange::Week,
-        RangeParam::Month => HistoryRange::Month,
-        RangeParam::Quarter => HistoryRange::Quarter,
-        RangeParam::All => HistoryRange::All,
-    }
-}
 
 /// The variant key; absent or empty is the plain item. A key in an older form (with the
 /// scaling modifier, from a bookmark) is read as its current form.
@@ -78,7 +52,7 @@ pub struct HistoryQuery {
     /// form with a scaling modifier is read without it.
     pub variant: Option<String>,
     /// How far back to look (default `week`).
-    pub range: Option<RangeParam>,
+    pub range: Option<HistoryRange>,
 }
 
 #[derive(Debug, Clone)]
@@ -93,7 +67,7 @@ impl QueryParams for HistoryQuery {
     fn validate(self) -> Result<HistoryRequest, ApiError> {
         Ok(HistoryRequest {
             variant: variant(self.variant)?,
-            range: range_of(self.range.unwrap_or(RangeParam::Week)),
+            range: self.range.unwrap_or(HistoryRange::Week),
         })
     }
 }

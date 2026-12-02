@@ -12,9 +12,11 @@ pub mod money;
 pub mod monotonic;
 pub mod ruleset_views;
 pub mod rulesets;
+pub mod scan_status;
 pub mod schedule;
 pub mod sold;
 pub mod source;
+pub mod text_set;
 pub mod tooltip;
 pub mod variant;
 pub mod variant_label;
@@ -25,15 +27,17 @@ pub use catalogue::{
 };
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use deals::{Deal, DealFilter, DealInput, DealParams, ah_cut_for, deal_order, rank, score};
-pub use failure::{FailureKind, NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX};
+pub use failure::{NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX, ScanFailure};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};
-pub use listing::{Listing, ParseTimeLeftError, SnapshotKind, TimeLeft};
+pub use listing::{Listing, ParseTimeLeftError, TimeLeft};
 pub use money::{Bps, Copper};
 pub use monotonic::{MonotonicClock, StepMonotonic, SystemMonotonic};
 pub use rulesets::{Faction, HouseAssignment, HouseSet, ParseFactionError, assignments};
+pub use scan_status::ScanStatus;
 pub use schedule::{Schedule, next_check, next_expected};
-pub use sold::{Outcome, outcome_for_missing};
-pub use source::{AuctionSource, House, Snapshot, SourceError};
+pub use sold::{ListingOutcome, outcome_for_missing};
+pub use source::{AuctionSource, House, Snapshot, SnapshotKind, SourceError};
+pub use text_set::UnknownText;
 pub use tooltip::{
     Found, Held, TOOLTIP_SHAPE, Tooltip, TooltipSet, TooltipSource, TooltipStat, Verdict, judge,
 };

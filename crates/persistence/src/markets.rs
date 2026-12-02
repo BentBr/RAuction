@@ -4,7 +4,7 @@ use rauction_domain::{Faction, House, HouseAssignment, HouseId, SnapshotKind};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
-use crate::error::PersistenceError;
+use crate::error::{PersistenceError, stored_opt};
 
 /// One stored market with its scan bookkeeping.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,7 +79,8 @@ pub async fn assign_sets(
 /// All markets ordered by house ID.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure, [`PersistenceError::UnknownStored`] for a
+/// stored faction outside its set.
 pub async fn list(pool: &PgPool) -> Result<Vec<MarketRow>, PersistenceError> {
     let rows = sqlx::query!(
         "SELECT house_id, name, ruleset, faction, items_checked_at, items_modified_at, \
@@ -88,19 +89,20 @@ pub async fn list(pool: &PgPool) -> Result<Vec<MarketRow>, PersistenceError> {
     )
     .fetch_all(pool)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| MarketRow {
-            house_id: HouseId(r.house_id),
-            name: r.name,
-            ruleset: r.ruleset,
-            faction: r.faction.and_then(|f| f.parse().ok()),
-            items_checked_at: r.items_checked_at,
-            items_modified_at: r.items_modified_at,
-            commodities_checked_at: r.commodities_checked_at,
-            commodities_modified_at: r.commodities_modified_at,
+    rows.into_iter()
+        .map(|r| {
+            Ok(MarketRow {
+                house_id: HouseId(r.house_id),
+                name: r.name,
+                ruleset: r.ruleset,
+                faction: stored_opt("markets.faction", r.faction.as_deref())?,
+                items_checked_at: r.items_checked_at,
+                items_modified_at: r.items_modified_at,
+                commodities_checked_at: r.commodities_checked_at,
+                commodities_modified_at: r.commodities_modified_at,
+            })
         })
-        .collect())
+        .collect()
 }
 
 /// Record that `kind` of this house was checked at `now` (also on a 304).

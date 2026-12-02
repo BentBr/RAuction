@@ -125,12 +125,21 @@ pub async fn item_row(
     Ok(run(db, &request).await?.0.into_iter().next())
 }
 
+/// The codes the ranking statement compares its sort parameter with; the statement spells
+/// the same numbers.
+mod sort_code {
+    pub(super) const NAME: i32 = 0;
+    pub(super) const PRICE: i32 = 1;
+    pub(super) const QUANTITY: i32 = 2;
+    pub(super) const SOLD_PER_DAY: i32 = 3;
+}
+
 const fn sort_code(sort: ItemSort) -> i32 {
     match sort {
-        ItemSort::Name => 0,
-        ItemSort::Price => 1,
-        ItemSort::Quantity => 2,
-        ItemSort::SoldPerDay => 3,
+        ItemSort::Name => sort_code::NAME,
+        ItemSort::Price => sort_code::PRICE,
+        ItemSort::Quantity => sort_code::QUANTITY,
+        ItemSort::SoldPerDay => sort_code::SOLD_PER_DAY,
     }
 }
 
@@ -330,4 +339,18 @@ async fn rank(
         })
         .collect();
     Ok((records, total))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn every_sort_column_has_its_own_code() {
+        let codes: HashSet<i32> = ItemSort::ALL.into_iter().map(sort_code).collect();
+        assert_eq!(codes.len(), ItemSort::ALL.len(), "two sort columns share a code");
+        assert_eq!(codes, (0..4).collect(), "the codes the statement spells");
+    }
 }

@@ -12,7 +12,7 @@ use time::{Duration, OffsetDateTime};
 use tracing::warn;
 
 use crate::candidates::{discovery_start, left_of};
-use crate::error::PersistenceError;
+use crate::error::{PersistenceError, stored_opt};
 
 /// When each kind of stored row comes due again: a row fetched before the matching
 /// time is old. A row fetched exactly at the time is not due yet.
@@ -45,17 +45,19 @@ fn stored_found(source_body: Option<serde_json::Value>, shape: i16) -> Found {
 }
 
 /// The worse result a row holds back, and whether it was first seen at least the retry period
-/// before `now`.
+/// before `now`. Stored text that names no result is an error.
 fn held_result(
     found: Option<&str>,
     first_seen: Option<OffsetDateTime>,
     now: OffsetDateTime,
-) -> Option<Held> {
-    let found = found.and_then(Found::parse)?;
+) -> Result<Option<Held>, PersistenceError> {
+    let Some(found) = stored_opt::<Found>("item_tooltips.downgrade_to", found)? else {
+        return Ok(None);
+    };
     let ripe = first_seen.is_some_and(|seen| {
         now.checked_sub(Duration::days(LOOKUP_RETRY_DAYS)).is_some_and(|due| seen <= due)
     });
-    Some(Held { found, ripe })
+    Ok(Some(Held { found, ripe }))
 }
 
 /// Store the result of one lookup: a tooltip, or `None` for "looked up, nothing there".
@@ -70,7 +72,8 @@ fn held_result(
 ///
 /// # Errors
 /// [`PersistenceError::Json`] when the tooltip cannot be encoded,
-/// [`PersistenceError::Sqlx`] on database failure (also an item without an `items` row).
+/// [`PersistenceError::Sqlx`] on database failure (also an item without an `items` row),
+/// [`PersistenceError::UnknownStored`] for a stored held-back result outside its set.
 pub async fn upsert_tooltip(
     pool: &PgPool,
     item: ItemId,
@@ -88,8 +91,10 @@ pub async fn upsert_tooltip(
     )
     .fetch_optional(&mut *tx)
     .await?;
-    let held =
-        row.as_ref().and_then(|r| held_result(r.downgrade_to.as_deref(), r.downgrade_seen_at, now));
+    let held = match row.as_ref() {
+        Some(r) => held_result(r.downgrade_to.as_deref(), r.downgrade_seen_at, now)?,
+        None => None,
+    };
     let stored = row.map_or(Found::Nothing, |r| stored_found(r.body, r.shape));
     match judge(stored, held, result) {
         Verdict::Replace => {

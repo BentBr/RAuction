@@ -11,6 +11,11 @@ pub enum HealthStatus {
     Degraded,
 }
 
+impl HealthStatus {
+    /// Both states.
+    pub const ALL: [Self; 2] = [Self::Ok, Self::Degraded];
+}
+
 /// Liveness of the API, its database and the scanner.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct HealthDto {

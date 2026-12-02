@@ -15,7 +15,7 @@ use rauction_persistence::catalogue::{
     items_due_for_name_check, items_to_resolve, record_lookup_failed, record_name_checked,
     upsert_resolved_item,
 };
-use rauction_persistence::lookup_failures::{LookupKind, clear_failed, record_failed};
+use rauction_persistence::lookup_failures::{LookupPass, clear_failed, record_failed};
 use rauction_persistence::tooltips::upsert_tooltip;
 use time::OffsetDateTime;
 use tracing::warn;
@@ -45,22 +45,22 @@ pub(crate) const MAX_CONSECUTIVE_ITEM_ERRORS: u32 = 100;
 /// last) and decides when the pass has to stop.
 #[derive(Debug)]
 pub(crate) struct Attempts {
-    kind: LookupKind,
+    lookup: LookupPass,
     pass: &'static str,
     throttled: u32,
     item_errors: u32,
 }
 
 impl Attempts {
-    pub(crate) const fn new(kind: LookupKind, pass: &'static str) -> Self {
-        Self { kind, pass, throttled: 0, item_errors: 0 }
+    pub(crate) const fn new(lookup: LookupPass, pass: &'static str) -> Self {
+        Self { lookup, pass, throttled: 0, item_errors: 0 }
     }
 
     /// The lookup of `item` got an answer (also "not found"): forget an earlier failure.
     pub(crate) async fn answered(&mut self, db: &Db, item: ItemId) -> Result<(), ScannerError> {
         self.throttled = 0;
         self.item_errors = 0;
-        clear_failed(db, item, self.kind).await?;
+        clear_failed(db, item, self.lookup).await?;
         Ok(())
     }
 
@@ -73,7 +73,7 @@ impl Attempts {
         error: &SourceError,
         now: OffsetDateTime,
     ) -> Result<bool, ScannerError> {
-        record_failed(db, item, self.kind, now).await?;
+        record_failed(db, item, self.lookup, now).await?;
         let stop = if error.is_throttling() {
             self.throttled = self.throttled.saturating_add(1);
             let stop = self.throttled >= MAX_CONSECUTIVE_FAILURES;
@@ -111,7 +111,7 @@ pub(crate) async fn store_tooltip(
     now: OffsetDateTime,
 ) -> Result<(), ScannerError> {
     upsert_tooltip(db, item, tooltip, now).await?;
-    clear_failed(db, item, LookupKind::Tooltip).await?;
+    clear_failed(db, item, LookupPass::Tooltip).await?;
     Ok(())
 }
 
@@ -135,6 +135,24 @@ pub(crate) enum Pass {
     /// Items named through the fallback namespace, checked longer ago than this
     /// many days.
     Recheck { days: u16 },
+}
+
+impl Pass {
+    /// The stored pass its failed lookups are recorded under.
+    const fn lookup(self) -> LookupPass {
+        match self {
+            Self::Missing => LookupPass::Name,
+            Self::Recheck { .. } => LookupPass::Recheck,
+        }
+    }
+
+    /// The name the log lines use.
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Missing => "name",
+            Self::Recheck { .. } => "name re-check",
+        }
+    }
 }
 
 /// What one pass over the items did.
@@ -171,16 +189,9 @@ pub(crate) async fn run_pass(
     pass: Pass,
 ) -> Result<Resolved, ScannerError> {
     let mut skipped: HashSet<ItemId> = HashSet::new();
-    let mut attempts = match pass {
-        Pass::Missing => Attempts::new(LookupKind::Name, "name"),
-        Pass::Recheck { .. } => Attempts::new(LookupKind::Recheck, "name re-check"),
-    };
+    let mut attempts = Attempts::new(pass.lookup(), pass.label());
     let mut resolved = Resolved::default();
-    let pass_name = match pass {
-        Pass::Missing => "name",
-        Pass::Recheck { .. } => "name re-check",
-    };
-    let mut progress = Progress::start(pass_name, monotonic);
+    let mut progress = Progress::start(pass.label(), monotonic);
     loop {
         let limit = i64::try_from(BATCH.saturating_add(skipped.len())).unwrap_or(i64::MAX);
         let batch: Vec<ItemId> = due(db, clock.now(), pass, limit)

@@ -1,13 +1,16 @@
 //! Read-side view types: what the item list, an item page, the price history
 //! and the scan log show. Plain data; the persistence crate fills them.
 
+use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 pub use crate::ruleset_views::{
     FactionFigures, FactionSelection, PerFaction, RulesetHouses, RulesetItemDetail,
     RulesetItemQuery, RulesetItemRow, RulesetItemSort, RulesetRow,
 };
-use crate::{Faction, HouseId, ItemId, ScanId, Tooltip, Variant};
+use crate::{
+    Faction, HouseId, ItemId, ScanId, ScanStatus, SnapshotKind, TimeLeft, Tooltip, Variant,
+};
 
 /// The largest page the read queries serve.
 pub const MAX_PAGE_SIZE: u32 = 100;
@@ -41,6 +44,11 @@ pub enum ItemSort {
     Price,
     Quantity,
     SoldPerDay,
+}
+
+impl ItemSort {
+    /// Every sort column.
+    pub const ALL: [Self; 4] = [Self::Name, Self::Price, Self::Quantity, Self::SoldPerDay];
 }
 
 /// One page of a list: `page` counts from 1, `size` is at most [`MAX_PAGE_SIZE`].
@@ -106,12 +114,14 @@ pub struct ListingRow {
     pub unit_price: i64,
     pub quantity: i32,
     pub bid: Option<i64>,
-    pub time_left: String,
+    pub time_left: TimeLeft,
     pub first_seen_at: OffsetDateTime,
 }
 
 /// How far back the price history reaches.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum HistoryRange {
     /// The last 24 hours, one point per scan.
     Day,
@@ -121,8 +131,13 @@ pub enum HistoryRange {
     Month,
     /// The last 90 days, one point per day.
     Quarter,
-    /// Every stored day: at most as far back as the daily retention (`RETENTION_ITEM_DAILY_DAYS`).
+    /// Every stored day: at most the daily retention (`RETENTION_ITEM_DAILY_DAYS`).
     All,
+}
+
+impl HistoryRange {
+    /// Every range, shortest first.
+    pub const ALL: [Self; 5] = [Self::Day, Self::Week, Self::Month, Self::Quarter, Self::All];
 }
 
 /// One point of the price history. Per-scan points have no `sold_qty`; daily
@@ -140,14 +155,12 @@ pub struct HistoryPoint {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ScanRow {
     pub id: ScanId,
-    /// `items` or `commodities`.
-    pub kind: String,
+    pub kind: SnapshotKind,
     pub started_at: OffsetDateTime,
     pub source_modified_at: Option<OffsetDateTime>,
     pub listing_count: i32,
     pub skipped_count: i32,
-    /// `ok`, `failed` or `rejected`.
-    pub status: String,
+    pub status: ScanStatus,
     pub error: Option<String>,
 }
 

@@ -3,7 +3,9 @@
 //! A failed scan stores the error text of the scanner: either the display text
 //! of a [`SourceError`] or [`STORAGE_FAILURE_PREFIX`] followed by the storage
 //! error. The text can carry internal detail (response snippets, database
-//! messages), so readers outside the scanner only get the [`FailureKind`].
+//! messages), so readers outside the scanner only get the [`ScanFailure`].
+
+use serde::Serialize;
 
 use crate::source::SourceError;
 
@@ -14,9 +16,11 @@ pub const STORAGE_FAILURE_PREFIX: &str = "storing the snapshot failed:";
 /// snapshot of that endpoint is stored.
 pub const NOT_MODIFIED_WITHOUT_SNAPSHOT: &str = "not modified, but no snapshot is stored";
 
-/// The category of a stored scan failure.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FailureKind {
+/// Why a scan failed. The full text stays in the database and the scanner log.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ScanFailure {
     /// The source could not be reached or the request failed.
     SourceUnavailable,
     /// The source answered with an unexpected HTTP status.
@@ -33,7 +37,18 @@ pub enum FailureKind {
     Unknown,
 }
 
-impl FailureKind {
+impl ScanFailure {
+    /// Every category.
+    pub const ALL: [Self; 7] = [
+        Self::SourceUnavailable,
+        Self::SourceStatus,
+        Self::SourceDecode,
+        Self::SourceAuth,
+        Self::Storage,
+        Self::NoSnapshot,
+        Self::Unknown,
+    ];
+
     /// The category of a stored error text.
     #[must_use]
     pub fn from_stored(text: &str) -> Self {
@@ -80,8 +95,8 @@ mod tests {
             SourceError::Auth,
         ] {
             assert_eq!(
-                FailureKind::from_stored(&error.to_string()),
-                FailureKind::of_source(&error),
+                ScanFailure::from_stored(&error.to_string()),
+                ScanFailure::of_source(&error),
                 "{error}"
             );
         }
@@ -92,7 +107,7 @@ mod tests {
         let text = format!(
             "{STORAGE_FAILURE_PREFIX} duplicate key value violates constraint \"scans_ok_unique\""
         );
-        assert_eq!(FailureKind::from_stored(&text), FailureKind::Storage);
+        assert_eq!(ScanFailure::from_stored(&text), ScanFailure::Storage);
     }
 
     #[test]
@@ -106,7 +121,7 @@ mod tests {
             NOT_MODIFIED_WITHOUT_SNAPSHOT.to_owned(),
         ];
         for text in recorded {
-            assert_ne!(FailureKind::from_stored(&text), FailureKind::Unknown, "{text:?}");
+            assert_ne!(ScanFailure::from_stored(&text), ScanFailure::Unknown, "{text:?}");
         }
     }
 
@@ -119,7 +134,7 @@ mod tests {
             "authentication failed twice",
             "STORING the snapshot failed: x",
         ] {
-            assert_eq!(FailureKind::from_stored(text), FailureKind::Unknown, "{text:?}");
+            assert_eq!(ScanFailure::from_stored(text), ScanFailure::Unknown, "{text:?}");
         }
     }
 }

@@ -5,16 +5,14 @@ use std::sync::Arc;
 use std::time::Duration as StdDuration;
 
 use rauction_domain::{
-    AuctionSource, Clock, HouseId, HouseSet, MonotonicClock, Schedule, assignments, next_check,
-    next_expected,
+    AuctionSource, Clock, HouseId, HouseSet, MonotonicClock, Schedule, SnapshotKind, assignments,
+    next_check, next_expected,
 };
 use rauction_persistence::{Db, markets};
 use time::{Duration, OffsetDateTime};
 use tracing::{debug, error, info};
 
-use crate::scan::{
-    Endpoint, KINDS, Outcome, ScanReport, check_endpoint, known_houses, modified_at,
-};
+use crate::scan::{CheckOutcome, Endpoint, ScanReport, check_endpoint, known_houses, modified_at};
 use crate::shutdown::Shutdown;
 use crate::store::StoreSetup;
 
@@ -141,7 +139,7 @@ impl Scanner {
         let configured = assignments(&self.sets);
         due.sort_by_key(|e| {
             let place = configured.iter().position(|a| a.house == e.house).unwrap_or(usize::MAX);
-            (place, e.house, e.kind == rauction_domain::SnapshotKind::Commodities)
+            (place, e.house, e.kind == SnapshotKind::Commodities)
         });
 
         let mut report = ScanReport::default();
@@ -157,7 +155,7 @@ impl Scanner {
         report
     }
 
-    async fn check(&mut self, db: &Db, endpoint: Endpoint) -> Outcome {
+    async fn check(&mut self, db: &Db, endpoint: Endpoint) -> CheckOutcome {
         let seen = self.states.get(&endpoint).and_then(|s| s.seen);
         let checked =
             check_endpoint(db, &*self.source, &*self.clock, endpoint, seen, &self.store).await;
@@ -176,11 +174,11 @@ impl Scanner {
     /// persistent failure or an empty house into a loop.
     fn next_after(
         &self,
-        outcome: Outcome,
+        outcome: CheckOutcome,
         seen: Option<OffsetDateTime>,
         now: OffsetDateTime,
     ) -> OffsetDateTime {
-        if seen.is_none() && matches!(outcome, Outcome::Failed | Outcome::Unchanged) {
+        if seen.is_none() && matches!(outcome, CheckOutcome::Failed | CheckOutcome::Unchanged) {
             return now.checked_add(Duration::seconds(self.schedule.interval_secs)).unwrap_or(now);
         }
         next_check(seen, now, &self.schedule)
@@ -223,7 +221,7 @@ impl Scanner {
         let houses = self.houses.clone();
         self.states.retain(|endpoint, _| houses.contains(&endpoint.house));
         for house in houses {
-            for kind in KINDS {
+            for kind in SnapshotKind::ALL {
                 let endpoint = Endpoint { house, kind };
                 if self.states.contains_key(&endpoint) {
                     continue;

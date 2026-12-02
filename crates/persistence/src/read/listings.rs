@@ -3,14 +3,15 @@
 use rauction_domain::views::{ListingRow, Page};
 use rauction_domain::{HouseId, ItemId, Variant};
 
-use crate::error::PersistenceError;
+use crate::error::{PersistenceError, stored};
 use crate::pool::Db;
 
 /// One page of the active listings of `item` and `variant` in `house`, cheapest
 /// unit price first (ties by auction ID), and the number of active listings.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure, [`PersistenceError::UnknownStored`] for a
+/// stored time left outside its set.
 pub async fn current_listings(
     db: &Db,
     house: HouseId,
@@ -43,13 +44,15 @@ pub async fn current_listings(
     .fetch_all(&**db)
     .await?
     .into_iter()
-    .map(|r| ListingRow {
-        unit_price: r.unit_price,
-        quantity: r.quantity,
-        bid: r.bid,
-        time_left: r.time_left,
-        first_seen_at: r.first_seen_at,
+    .map(|r| {
+        Ok(ListingRow {
+            unit_price: r.unit_price,
+            quantity: r.quantity,
+            bid: r.bid,
+            time_left: stored("listings.time_left", &r.time_left)?,
+            first_seen_at: r.first_seen_at,
+        })
     })
-    .collect();
+    .collect::<Result<Vec<_>, PersistenceError>>()?;
     Ok((rows, total))
 }

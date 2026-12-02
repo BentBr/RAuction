@@ -1,10 +1,8 @@
-use rauction_domain::next_expected;
 use rauction_domain::views::MarketOverview;
+use rauction_domain::{Faction, next_expected};
 use serde::Serialize;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
-
-use super::rulesets::FactionDto;
 
 /// Scan state of one kind of auctions (items or commodities) of a market.
 #[derive(Debug, Serialize, ToSchema)]
@@ -63,7 +61,7 @@ pub struct MarketDto {
     pub ruleset: Option<String>,
     /// The faction of the house within its ruleset; `null` together with `ruleset`.
     #[schema(required = true)]
-    pub faction: Option<FactionDto>,
+    pub faction: Option<Faction>,
     /// Item auctions (gear and other single items).
     pub items: KindStatusDto,
     /// Commodity auctions (stackable goods sold by unit price).
@@ -79,7 +77,7 @@ impl MarketDto {
             house_id: m.house_id.0,
             name: m.name,
             ruleset: m.ruleset,
-            faction: m.faction.map(FactionDto::from),
+            faction: m.faction,
             empty: m.items_listing_count == 0 && m.commodities_listing_count == 0,
             items: KindStatusDto::new(
                 m.items_listing_count,

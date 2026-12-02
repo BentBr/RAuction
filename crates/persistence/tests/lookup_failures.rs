@@ -19,7 +19,7 @@ use rauction_persistence::catalogue::{
     items_due_for_name_check, items_missing_icon, items_to_resolve, set_icon, upsert_items,
     upsert_items_from,
 };
-use rauction_persistence::lookup_failures::{LookupKind, clear_failed, record_failed};
+use rauction_persistence::lookup_failures::{LookupPass, clear_failed, record_failed};
 use rauction_persistence::tooltips::{TooltipBounds, items_needing_tooltip, upsert_tooltip};
 use time::Duration;
 
@@ -36,8 +36,8 @@ async fn the_name_pass_lists_never_tried_items_first_then_the_oldest_failure_and
  {
     let db = TestDb::new().await;
     list_items_at(&db, &[1, 2, 3, 4], t0()).await;
-    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(2)).await.unwrap();
-    record_failed(&db.pool, ItemId(2), LookupKind::Name, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Name, hours(2)).await.unwrap();
+    record_failed(&db.pool, ItemId(2), LookupPass::Name, hours(1)).await.unwrap();
 
     let due = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
 
@@ -46,7 +46,7 @@ async fn the_name_pass_lists_never_tried_items_first_then_the_oldest_failure_and
         vec![3, 4, 2, 1],
         "never tried first, then the oldest failure, the most recently failed last"
     );
-    clear_failed(&db.pool, ItemId(1), LookupKind::Name).await.unwrap();
+    clear_failed(&db.pool, ItemId(1), LookupPass::Name).await.unwrap();
     let again = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
     assert_eq!(ids(again), vec![1, 3, 4, 2], "an answered lookup is back in id order");
     db.teardown().await;
@@ -56,10 +56,10 @@ async fn the_name_pass_lists_never_tried_items_first_then_the_oldest_failure_and
 async fn a_failure_is_per_pass_and_a_second_one_moves_the_time() {
     let db = TestDb::new().await;
     list_items_at(&db, &[1, 2], t0()).await;
-    record_failed(&db.pool, ItemId(1), LookupKind::Icon, hours(1)).await.unwrap();
-    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(1)).await.unwrap();
-    record_failed(&db.pool, ItemId(2), LookupKind::Name, hours(2)).await.unwrap();
-    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(3)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Icon, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Name, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(2), LookupPass::Name, hours(2)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Name, hours(3)).await.unwrap();
 
     let due = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
 
@@ -73,9 +73,9 @@ async fn the_recheck_icon_and_tooltip_passes_order_by_their_own_failures() {
     let items: Vec<_> = (1..=3).map(|i| item(i, "Item")).collect();
     upsert_items_from(&db.pool, &items, NameSource::Fallback, t0()).await.unwrap();
     list_items_at(&db, &[1, 2, 3], t0()).await;
-    record_failed(&db.pool, ItemId(1), LookupKind::Recheck, hours(1)).await.unwrap();
-    record_failed(&db.pool, ItemId(1), LookupKind::Icon, hours(1)).await.unwrap();
-    record_failed(&db.pool, ItemId(1), LookupKind::Tooltip, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Recheck, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Icon, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Tooltip, hours(1)).await.unwrap();
 
     let recheck = items_due_for_name_check(&db.pool, hours(1), 10).await.unwrap();
     let icons = items_missing_icon(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
@@ -96,8 +96,8 @@ async fn the_recheck_icon_and_tooltip_passes_order_by_their_own_failures() {
 async fn failed_items_only_fill_up_what_the_never_tried_ones_leave_of_the_limit() {
     let db = TestDb::new().await;
     list_items_at(&db, &[1, 2, 3, 4, 5], t0()).await;
-    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(2)).await.unwrap();
-    record_failed(&db.pool, ItemId(2), LookupKind::Name, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Name, hours(2)).await.unwrap();
+    record_failed(&db.pool, ItemId(2), LookupPass::Name, hours(1)).await.unwrap();
     let retry = t0() - Duration::days(7);
 
     let two = items_to_resolve(&db.pool, retry, 2).await.unwrap();
@@ -114,8 +114,8 @@ async fn failed_items_only_fill_up_what_the_never_tried_ones_leave_of_the_limit(
 async fn a_failure_row_of_an_item_that_is_no_candidate_any_more_is_not_returned() {
     let db = TestDb::new().await;
     list_items_at(&db, &[1], t0()).await;
-    record_failed(&db.pool, ItemId(1), LookupKind::Name, hours(1)).await.unwrap();
-    record_failed(&db.pool, ItemId(9), LookupKind::Name, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(1), LookupPass::Name, hours(1)).await.unwrap();
+    record_failed(&db.pool, ItemId(9), LookupPass::Name, hours(1)).await.unwrap();
 
     let due = items_to_resolve(&db.pool, t0() - Duration::days(7), 10).await.unwrap();
 
@@ -129,7 +129,7 @@ async fn failed_items_that_are_no_longer_due_are_left_out_of_every_list() {
     let items: Vec<_> = (1..=2).map(|i| item(i, "Item")).collect();
     upsert_items_from(&db.pool, &items, NameSource::Fallback, t0()).await.unwrap();
     list_items_at(&db, &[1, 2], t0()).await;
-    for kind in [LookupKind::Recheck, LookupKind::Icon, LookupKind::Tooltip] {
+    for kind in [LookupPass::Recheck, LookupPass::Icon, LookupPass::Tooltip] {
         for id in [1, 2] {
             record_failed(&db.pool, ItemId(id), kind, hours(1)).await.unwrap();
         }

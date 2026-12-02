@@ -1,17 +1,18 @@
 //! Queries about the houses as a whole: the markets overview, the newest scan
-//! of a house, the scan log and the names of items.
+//! of a house and the names of items.
 
-use rauction_domain::views::{ItemLabel, MarketOverview, Page, ScanRow, ScannerActivity};
+use rauction_domain::views::{ItemLabel, MarketOverview, ScannerActivity};
 use rauction_domain::{HouseId, ItemId, ScanId};
 
-use crate::error::PersistenceError;
+use crate::error::{PersistenceError, stored_opt};
 use crate::pool::Db;
 
 /// Every market by house ID with the listing counts of its newest stored `ok`
 /// scan per kind (0 without one) and the recorded check and modified times.
 ///
 /// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
+/// [`PersistenceError::Sqlx`] on database failure, [`PersistenceError::UnknownStored`] for a
+/// stored faction outside its set.
 pub async fn markets_overview(db: &Db) -> Result<Vec<MarketOverview>, PersistenceError> {
     overview(db, false).await
 }
@@ -38,21 +39,22 @@ pub(super) async fn overview(
     )
     .fetch_all(&**db)
     .await?;
-    Ok(rows
-        .into_iter()
-        .map(|r| MarketOverview {
-            house_id: HouseId(r.house_id),
-            name: r.name,
-            ruleset: r.ruleset,
-            faction: r.faction.and_then(|f| f.parse().ok()),
-            items_listing_count: r.items_listing_count,
-            commodities_listing_count: r.commodities_listing_count,
-            items_checked_at: r.items_checked_at,
-            items_modified_at: r.items_modified_at,
-            commodities_checked_at: r.commodities_checked_at,
-            commodities_modified_at: r.commodities_modified_at,
+    rows.into_iter()
+        .map(|r| {
+            Ok(MarketOverview {
+                house_id: HouseId(r.house_id),
+                name: r.name,
+                ruleset: r.ruleset,
+                faction: stored_opt("markets.faction", r.faction.as_deref())?,
+                items_listing_count: r.items_listing_count,
+                commodities_listing_count: r.commodities_listing_count,
+                items_checked_at: r.items_checked_at,
+                items_modified_at: r.items_modified_at,
+                commodities_checked_at: r.commodities_checked_at,
+                commodities_modified_at: r.commodities_modified_at,
+            })
         })
-        .collect())
+        .collect()
 }
 
 /// The newest stored `ok` scan of `house` of either kind; `None` before the
@@ -94,48 +96,6 @@ pub async fn scanner_activity(db: &Db) -> Result<ScannerActivity, PersistenceErr
     .fetch_one(&**db)
     .await?;
     Ok(ScannerActivity { last_checked_at: row.last_checked_at, last_scan_at: row.last_scan_at })
-}
-
-/// One page of the scans of `house` of any kind and status, newest first, and
-/// the number of scans stored for it.
-///
-/// # Errors
-/// [`PersistenceError::Sqlx`] on database failure.
-pub async fn scan_log(
-    db: &Db,
-    house: HouseId,
-    page: Page,
-) -> Result<(Vec<ScanRow>, i64), PersistenceError> {
-    let total = sqlx::query_scalar!(
-        "SELECT count(*) AS \"total!\" FROM scans WHERE house_id = $1",
-        house.0
-    )
-    .fetch_one(&**db)
-    .await?;
-    let rows = sqlx::query!(
-        "SELECT id, kind, started_at, source_modified_at, listing_count, skipped_count, \
-                status, error \
-         FROM scans WHERE house_id = $1 ORDER BY started_at DESC, id DESC LIMIT $2 OFFSET $3",
-        house.0,
-        page.limit(),
-        page.offset(),
-    )
-    .fetch_all(&**db)
-    .await?;
-    let rows = rows
-        .into_iter()
-        .map(|r| ScanRow {
-            id: ScanId(r.id),
-            kind: r.kind,
-            started_at: r.started_at,
-            source_modified_at: r.source_modified_at,
-            listing_count: r.listing_count,
-            skipped_count: r.skipped_count,
-            status: r.status,
-            error: r.error,
-        })
-        .collect();
-    Ok((rows, total))
 }
 
 /// The catalogue names of `items` by item ID. An item with no catalogue row

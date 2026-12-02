@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/errors'
+import type { Listing } from '@/api/types'
 import { pageQuery } from '../helpers/mount'
 import { factionDetail, historyPoint, listing, rulesetItemDetail, variant } from '../helpers/fixtures'
 import { ALLIANCE, HISTORY, HORDE, ITEM, itemPage, LISTINGS, NEUTRAL, THREE } from '../helpers/itemPage'
@@ -323,7 +324,9 @@ describe('ItemView listings', () => {
     })
 
     it('shows an unknown time left as it is', async () => {
-        respond({ item: THREE, listings: { [HORDE]: [listing(100, { time_left: 'FOREVER' })] } })
+        // A newer server may send a value the generated type does not list.
+        const unknown = 'FOREVER' as Listing['time_left']
+        respond({ item: THREE, listings: { [HORDE]: [listing(100, { time_left: unknown })] } })
         const { wrapper } = await mountItem()
         expect(wrapper.text()).toContain('FOREVER')
     })

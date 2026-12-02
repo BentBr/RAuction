@@ -73,6 +73,12 @@ pub enum ErrorCode {
     Internal,
 }
 
+impl ErrorCode {
+    /// Every code.
+    pub const ALL: [Self; 4] =
+        [Self::InvalidParameter, Self::NotFound, Self::Unavailable, Self::Internal];
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ErrorBody {
     pub code: ErrorCode,

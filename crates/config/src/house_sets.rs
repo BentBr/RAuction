@@ -9,7 +9,7 @@ pub struct HouseSetting {
     pub key: String,
     pub alliance: i32,
     pub horde: i32,
-    /// The Blackwater (neutral) house.
+    /// The neutral (Blackwater) house.
     pub neutral: i32,
 }
 

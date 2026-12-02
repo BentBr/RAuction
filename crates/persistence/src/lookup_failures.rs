@@ -12,8 +12,8 @@ use time::OffsetDateTime;
 use crate::error::PersistenceError;
 
 /// The pass a failed lookup belongs to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LookupKind {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LookupPass {
     /// Items without a catalogue row, and placeholders.
     Name,
     /// Names that came from the fallback namespace, due a re-check.
@@ -22,8 +22,13 @@ pub enum LookupKind {
     Tooltip,
 }
 
-impl LookupKind {
-    const fn as_str(self) -> &'static str {
+impl LookupPass {
+    /// Every pass.
+    pub const ALL: [Self; 4] = [Self::Name, Self::Recheck, Self::Icon, Self::Tooltip];
+
+    /// The stored text.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
         match self {
             Self::Name => "name",
             Self::Recheck => "recheck",
@@ -33,7 +38,7 @@ impl LookupKind {
     }
 }
 
-/// Remember that the lookup of `item` in `kind` failed at `now`; the row of an earlier
+/// Remember that the lookup of `item` in `pass` failed at `now`; the row of an earlier
 /// failure moves to `now`.
 ///
 /// # Errors
@@ -41,14 +46,14 @@ impl LookupKind {
 pub async fn record_failed(
     pool: &PgPool,
     item: ItemId,
-    kind: LookupKind,
+    pass: LookupPass,
     now: OffsetDateTime,
 ) -> Result<(), PersistenceError> {
     sqlx::query!(
         "INSERT INTO lookup_failures (item_id, kind, failed_at) VALUES ($1, $2, $3) \
          ON CONFLICT (item_id, kind) DO UPDATE SET failed_at = EXCLUDED.failed_at",
         item.0,
-        kind.as_str(),
+        pass.as_str(),
         now,
     )
     .execute(pool)
@@ -56,19 +61,19 @@ pub async fn record_failed(
     Ok(())
 }
 
-/// Forget the failure of `item` in `kind`, after the lookup got an answer.
+/// Forget the failure of `item` in `pass`, after the lookup got an answer.
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
 pub async fn clear_failed(
     pool: &PgPool,
     item: ItemId,
-    kind: LookupKind,
+    pass: LookupPass,
 ) -> Result<(), PersistenceError> {
     sqlx::query!(
         "DELETE FROM lookup_failures WHERE item_id = $1 AND kind = $2",
         item.0,
-        kind.as_str()
+        pass.as_str()
     )
     .execute(pool)
     .await?;

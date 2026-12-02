@@ -6,26 +6,6 @@ use utoipa::ToSchema;
 
 use super::items::display_name;
 
-/// Where a tooltip's text and numbers come from.
-#[derive(Debug, Clone, Copy, Serialize, ToSchema, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum TooltipSourceDto {
-    /// The live game's own data.
-    Forever,
-    /// The Classic fallback data, used when the live data has no record of the item. Its
-    /// numbers may differ from the live game's.
-    Classic,
-}
-
-impl From<TooltipSource> for TooltipSourceDto {
-    fn from(source: TooltipSource) -> Self {
-        match source {
-            TooltipSource::Forever => Self::Forever,
-            TooltipSource::Classic => Self::Classic,
-        }
-    }
-}
-
 /// One stat line of a tooltip.
 #[derive(Debug, Serialize, ToSchema, PartialEq, Eq)]
 pub struct TooltipStatDto {
@@ -125,7 +105,7 @@ pub struct TooltipDto {
     pub name_note: Option<String>,
     /// The reagents of a recipe, one line each, with the quantity when above one.
     pub reagents: Vec<String>,
-    pub source: TooltipSourceDto,
+    pub source: TooltipSource,
 }
 
 impl From<&Tooltip> for TooltipDto {
@@ -152,7 +132,7 @@ impl From<&Tooltip> for TooltipDto {
             starts_quest: tip.starts_quest.clone(),
             name_note: tip.name_note.clone(),
             reagents: tip.reagents.clone(),
-            source: tip.source.into(),
+            source: tip.source,
         }
     }
 }
@@ -181,7 +161,7 @@ pub struct ItemTooltipDto {
     pub tooltip: Option<TooltipDto>,
     /// The source of the tooltip, repeated here; `null` without a tooltip.
     #[schema(required = true)]
-    pub source: Option<TooltipSourceDto>,
+    pub source: Option<TooltipSource>,
     /// When the stored result was fetched; `null` when the item was never looked up.
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true, value_type = Option<String>, format = DateTime)]

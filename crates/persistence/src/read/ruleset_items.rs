@@ -69,16 +69,29 @@ pub async fn list_ruleset_items(
     run(db, &request).await
 }
 
+/// The codes the ranking statement compares its sort parameter with; the statement spells
+/// the same numbers.
+mod sort_code {
+    pub(super) const NAME: i32 = 0;
+    pub(super) const LOWEST_PRICE: i32 = 1;
+    pub(super) const PRICE_ALLIANCE: i32 = 2;
+    pub(super) const PRICE_HORDE: i32 = 3;
+    pub(super) const PRICE_NEUTRAL: i32 = 4;
+    pub(super) const QUANTITY: i32 = 5;
+    pub(super) const SOLD_PER_DAY: i32 = 6;
+    pub(super) const SPREAD: i32 = 7;
+}
+
 const fn sort_code(sort: RulesetItemSort) -> i32 {
     match sort {
-        RulesetItemSort::Name => 0,
-        RulesetItemSort::LowestPrice => 1,
-        RulesetItemSort::Price(Faction::Alliance) => 2,
-        RulesetItemSort::Price(Faction::Horde) => 3,
-        RulesetItemSort::Price(Faction::Neutral) => 4,
-        RulesetItemSort::Quantity => 5,
-        RulesetItemSort::SoldPerDay => 6,
-        RulesetItemSort::Spread => 7,
+        RulesetItemSort::Name => sort_code::NAME,
+        RulesetItemSort::LowestPrice => sort_code::LOWEST_PRICE,
+        RulesetItemSort::Price(Faction::Alliance) => sort_code::PRICE_ALLIANCE,
+        RulesetItemSort::Price(Faction::Horde) => sort_code::PRICE_HORDE,
+        RulesetItemSort::Price(Faction::Neutral) => sort_code::PRICE_NEUTRAL,
+        RulesetItemSort::Quantity => sort_code::QUANTITY,
+        RulesetItemSort::SoldPerDay => sort_code::SOLD_PER_DAY,
+        RulesetItemSort::Spread => sort_code::SPREAD,
     }
 }
 
@@ -335,4 +348,18 @@ async fn rank(
         })
         .collect();
     Ok((records, total))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn every_sort_column_has_its_own_code() {
+        let codes: HashSet<i32> = RulesetItemSort::ALL.into_iter().map(sort_code).collect();
+        assert_eq!(codes.len(), RulesetItemSort::ALL.len(), "two sort columns share a code");
+        assert_eq!(codes, (0..8).collect(), "the codes the statement spells");
+    }
 }

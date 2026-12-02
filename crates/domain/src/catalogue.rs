@@ -38,7 +38,10 @@ pub enum NameSource {
 }
 
 impl NameSource {
-    /// The stored spelling.
+    /// Every source.
+    pub const ALL: [Self; 2] = [Self::Catalogue, Self::Fallback];
+
+    /// The stored text.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {

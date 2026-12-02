@@ -1,22 +1,26 @@
 //! Rulesets and factions.
 //!
 //! Blizzard lists fifteen numbered auction houses that are really five game rulesets
-//! with one Alliance, one Horde and one Blackwater (neutral) house each. A [`HouseSet`]
+//! with one Alliance, one Horde and one neutral (Blackwater) house each. A [`HouseSet`]
 //! names the three houses of one ruleset; users pick a ruleset, never a numbered house.
 
 use std::fmt;
 use std::str::FromStr;
 
+use serde::{Deserialize, Serialize};
+
 use crate::ids::HouseId;
 
 /// The faction an auction house serves within its ruleset.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum Faction {
     /// Stormwind, Ironforge and Darnassus.
     Alliance,
     /// Orgrimmar, Undercity and Thunder Bluff.
     Horde,
-    /// The Blackwater houses: Booty Bay, Gadgetzan and Everlook.
+    /// The neutral (Blackwater) houses: Booty Bay, Gadgetzan and Everlook.
     Neutral,
 }
 
@@ -50,12 +54,10 @@ impl FromStr for Faction {
     type Err = ParseFactionError;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
-        match text {
-            "alliance" => Ok(Self::Alliance),
-            "horde" => Ok(Self::Horde),
-            "neutral" => Ok(Self::Neutral),
-            other => Err(ParseFactionError(other.to_owned())),
-        }
+        Self::ALL
+            .into_iter()
+            .find(|faction| faction.as_str() == text)
+            .ok_or_else(|| ParseFactionError(text.to_owned()))
     }
 }
 

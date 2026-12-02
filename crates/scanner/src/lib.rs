@@ -24,7 +24,7 @@ pub use catalogue_sync::{CatalogueSettings, ListedSync, sync_catalogue, sync_lis
 pub use error::ScannerError;
 pub use prune::{PruneLimits, PruneRun, prune, prune_due, prune_loop};
 pub use runner::Scanner;
-pub use scan::{Checked, Endpoint, Outcome, ScanReport, check_endpoint, scan_once};
+pub use scan::{CheckOutcome, Checked, Endpoint, ScanReport, check_endpoint, scan_once};
 pub use settings::{Settings, blizzard_config, house_sets, schedule};
 pub use shutdown::{Shutdown, ShutdownTrigger};
 pub use store::StoreSetup;
