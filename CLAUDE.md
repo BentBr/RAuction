@@ -38,8 +38,11 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
 
 ## Gates
 
-- `.githooks/pre-push` runs rustfmt, clippy, arch tests, workspace tests in Docker, cargo-machete,
-  the file size check and the frontend checks (format, lint, knip, typecheck, tests) in the node container. That is intended. Never `--no-verify`, never skip or weaken a test.
+- `.githooks/pre-push` runs the quick gates only: rustfmt, clippy, arch tests, the file size check and
+  the frontend format, lint and type checks in the node container. The test suites (workspace tests,
+  frontend tests), cargo-machete, knip, coverage and the image builds run in CI; its `ci-gate` check is
+  required for a merge. Run the tests you touched yourself before pushing. Never `--no-verify`, never
+  skip or weaken a test.
 - Clippy gate: `cargo clippy --workspace --all-targets --all-features -- -D clippy::all
   -D warnings -D clippy::pedantic -D clippy::nursery`.
 - Honest exit codes: never `cmd | tail && echo OK`. Use `set -o pipefail` or capture `rc=$?`.
