@@ -9,7 +9,7 @@ import FactionChip from '@/components/common/FactionChip.vue'
 import { useHistoryMetric } from '@/composables/useHistoryMetric'
 import { useHistoryRange } from '@/composables/useHistoryRange'
 import { FACTIONS } from '@/utils/faction'
-import { buildHistorySeries, HISTORY_RANGES, type PriceMetric } from '@/utils/history'
+import { buildHistorySeries, HISTORY_RANGES, PRICE_METRICS } from '@/utils/history'
 
 import HistoryChart from './HistoryChart.vue'
 import HistorySummary from './HistorySummary.vue'
@@ -63,8 +63,9 @@ function chooseRange(next: string | null): void {
     const found = HISTORY_RANGES.find((candidate) => candidate === next)
     if (found !== undefined) void setRange(found)
 }
-function chooseMetric(next: PriceMetric | null): void {
-    if (next !== null) void setMetric(next)
+function chooseMetric(next: string | null): void {
+    const found = PRICE_METRICS.find((candidate) => candidate === next)
+    if (found !== undefined) void setMetric(found)
 }
 </script>
 
@@ -92,8 +93,9 @@ function chooseMetric(next: PriceMetric | null): void {
                 :aria-label="t('item.history.metric')"
                 @update:model-value="chooseMetric"
             >
-                <v-btn value="min">{{ t('item.history.min') }}</v-btn>
-                <v-btn value="median">{{ t('item.history.median') }}</v-btn>
+                <v-btn v-for="candidate in PRICE_METRICS" :key="candidate" :value="candidate">
+                    {{ t(`item.history.metrics.${candidate}`) }}
+                </v-btn>
             </v-btn-toggle>
         </div>
         <v-progress-linear v-if="loading" indeterminate height="2" color="primary" />
