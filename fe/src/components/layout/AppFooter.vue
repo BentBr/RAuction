@@ -11,7 +11,8 @@ import ferrisIcon from '@/assets/brand/ferris.svg'
 import vueIcon from '@/assets/brand/vue.svg'
 
 /**
- * The footer of every page: copyright with the company link, and what the app is built with. `now`
+ * The footer of every page: copyright with the company link, what the app is built with, and a
+ * link to the source code. `now`
  * is the current time in ms; the app clock when not given.
  */
 const props = defineProps<{ now?: number }>()
@@ -22,6 +23,9 @@ const year = computed(() => new Date(now.value).getFullYear())
 const COMPANY = 'Slothlike'
 const RUST = 'Rust'
 const VUE = 'Vue.js'
+const SOURCE_URL = 'https://github.com/BentBr/RAuction'
+// A symbol, the same in every language.
+const HEART = '❤'
 </script>
 
 <template>
@@ -40,6 +44,15 @@ const VUE = 'Vue.js'
                 <img :src="vueIcon" class="app-footer__icon" alt="" />
                 {{ VUE }}
             </span>
+            <!-- The heart is decoration; the link's name for assistive tech says where it leads. -->
+            <a
+                class="app-footer__source"
+                :href="SOURCE_URL"
+                target="_blank"
+                rel="noopener"
+                :aria-label="t('footer.sourceAria')"
+                >{{ t('footer.source') }} <span aria-hidden="true">{{ HEART }}</span></a
+            >
         </div>
     </footer>
 </template>
@@ -65,6 +78,14 @@ const VUE = 'Vue.js'
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+.app-footer__source {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    white-space: nowrap;
+}
+.app-footer__source:hover,
+.app-footer__source:focus-visible,
 .app-footer__company:hover,
 .app-footer__company:focus-visible {
     color: rgb(var(--v-theme-primary));
