@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
 import { vuetifyTheme } from '@/design-system/theme'
+import { QUALITIES } from '@/utils/quality'
 
 type Rgb = [number, number, number]
 type Colors = Record<string, string>
@@ -154,11 +155,25 @@ describe('item tooltip colours', () => {
             },
         )
     })
+})
 
-    it('has a colour for every item quality', () => {
-        const colors = themes[0]?.[1] ?? {}
-        for (const quality of ['poor', 'common', 'uncommon', 'rare', 'epic', 'legendary', 'artifact', 'heirloom']) {
-            expect(colors[`tooltip-quality-${quality}`]).toBeDefined()
+describe('item qualities', () => {
+    it.each(themes)('have a page colour and a tooltip colour in the %s theme', (_name, colors) => {
+        const missing = QUALITIES.flatMap((quality) =>
+            [`quality-${quality.toLowerCase()}`, `tooltip-quality-${quality.toLowerCase()}`].filter(
+                (token) => !/^#[0-9a-f]{6}$/.test(colors[token] ?? ''),
+            ),
+        )
+        expect(missing).toEqual([])
+    })
+
+    it('have no colour token without a listed quality', () => {
+        const listed = new Set(QUALITIES.map((quality) => quality.toLowerCase()))
+        for (const [, colors] of themes) {
+            const extra = Object.keys(colors)
+                .flatMap((key) => /^(?:tooltip-)?quality-(.+)$/.exec(key)?.[1] ?? [])
+                .filter((name) => !listed.has(name))
+            expect(extra).toEqual([])
         }
     })
 })

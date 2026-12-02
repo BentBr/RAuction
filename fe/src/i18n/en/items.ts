@@ -1,3 +1,5 @@
+import type { Quality } from '@/utils/quality'
+
 export default {
     items: {
         title: 'Items',
@@ -13,7 +15,9 @@ export default {
             RARE: 'Rare',
             EPIC: 'Epic',
             LEGENDARY: 'Legendary',
-        },
+            ARTIFACT: 'Artifact',
+            HEIRLOOM: 'Heirloom',
+        } satisfies Record<Quality, string>,
         factionsGroup: 'Auction houses',
         levelGroup: 'Level',
         priceGroup: 'Price',

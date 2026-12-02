@@ -1,9 +1,8 @@
 import { factionListParam, FACTIONS, type FactionKey, parseFactionList } from './faction'
+import { FILTER_QUALITIES, type FilterQuality } from './quality'
 import { parseBoolParam, parseChoiceParam, parseOptionalInt } from './query'
 
-export const QUALITIES = ['POOR', 'COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY'] as const
-export type Quality = (typeof QUALITIES)[number]
-
+/** The columns the ruleset item list can be sorted by (the contract's `RulesetSortColumn`). */
 export const SORT_COLUMNS = [
     'name',
     'price_alliance',
@@ -15,14 +14,14 @@ export const SORT_COLUMNS = [
     'sold_per_day',
 ] as const
 
-export type SortColumn = (typeof SORT_COLUMNS)[number]
+type RulesetSortColumn = (typeof SORT_COLUMNS)[number]
 
 /** The sort column of each faction's own price. */
 export const FACTION_SORT = {
     alliance: 'price_alliance',
     horde: 'price_horde',
     neutral: 'price_neutral',
-} as const satisfies Record<FactionKey, SortColumn>
+} as const satisfies Record<FactionKey, RulesetSortColumn>
 
 export const MAX_SEARCH_LENGTH = 100
 export const MAX_LEVEL = 100
@@ -33,7 +32,7 @@ export interface ItemFilters {
     search: string
     classId: number | null
     subclassId: number | null
-    quality: Quality | null
+    quality: FilterQuality | null
     levelMin: number | null
     levelMax: number | null
     priceMin: number | null
@@ -41,7 +40,7 @@ export interface ItemFilters {
     listedOnly: boolean
     /** The houses that count; all three unless the user narrowed it, never empty. */
     factions: readonly FactionKey[]
-    sort: SortColumn | null
+    sort: RulesetSortColumn | null
     desc: boolean
 }
 
@@ -84,7 +83,7 @@ export const DEFAULT_FILTERS: ItemFilters = {
  * shown, and with one house the spread (a difference between houses) is empty everywhere. The
  * default sort applies instead.
  */
-export function sortAvailable(sort: SortColumn | null, factions: readonly FactionKey[]): boolean {
+export function sortAvailable(sort: RulesetSortColumn | null, factions: readonly FactionKey[]): boolean {
     if (sort === null) return true
     if (sort === 'spread') return factions.length > 1
     return !FACTIONS.some((faction) => FACTION_SORT[faction] === sort && !factions.includes(faction))
@@ -107,7 +106,7 @@ export function parseItemFilters(query: QueryLike): ItemFilters {
         search,
         classId,
         subclassId: classId === null ? null : parseOptionalInt(query['subclass'], { min: 0 }),
-        quality: parseChoiceParam(query['quality'], QUALITIES),
+        quality: parseChoiceParam(query['quality'], FILTER_QUALITIES),
         levelMin: parseOptionalInt(query['level_min'], { min: 0, max: MAX_LEVEL }),
         levelMax: parseOptionalInt(query['level_max'], { min: 0, max: MAX_LEVEL }),
         priceMin: parseOptionalInt(query['price_min'], { min: 0, maxDigits: MAX_COPPER_DIGITS }),
