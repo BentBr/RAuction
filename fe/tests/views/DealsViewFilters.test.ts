@@ -191,10 +191,10 @@ describe('DealsView category and limits', () => {
 
         it('shows an error and sends no request for an investment of zero or junk', async () => {
             const zero = await mountDealsPage('/deals?max_cost=0')
-            expect(zero.wrapper.text()).toContain('Enter an amount from 1 to 999999999999999 copper.')
+            expect(zero.wrapper.text()).toContain('Enter an amount from 1 to 999,999,999,999,999 copper.')
             expect(dealCalls()).toHaveLength(0)
             const junk = await mountDealsPage('/deals?price_min=abc')
-            expect(junk.wrapper.text()).toContain('Enter an amount from 0 to 999999999999999 copper.')
+            expect(junk.wrapper.text()).toContain('Enter an amount from 0 to 999,999,999,999,999 copper.')
             expect(dealCalls()).toHaveLength(0)
         })
     })

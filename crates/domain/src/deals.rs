@@ -549,4 +549,19 @@ mod tests {
         let d = score(&wide(), &both).unwrap();
         assert_eq!((d.quantity, d.buy_up_to), (10, Copper(600)), "the 700 units were cut first");
     }
+
+    #[test]
+    fn a_profit_that_overflows_with_a_cost_cap_is_no_deal_not_a_panic() {
+        let input = |reference| DealInput {
+            reference_price: Copper(reference),
+            cheapest: vec![(Copper(1000), 5)],
+            ..base()
+        };
+        let free_discount = DealParams { min_discount: Bps::new(0).unwrap(), ..capped(3000) };
+        assert!(score(&input(i64::MAX), &free_discount).is_none(), "3 x the net price overflows");
+        let one_unit = DealParams { min_discount: Bps::new(0).unwrap(), ..capped(1000) };
+        let d = score(&input(i64::MAX), &one_unit).unwrap();
+        assert_eq!(d.quantity, 1, "a single unit does not overflow");
+        assert!(d.capped_by_cost);
+    }
 }

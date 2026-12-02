@@ -23,6 +23,14 @@ use crate::error::ApiError;
 pub const TTL: Duration = Duration::minutes(5);
 /// The most entries kept.
 pub const MAX_ENTRIES: usize = 64;
+/// The most weight kept in all entries together; an entry weighs its candidates plus their
+/// price levels (see [`weight`]), which is cheap to count.
+///
+/// A candidate with its variant text is about 100 bytes and a price level 16, so counting every
+/// level as a whole candidate overestimates and 250 000 units stay below about 30 MB, however
+/// many keys callers invent. A large market has a few thousand candidates with a few levels
+/// each, so dozens of entries still fit.
+pub const MAX_WEIGHT: usize = 250_000;
 
 /// A market, the UTC date and what the candidate query depends on.
 ///
@@ -58,8 +66,15 @@ impl DealKey {
     }
 }
 
+/// What an entry costs against [`MAX_WEIGHT`]: its candidates plus all their price levels.
+#[must_use]
+pub fn weight(deals: &[DealInput]) -> usize {
+    deals.iter().fold(deals.len(), |sum, input| sum.saturating_add(input.cheapest.len()))
+}
+
 #[derive(Debug)]
 struct Entry {
+    weight: usize,
     scan: Option<ScanId>,
     stored_at: OffsetDateTime,
     deals: Arc<Vec<DealInput>>,
@@ -138,16 +153,21 @@ impl DealCache {
         if entries.get(&key).is_some_and(|stored| stored.scan > scan) {
             return;
         }
-        if entries.len() >= MAX_ENTRIES && !entries.contains_key(&key) {
-            entries.retain(|_, e| e.is_fresh(e.scan, now));
+        let size = weight(&deals);
+        if size > MAX_WEIGHT {
+            // Too big to keep: the request that computed it still gets it.
+            return;
         }
-        if entries.len() >= MAX_ENTRIES && !entries.contains_key(&key) {
+        entries.remove(&key);
+        entries.retain(|_, e| e.is_fresh(e.scan, now));
+        while entries.len() >= MAX_ENTRIES
+            || entries.values().fold(size, |sum, e| sum.saturating_add(e.weight)) > MAX_WEIGHT
+        {
             let oldest = entries.iter().min_by_key(|(_, e)| e.stored_at).map(|(k, _)| k.clone());
-            if let Some(oldest) = oldest {
-                entries.remove(&oldest);
-            }
+            let Some(oldest) = oldest else { break };
+            entries.remove(&oldest);
         }
-        entries.insert(key, Entry { scan, stored_at: now, deals });
+        entries.insert(key, Entry { weight: size, scan, stored_at: now, deals });
     }
 
     /// The cached deals for `key`, or the result of `load`, which runs once however many
@@ -633,5 +653,92 @@ mod tests {
 
         assert_eq!(cache.len(), 2, "same key replaced");
         assert!(!cache.is_empty(), "not empty");
+    }
+
+    /// One candidate whose price ladder makes the whole list weigh `weight`.
+    fn weighing(weight: usize) -> Arc<Vec<DealInput>> {
+        Arc::new(vec![DealInput {
+            item_id: ItemId(1),
+            variant: Variant::default(),
+            reference_price: Copper(1),
+            days: 1,
+            sold_per_day: 1,
+            cheapest: vec![(Copper(1), 1); weight.saturating_sub(1)],
+        }])
+    }
+
+    #[test]
+    fn the_weight_counts_candidates_and_price_levels() {
+        assert_eq!(weight(&[]), 0);
+        assert_eq!(weight(&weighing(7)), 7, "one candidate and six levels");
+    }
+
+    #[test]
+    fn the_total_weight_is_bounded_and_the_oldest_goes_first() {
+        let cache = DealCache::default();
+        let third = MAX_WEIGHT / 3;
+        for (window, seconds) in [(1, 1), (2, 2), (3, 3)] {
+            cache.store(
+                key(window),
+                Some(ScanId(1)),
+                T0 + Duration::seconds(seconds),
+                weighing(third),
+            );
+        }
+        assert_eq!(cache.len(), 3, "all three fit");
+
+        cache.store(key(4), Some(ScanId(1)), T0 + Duration::seconds(10), weighing(third));
+
+        let at = T0 + Duration::seconds(11);
+        assert!(!some(&cache, &key(1), 1, at), "the oldest made room");
+        assert!(some(&cache, &key(2), 1, at) && some(&cache, &key(3), 1, at), "the others stay");
+        assert!(some(&cache, &key(4), 1, at), "the new one is in");
+    }
+
+    #[test]
+    fn a_large_entry_evicts_as_many_as_it_needs() {
+        let cache = DealCache::default();
+        for window in 1..=3 {
+            let at = T0 + Duration::seconds(i64::from(window));
+            cache.store(key(window), Some(ScanId(1)), at, weighing(MAX_WEIGHT / 4));
+        }
+        cache.store(key(9), Some(ScanId(1)), T0 + Duration::seconds(10), weighing(MAX_WEIGHT));
+        assert_eq!(cache.len(), 1, "only the entry that fills the budget is left");
+    }
+
+    #[test]
+    fn an_entry_above_the_budget_is_not_stored_and_evicts_nothing() {
+        let cache = DealCache::default();
+        cache.store(key(1), Some(ScanId(1)), T0, weighing(10));
+
+        cache.store(key(2), Some(ScanId(1)), T0, weighing(MAX_WEIGHT + 1));
+
+        assert!(some(&cache, &key(1), 1, T0), "the stored entry stays");
+        assert!(!some(&cache, &key(2), 1, T0), "the oversized one is not kept");
+        assert_eq!(cache.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn an_oversized_result_is_answered_and_still_computed_once_for_concurrent_requests() {
+        let cache = DealCache::default();
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let load = || async {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            for _ in 0..5 {
+                tokio::task::yield_now().await;
+            }
+            Ok::<_, ApiError>(weighing(MAX_WEIGHT + 1).as_ref().clone())
+        };
+
+        let (a, b) = tokio::join!(
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, load),
+            cache.get_or_compute(key(14), Some(ScanId(1)), T0, load),
+        );
+
+        assert_eq!(weight(&a.unwrap()), MAX_WEIGHT + 1, "answered in full");
+        assert_eq!(weight(&b.unwrap()), MAX_WEIGHT + 1, "the waiter gets it too");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1, "one computation");
+        assert!(cache.is_empty(), "nothing is kept");
+        assert_eq!(cache.pending(), 0, "no gate is left behind");
     }
 }

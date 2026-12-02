@@ -9,6 +9,7 @@ import DigitsField from '@/components/common/DigitsField.vue'
 import FilterGroup from '@/components/common/FilterGroup.vue'
 import DealSettingsSummary from './DealSettingsSummary.vue'
 import { useDealFilters } from '@/composables/useDealFilters'
+import { formatCount } from '@/utils/number'
 import { readStorage, writeStorage } from '@/utils/safeStorage'
 import {
     type DealAmountField,
@@ -98,7 +99,12 @@ const numberFields = computed(() => DEAL_NUMBER_FIELDS.map((field) => ({ field, 
 /** An amount field's messages; its range is in copper, which is what the amount input cannot go outside of. */
 function amountErrors(field: DealAmountField): string[] {
     return errors.value[field] === 'range'
-        ? [t('deals.settings.amountError', { min: DEAL_FIELD_SPECS[field].min, max: DEAL_FIELD_SPECS[field].max })]
+        ? [
+              t('deals.settings.amountError', {
+                  min: formatCount(DEAL_FIELD_SPECS[field].min),
+                  max: formatCount(DEAL_FIELD_SPECS[field].max),
+              }),
+          ]
         : errorsOf(field)
 }
 
