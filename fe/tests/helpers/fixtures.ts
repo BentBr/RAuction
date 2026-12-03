@@ -217,6 +217,7 @@ export function rulesetDeal(id: number, overrides: Partial<RulesetDeal> = {}): R
         cost: 28000,
         expected_profit: 9000,
         reference_price: 10000,
+        suggested_price: 9500,
         estimated_sold_per_day: 40,
         days: 9,
         capped_by_cost: false,

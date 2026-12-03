@@ -2,7 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import type { Mock } from 'vitest'
 
 import { ApiError } from '@/api/errors'
-import type { HistoryPoint, ItemTooltip, Listing, RulesetItemDetail, SalesPoint } from '@/api/types'
+import type { HistoryPoint, ItemTooltip, Listing, RulesetDeal, RulesetItemDetail, SalesPoint } from '@/api/types'
 import ItemView from '@/views/ItemView.vue'
 
 import { factionDetail, rulesetItemDetail } from './fixtures'
@@ -12,6 +12,7 @@ export const ITEM = '/api/v1/rulesets/{key}/items/{item_id}'
 export const HISTORY = '/api/v1/markets/{house_id}/items/{item_id}/history'
 export const SALES = '/api/v1/markets/{house_id}/items/{item_id}/sales'
 export const TOOLTIP = '/api/v1/items/{item_id}/tooltip'
+export const DEALS = '/api/v1/rulesets/{key}/deals'
 export const LISTINGS = '/api/v1/markets/{house_id}/items/{item_id}/listings'
 export const ALLIANCE = 110
 export const HORDE = 113
@@ -26,6 +27,8 @@ export interface Setup {
     listingsTotal?: number
     /** The item's tooltip answer; an item page without it shows no details. */
     tooltip?: ItemTooltip | ApiError
+    /** The item's suggested buys; none without it. */
+    deals?: RulesetDeal[] | ApiError
 }
 
 /** The item page of a faction-wide item that every faction lists. */
@@ -96,6 +99,11 @@ export function itemPage(get: Mock) {
                 return setup.tooltip instanceof ApiError
                     ? Promise.reject(setup.tooltip)
                     : Promise.resolve({ data: { data: setup.tooltip } })
+            }
+            if (path === DEALS) {
+                const rows = setup.deals ?? []
+                if (rows instanceof ApiError) return Promise.reject(rows)
+                return Promise.resolve({ data: { data: rows, meta: { page: 1, size: 100, total: rows.length } } })
             }
             if (path === HISTORY || path === SALES) {
                 const points = (path === HISTORY ? setup.history : setup.sales)?.[house] ?? []

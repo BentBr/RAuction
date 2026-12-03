@@ -41,7 +41,8 @@ const NEUTRAL: &str = "/api/v1/markets/116/deals";
 const LOOSE: &str = "min_discount_bps=1000";
 
 /// Items 1 and 2 have 14 days at a median of 1000 and 50 sold a day in the Alliance and the
-/// neutral house of `PvP`. Item 1 is listed at 600 x10, 700 x10 and 760 x5, item 2 at 900 x4.
+/// neutral house of `PvP`. Item 1 is listed at 600 x10, item 2 at 900 x4; nothing else is
+/// listed, so the units are meant to sell at the usual price and only the cut differs.
 async fn seeded() -> (TestDb, AppState) {
     let db = TestDb::new().await;
     seed_rulesets(&db).await;
@@ -51,8 +52,7 @@ async fn seeded() -> (TestDb, AppState) {
                 daily(&db, house, item, "", today() - Duration::days(back), 1000, 50).await;
             }
         }
-        let rows =
-            [(1, 1, "", 10, 600), (2, 1, "", 10, 700), (3, 1, "", 5, 760), (4, 2, "", 4, 900)];
+        let rows = [(1, 1, "", 10, 600), (4, 2, "", 4, 900)];
         snapshot(&db, house, SnapshotKind::Items, t0(), &rows).await;
     }
     let sets = vec![HouseSet::new("pvp", 110, 113, 116), HouseSet::new("normal", 111, 114, 117)];

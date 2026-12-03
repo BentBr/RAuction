@@ -122,10 +122,18 @@ listings never count, so the estimate is low by design; a scanner outage cannot 
 ## Suggested buys
 
 Per item (and variant) in a market, thresholds default from `DEALS_*` and can be overridden per request; the cut comes from `AH_CUT_BPS` (5 %) or, for a neutral house, `AH_CUT_NEUTRAL_BPS` (15 %):
-reference price = median of daily median prices over 14 days (needs 5 days of data); sold per day =
-average estimated sold quantity in the window (needs 20); cheap listings are at or below reference
-minus 25 %; quantity = cheap quantity capped at 20 % of sold per day; profit = quantity times
-(reference minus the market's cut minus buy price), skipped when not positive. Sorted by expected profit.
+reference price (the "usual price") = median, over the days of the 14 day window, of the day's median
+estimated sold unit price (`item_daily.median_sold_price`): only what was measured as sold counts, a day
+without a sale is skipped, listed prices never enter it (expensive listings nobody buys cannot raise it and a
+falling market is no bargain), and an item without a sold price in the window is no candidate. It needs 5
+days of data (days with a row, sold or not); sold per day = average estimated sold quantity over those days
+(needs 20); cheap listings are at or below reference minus 25 %; quantity = cheap quantity capped at 20 % of
+sold per day; `buy_up_to` = price of the last unit taken. Suggested price (what to list the bought units for)
+= the reference price, or one copper below the competitor when that is lower; the competitor is the cheapest
+active listing of the item and variant in that house above `buy_up_to` (a cheap level the cap left untouched, or the
+first listing above the threshold; units the cap left at the price `buy_up_to` itself do not count). Profit = quantity times (suggested price minus the market's cut) minus the
+cost, skipped when not positive or when the suggested price is not above `buy_up_to`. Sorted by expected
+profit. Both deals routes take `item_id` to look up the deals of one item (all its variants).
 
 ## Storage and retention
 
@@ -139,9 +147,9 @@ Read-only JSON under `/api/v1` (`rauction-api`): `/health` (always 200: `status`
 integer microseconds, scanner state, request ID), `/rulesets` (the configured rulesets with their three
 markets), `/rulesets/{key}/items` (one row per item with `alliance`, `horde` and `neutral` figures, `lowest_price`
 and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants per faction), `/rulesets/{key}/deals` (the
-three markets' suggested buys merged, each with `faction` and `house_id`), `/markets` (listing counts and times
+three markets' suggested buys merged, each with `faction` and `house_id`; `item_id` narrows it to one item), `/markets` (listing counts and times
 per kind, `empty`, `ruleset`, `faction`), `/categories`, `/items/{item_id}/tooltip`, `/markets/{id}/items`, `.../items/{item_id}` (with
-variants), `.../listings`, `.../history`, `.../sales`, `/markets/{id}/deals` and `/markets/{id}/scans` (listings, history, sales and
+variants), `.../listings`, `.../history`, `.../sales`, `/markets/{id}/deals` (also with `item_id`) and `/markets/{id}/scans` (listings, history, sales and
 scans stay per market). History (price points) and sales (estimated units sold) take the same `range`: `day` and `week` are per scan, `all` is per UTC day over everything stored; a scan has the same time in both. Success is `{ data, meta? }` with
 `meta { page, size, total }` on every list (`size` 1 to 100, default 50); errors are
 `{ error: { code, message, param? } }`. The item list has one row per item: the cheapest variant's

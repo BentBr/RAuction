@@ -24,10 +24,15 @@ envelope!(
 ///
 /// An item (and variant) is suggested when it has at least `min_days` complete UTC days of
 /// history within the last `window_days` and an estimated `min_sold_per_day` or more, and an
-/// active listing at or below its reference price (the median of the daily medians) minus
-/// `min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the
-/// estimated sold per day; the expected profit is the quantity times the reference price
-/// minus the auction house cut minus the buy price, and only positive profits are listed. The
+/// active listing at or below its reference price minus `min_discount_bps`. The reference
+/// price is the usual price of what actually sold: the median, over the days of the window,
+/// of the day's median estimated sold unit price; listed prices never enter it and an item
+/// without an estimated sale in the window is not suggested. The quantity is the cheap units,
+/// capped at `max_share_bps` of the estimated sold per day. The suggested price is what to
+/// list the bought units for: the reference price, capped one copper below the cheapest
+/// listing priced above `buy_up_to` (units a cap left at `buy_up_to` itself do not count). The expected profit is the quantity times the suggested price
+/// minus the auction house cut minus the buy price; only positive profits and suggested
+/// prices above `buy_up_to` are listed. The
 /// cut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)
 /// house and `AH_CUT_BPS` (5 %) for every other market.
 /// Sold figures are estimates, so the profit is too. Thresholds not given default to the
@@ -44,6 +49,8 @@ envelope!(
 /// deals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a
 /// deal that costs more keeps the cheapest units that fit (cost and profit are those of the
 /// reduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.
+/// `item_id` keeps only the deals of that item (every variant of it; an empty list when it has
+/// none) and is not part of `settings`.
 #[utoipa::path(
     get,
     path = "/api/v1/markets/{house_id}/deals",

@@ -12,6 +12,8 @@ mod common;
 mod daily_fixtures;
 #[path = "common/read_fixtures.rs"]
 mod fixtures;
+#[path = "common/read_sold_price_fixtures.rs"]
+mod sold_price_fixtures;
 
 use catalogue_fixtures::{catalogue_item, seed_catalogue, seed_classes};
 use common::TestDb;
@@ -21,6 +23,7 @@ use rauction_domain::{
     Bps, Copper, DealFilter, DealInput, DealParams, HouseId, ItemId, SnapshotKind, Variant, score,
 };
 use rauction_persistence::read::deal_candidates;
+use sold_price_fixtures::daily_prices;
 use time::Duration;
 
 fn params() -> DealParams {
@@ -54,6 +57,15 @@ fn input(item: i32, reference: i64, days: u16, sold: u32, cheapest: &[(i64, u32)
         days,
         sold_per_day: sold,
         cheapest: cheapest.iter().map(|&(price, units)| (Copper(price), units)).collect(),
+        next_price: None,
+    }
+}
+
+/// Daily rows of item 1, one per `(listed median, sold median)` from yesterday backwards, each
+/// with 50 units sold.
+async fn priced_days(db: &TestDb, house: HouseId, item: i32, prices: &[(i64, Option<i64>)]) {
+    for (back, price) in (1..).zip(prices) {
+        daily_prices(db, house, item, today() - Duration::days(back), *price, 50).await;
     }
 }
 
@@ -83,8 +95,12 @@ async fn returns_the_facts_of_an_item_with_its_cheap_listings_ascending() {
 
     assert_eq!(
         found,
-        vec![input(1, 1000, 6, 25, &[(600, 1), (700, 5), (750, 1)])],
-        "median 1000 (disc), 6 days, 150 / 6 sold; threshold 750 is inclusive; equal prices are merged"
+        vec![DealInput {
+            next_price: Some(Copper(800)),
+            ..input(1, 1000, 6, 25, &[(600, 1), (700, 5), (750, 1)])
+        }],
+        "median 1000 (disc), 6 days, 150 / 6 sold; threshold 750 is inclusive; equal prices are \
+         merged; 800 is the lowest listing above the threshold"
     );
     let deal = score(&found[0], &params()).unwrap();
     assert_eq!(
@@ -266,5 +282,122 @@ async fn a_subclass_narrows_the_class() {
 
     assert_eq!(in_category(&db, Some(2), Some(8)).await, vec![2], "axes");
     assert!(in_category(&db, Some(0), Some(8)).await.is_empty(), "subclass 8 is not a potion's");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_reference_is_the_median_of_the_sold_medians_not_of_the_listed_ones() {
+    let db = TestDb::new().await;
+    // Listed far above what sells: a listed median of 9000 every day, sold at about 1000.
+    let sold = [900, 1000, 1000, 1100, 1000, 1000];
+    priced_days(&db, HOUSE, 1, &sold.map(|price| (9000, Some(price)))).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 2, 700), (2, 1, "", 3, 5000)]).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(
+        found,
+        vec![DealInput { next_price: Some(Copper(5000)), ..input(1, 1000, 6, 50, &[(700, 2)]) }],
+        "the sold median 1000 is the reference; against the listed 9000 the 5000 listing would \
+         count as cheap"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn days_without_a_sold_price_are_skipped_in_the_median_but_count_as_days() {
+    let db = TestDb::new().await;
+    // Three days sold (800, 1000, 1200), four days listed at 100 without a sold price.
+    let days = [
+        (100, None),
+        (5000, Some(1200)),
+        (100, None),
+        (5000, Some(800)),
+        (100, None),
+        (5000, Some(1000)),
+        (100, None),
+    ];
+    priced_days(&db, HOUSE, 1, &days).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 750)]).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(
+        found,
+        vec![input(1, 1000, 7, 50, &[(750, 1)])],
+        "the median of 800, 1000 and 1200; with the unsold days read as 100 it would be 100. All \
+         7 days count as days and divide the 350 sold units"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn an_item_without_a_sold_price_in_the_window_is_no_candidate() {
+    let db = TestDb::new().await;
+    priced_days(&db, HOUSE, 1, &[(1000, None); 6]).await;
+    priced_days(&db, HOUSE, 2, &[(1000, Some(1000)); 6]).await;
+    // A sold price outside the window does not help item 1.
+    daily_prices(&db, HOUSE, 1, today() - Duration::days(15), (1000, Some(1000)), 50).await;
+    daily_prices(&db, HOUSE, 1, today(), (1000, Some(1000)), 50).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 100), (2, 2, "", 1, 100)]).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(
+        found.iter().map(|c| c.item_id.0).collect::<Vec<_>>(),
+        vec![2],
+        "item 1 has days, volume and a cheap listing but nothing was measured as sold"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_next_price_is_the_cheapest_active_listing_above_the_threshold() {
+    let db = TestDb::new().await;
+    for item in 1..=3 {
+        history(&db, item, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    }
+    // Item 1: 751 is the first price above the threshold of 750. Item 2: nothing above it.
+    // Item 3: the only listing above it ends with the second snapshot.
+    let kept: [Row; 5] = [
+        (1, 1, "", 1, 700),
+        (2, 1, "", 4, 900),
+        (3, 1, "", 2, 751),
+        (4, 2, "", 1, 750),
+        (5, 3, "", 1, 700),
+    ];
+    let mut first = vec![(6, 3, "", 1, 800)];
+    first.extend(kept);
+    items_snapshot(&db, t0(), &first).await;
+    items_snapshot(&db, t0() + Duration::hours(3), &kept).await;
+
+    let found = candidates(&db).await;
+
+    let next: Vec<(i32, Option<Copper>)> =
+        found.iter().map(|c| (c.item_id.0, c.next_price)).collect();
+    assert_eq!(
+        next,
+        vec![(1, Some(Copper(751))), (2, None), (3, None)],
+        "751 not 900; a listing at the threshold is cheap, not next; an ended listing is gone"
+    );
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn the_next_price_is_of_the_same_house_and_variant() {
+    let db = TestDb::new().await;
+    history(&db, 1, "", &[1, 2, 3, 4, 5], 1000, 50).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 700), (2, 1, "b:1", 1, 800), (3, 1, "", 1, 950)])
+        .await;
+    snapshot(&db, HouseId(2), SnapshotKind::Items, t0(), &[(1, 1, "", 1, 760)]).await;
+
+    let found = candidates(&db).await;
+
+    assert_eq!(found.len(), 1, "the plain variant in house 1");
+    assert_eq!(
+        found[0].next_price,
+        Some(Copper(950)),
+        "not the 760 of house 2 and not the 800 of another variant"
+    );
     db.teardown().await;
 }
