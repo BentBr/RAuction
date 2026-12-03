@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mdiArrowLeft } from '@mdi/js'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -14,33 +15,31 @@ import PriceHistory from '@/components/item/PriceHistory.vue'
 import VariantSelect from '@/components/item/VariantSelect.vue'
 import { useItemVariant } from '@/composables/useItemVariant'
 import { usePageTitle } from '@/composables/usePageTitle'
-import { useRulesetTo } from '@/composables/useRulesetTo'
 import { useActiveRuleset } from '@/composables/useActiveRuleset'
-import { previousPage } from '@/router/previousPage'
+import { rememberedSearch } from '@/router/listSearch'
+import { useListSearchStore } from '@/stores/listSearch'
+import { useRulesetStore } from '@/stores/ruleset'
 import { FACTIONS } from '@/utils/faction'
 import { cheapestOfPrices } from '@/utils/itemFigures'
 import { isItemId } from '@/utils/number'
-import { rulesetParam } from '@/utils/rulesetParam'
+import { RULESET_QUERY, rulesetParam } from '@/utils/rulesetParam'
 import { defaultVariant, mergeVariants, variantLabels, variantPrices } from '@/utils/variants'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 
 const { t } = useI18n()
 const route = useRoute()
-const router = useRouter()
 const activeRuleset = useActiveRuleset()
-const rulesetTo = useRulesetTo()
+const listSearch = useListSearchStore()
+const rulesetStore = useRulesetStore()
 
-// The list the user came from, with its filters, when the previous page is the item list of the
-// ruleset the address names now; else the plain list of that ruleset.
+// The list that was open last (the item list when none was), with the search it was left with.
+const backPage = computed(() => listSearch.last ?? 'items')
 const backToList = computed(() => {
-    const previous = previousPage(router)
-    if (previous !== null) {
-        const from = new URL(previous, 'http://app')
-        if (from.pathname === '/items' && from.searchParams.get('ruleset') === rulesetParam(route.query))
-            return previous
-    }
-    return rulesetTo({ name: 'items' })
+    const ruleset = rulesetParam(route.query) ?? rulesetStore.rulesetKey
+    const search = rememberedSearch(backPage.value, ruleset)
+    return { name: backPage.value, query: { ...(ruleset === null ? {} : { [RULESET_QUERY]: ruleset }), ...search } }
 })
+const backLabel = computed(() => (backPage.value === 'deals' ? t('item.backToDeals') : t('item.backToList')))
 
 const itemId = computed(() => Number(route.params['itemId']))
 const query = useRulesetItem(activeRuleset, itemId)
@@ -87,12 +86,11 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
 
 <template>
     <section>
+        <v-btn class="item-back mb-3" variant="text" size="small" :prepend-icon="mdiArrowLeft" :to="backToList">
+            {{ backLabel }}
+        </v-btn>
         <RulesetGate>
-            <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')">
-                <template #append>
-                    <v-btn :to="backToList">{{ t('item.backToList') }}</v-btn>
-                </template>
-            </v-alert>
+            <v-alert v-if="unknown" type="warning" :text="t('item.notKnown')" />
             <QueryState
                 v-else
                 :error="query.error.value"

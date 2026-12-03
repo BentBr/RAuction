@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 
-import { trackPreviousPage } from './previousPage'
+import { rememberListSearch } from './listSearch'
 import { addRulesetGuard } from './rulesetGuard'
 
 declare module 'vue-router' {
@@ -49,4 +49,4 @@ export const routes: RouteRecordRaw[] = [
 
 export const router = createRouter({ history: createWebHistory(), routes })
 addRulesetGuard(router)
-trackPreviousPage(router)
+rememberListSearch(router)

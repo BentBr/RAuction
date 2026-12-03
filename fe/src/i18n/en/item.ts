@@ -5,6 +5,7 @@ export default {
     item: {
         notKnown: 'This item is not known in this ruleset.',
         backToList: 'Back to the item list',
+        backToDeals: 'Back to the suggested buys',
         cheapest: 'Cheapest',
         noHouse: 'No data for this auction house yet.',
         notListed: 'Not listed',
