@@ -49,25 +49,27 @@ const rows = computed(() =>
             <template v-if="anyVariant">{{ t('item.fees.anyVariant') }}</template>
         </v-card-subtitle>
         <v-table density="compact" class="item-fees__table stack-table" :aria-labelledby="titleId">
-            <thead>
-                <tr>
-                    <th v-for="(label, column) in labels" :key="column" scope="col">{{ label }}</th>
+            <thead role="rowgroup">
+                <tr role="row">
+                    <th v-for="(label, column) in labels" :key="column" role="columnheader" scope="col">{{ label }}</th>
                 </tr>
             </thead>
-            <tbody>
-                <tr v-for="row in rows" :key="row.faction" :data-fees="row.faction">
-                    <td :data-label="labels.faction"><FactionChip :faction="row.faction" size="small" /></td>
-                    <td :data-label="labels.lowest"><MoneyText :copper="row.lowest" /></td>
-                    <td :data-label="labels.cut">
+            <tbody role="rowgroup">
+                <tr v-for="row in rows" :key="row.faction" role="row" :data-fees="row.faction">
+                    <td role="cell" :data-label="labels.faction">
+                        <FactionChip :faction="row.faction" size="small" />
+                    </td>
+                    <td role="cell" :data-label="labels.lowest"><MoneyText :copper="row.lowest" /></td>
+                    <td role="cell" :data-label="labels.cut">
                         <span>
                             <MoneyText :copper="row.fees.cut" />{{ ' ' }}
                             <span class="text-medium-emphasis">{{ row.cutRate }}</span>
                         </span>
                     </td>
-                    <td :data-label="labels.receives">
+                    <td role="cell" :data-label="labels.receives">
                         <MoneyText :copper="row.fees.net_price" class="font-weight-bold" />
                     </td>
-                    <td :data-label="labels.deposit">
+                    <td role="cell" :data-label="labels.deposit">
                         <span>
                             <MoneyText :copper="row.fees.deposit" />{{ ' ' }}
                             <span class="text-medium-emphasis">{{ row.depositRate }}</span>

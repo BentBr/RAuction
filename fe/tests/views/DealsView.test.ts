@@ -51,7 +51,7 @@ describe('DealsView', () => {
         expect(lastQuery()).toEqual({ page: 1, size: 50 })
         expect(wrapper.text()).toContain('A suggested buy is a listing priced clearly below')
         expect(wrapper.text()).toContain(
-            'Expected profit and discount are after the auction house cut (5 %, 15 % at Blackwater).',
+            'Expected profit and discount are after the auction house cut (5 % of a sale, 15 % at Blackwater, unless this site is set up otherwise).',
         )
         expect(wrapper.text()).toContain('is not subtracted, because it is returned when the units sell')
         expect(wrapper.text()).toContain('measured from player data, not published by Blizzard')

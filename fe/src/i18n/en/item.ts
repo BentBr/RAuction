@@ -24,7 +24,7 @@ export default {
             deposit: 'Deposit (returned when sold)',
             depositRate: '({rate} % of the vendor price)',
             footnote:
-                'The deposit is paid when posting one unit and is lost when the auction expires or is cancelled. The rates are measured from player data, not published by Blizzard; the deposit is that of an 8 hour auction.',
+                'The deposit is paid when posting one unit and is lost when the auction expires or is cancelled. The rates are measured from player data, not published by Blizzard; the deposit is that of an 8 hour auction unless this site is set up otherwise.',
         },
         cheapest: 'Cheapest',
         noHouse: 'No data for this auction house yet.',

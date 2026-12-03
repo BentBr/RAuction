@@ -56,11 +56,12 @@ const deals = computed(() => (query.data.value ?? []).filter((deal) => deal.vari
             {{ hasDealSettings(settings) ? t('item.deals.withSettings') : t('item.deals.withDefaults') }}
         </v-card-subtitle>
         <v-table density="compact" class="item-deals__table stack-table" :aria-labelledby="titleId">
-            <thead>
-                <tr>
+            <thead role="rowgroup">
+                <tr role="row">
                     <th
                         v-for="(label, column) in labels"
                         :key="column"
+                        role="columnheader"
                         scope="col"
                         :class="{ 'text-end': END_ALIGNED.includes(column) }"
                     >
@@ -68,20 +69,24 @@ const deals = computed(() => (query.data.value ?? []).filter((deal) => deal.vari
                     </th>
                 </tr>
             </thead>
-            <tbody>
-                <tr v-for="deal in deals" :key="deal.house_id">
-                    <td :data-label="labels.faction"><FactionChip :faction="deal.faction" size="small" /></td>
-                    <td :data-label="labels.buyUpTo"><MoneyText :copper="deal.buy_up_to" /></td>
-                    <td :data-label="labels.quantity" class="text-end tabular">{{ formatCount(deal.quantity) }}</td>
-                    <td :data-label="labels.cost"><MoneyText :copper="deal.cost" /></td>
-                    <td :data-label="labels.usual"><MoneyText :copper="deal.reference_price" /></td>
-                    <td :data-label="labels.suggested"><MoneyText :copper="deal.suggested_price" /></td>
-                    <td :data-label="labels.afterCut"><MoneyText :copper="deal.net_price" /></td>
-                    <td :data-label="labels.profit">
+            <tbody role="rowgroup">
+                <tr v-for="deal in deals" :key="deal.house_id" role="row">
+                    <td role="cell" :data-label="labels.faction">
+                        <FactionChip :faction="deal.faction" size="small" />
+                    </td>
+                    <td role="cell" :data-label="labels.buyUpTo"><MoneyText :copper="deal.buy_up_to" /></td>
+                    <td role="cell" :data-label="labels.quantity" class="text-end tabular">
+                        {{ formatCount(deal.quantity) }}
+                    </td>
+                    <td role="cell" :data-label="labels.cost"><MoneyText :copper="deal.cost" /></td>
+                    <td role="cell" :data-label="labels.usual"><MoneyText :copper="deal.reference_price" /></td>
+                    <td role="cell" :data-label="labels.suggested"><MoneyText :copper="deal.suggested_price" /></td>
+                    <td role="cell" :data-label="labels.afterCut"><MoneyText :copper="deal.net_price" /></td>
+                    <td role="cell" :data-label="labels.profit">
                         <MoneyText :copper="deal.expected_profit" class="item-deals__profit font-weight-bold" />
                     </td>
-                    <td :data-label="labels.deposit"><MoneyText :copper="deal.deposit" /></td>
-                    <td :data-label="labels.sold" class="text-end tabular">
+                    <td role="cell" :data-label="labels.deposit"><MoneyText :copper="deal.deposit" /></td>
+                    <td role="cell" :data-label="labels.sold" class="text-end tabular">
                         {{ formatCount(deal.estimated_sold_per_day) }}
                     </td>
                 </tr>
