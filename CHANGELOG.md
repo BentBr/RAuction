@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.8](https://github.com/BentBr/RAuction/compare/rauction-v0.1.7...rauction-v0.1.8) (2026-12-03)
+
+
+### Features
+
+* **deals:** usual price from estimated sales, suggested price, deal on the item page ([#33](https://github.com/BentBr/RAuction/issues/33)) ([225d6b3](https://github.com/BentBr/RAuction/commit/225d6b38278034b571ce3deb01bf2475e6688dd94905a06107bc541a618f9e4e))
+* **fe:** remember the search of the deals and the item list ([#32](https://github.com/BentBr/RAuction/issues/32)) ([58a9535](https://github.com/BentBr/RAuction/commit/58a95352ed977c4c1572d39ba4ff2aeac6606a51974eae68376fee5330fd73f4))
+
+
+### Bug Fixes
+
+* **fe:** learn about new scans on an open page ([#30](https://github.com/BentBr/RAuction/issues/30)) ([0829565](https://github.com/BentBr/RAuction/commit/08295659b64daf14fffa6c6ac0850659062cd40f1647d49ed20e86d47a6b86f1))
+
 ## [0.1.7](https://github.com/BentBr/RAuction/compare/rauction-v0.1.6...rauction-v0.1.7) (2026-12-02)
 
 
