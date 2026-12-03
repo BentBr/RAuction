@@ -97,11 +97,26 @@ async fn an_even_split_takes_the_lower_price_and_equal_prices_add_up() {
     assert_eq!(half.0, 4, "auctions 1, 2 and 3");
     assert_eq!(half.2, Some(100), "half of the units at 100: the lower price, as a median");
 
-    // Auction 4 goes too: 2 at 100, 3 at 200, 2 at 300 (two sales of one unit each).
+    // Auction 4 goes too: 2 at 100, 3 at 200, 2 at 300 (the two units at 300 are two sales).
     store(&db, t1() + time::Duration::hours(1), &keepers()).await;
     let all = day_of(&db.pool, GROG, TODAY).await;
     assert_eq!((all.0, all.1), (7, 4), "all four auctions");
     assert_eq!(all.2, Some(200), "the fourth of seven units went for 200");
+    db.teardown().await;
+}
+
+#[tokio::test]
+async fn a_retracted_sale_takes_its_units_out_of_the_median() {
+    let db = TestDb::new().await;
+    store(&db, t0(), &with_keepers(&[grog(1, 20, 500), grog(2, 1, 9000), grog(3, 1, 8000)])).await;
+    store(&db, t1(), &keepers()).await;
+    assert_eq!(day_of(&db.pool, GROG, TODAY).await.2, Some(500), "20 of 22 units for 500");
+
+    // Auction 1 is listed again: its sale was a phantom and its 20 units no longer count.
+    store(&db, t1() + time::Duration::hours(1), &with_keepers(&[grog(1, 20, 500)])).await;
+    let left = day_of(&db.pool, GROG, TODAY).await;
+    assert_eq!((left.0, left.1), (2, 2), "the two single units stay sold");
+    assert_eq!(left.2, Some(8000), "one unit at 8000, one at 9000");
     db.teardown().await;
 }
 
