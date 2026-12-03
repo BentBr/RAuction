@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.10](https://github.com/BentBr/RAuction/compare/rauction-v0.1.9...rauction-v0.1.10) (2026-12-03)
+
+
+### Features
+
+* **fees:** respect the auction house cut and deposit in deals and on the item page ([#37](https://github.com/BentBr/RAuction/issues/37)) ([092c0f9](https://github.com/BentBr/RAuction/commit/092c0f9e0312eb6a08b5555e59df966987b6d714be63d179c8fa6537f76c1917))
+
 ## [0.1.9](https://github.com/BentBr/RAuction/compare/rauction-v0.1.8...rauction-v0.1.9) (2026-12-03)
 
 
