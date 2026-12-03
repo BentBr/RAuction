@@ -4,17 +4,21 @@ import { useI18n } from 'vue-i18n'
 
 import { moneyParts } from '@/utils/money'
 
-const props = defineProps<{ copper: number }>()
+/** An amount of copper; a missing one (`null`) and a non-finite number show as a dash. */
+const props = defineProps<{ copper: number | null }>()
 const { t } = useI18n()
 
+const amount = computed(() => (props.copper !== null && Number.isFinite(props.copper) ? props.copper : null))
 /** Leading zero units are omitted; copper always shows. */
 const parts = computed(() =>
-    moneyParts(props.copper, { gold: t('money.gold'), silver: t('money.silver'), copper: t('money.copper') }),
+    amount.value === null
+        ? []
+        : moneyParts(amount.value, { gold: t('money.gold'), silver: t('money.silver'), copper: t('money.copper') }),
 )
 </script>
 
 <template>
-    <span v-if="!Number.isFinite(copper)" class="text-medium-emphasis">—</span>
+    <span v-if="amount === null" class="text-medium-emphasis">—</span>
     <span v-else class="money tabular nowrap">
         <template v-for="(part, index) in parts" :key="part.unit">
             <template v-if="index > 0">{{ ' ' }}</template><span :class="`money__${part.unit}`">{{ part.text }}</span>

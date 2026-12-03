@@ -34,3 +34,42 @@
 .card-table .v-table__wrapper {
     position: relative;
 }
+
+/*
+ * Narrow screens: each row of a plain table with the class reads as a block of lines, the column
+ * name (the cell's `data-label`) before its value, so the table never scrolls sideways. The header
+ * row stays for assistive technology only.
+ */
+@media (max-width: 599.98px) {
+    .stack-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .stack-table .v-table__wrapper {
+        position: relative;
+    }
+    .stack-table tbody tr {
+        display: block;
+        padding: 8px 0;
+        border-top: thin solid rgba(var(--v-border-color), var(--v-border-opacity));
+    }
+    .v-table.stack-table > .v-table__wrapper > table > tbody > tr > td {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        height: auto;
+        padding: 2px 16px;
+        border-bottom: 0;
+        text-align: end;
+    }
+    .stack-table tbody td::before {
+        content: attr(data-label);
+        color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+        text-align: start;
+        white-space: normal;
+    }
+}

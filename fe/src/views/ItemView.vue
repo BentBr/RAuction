@@ -9,6 +9,7 @@ import QueryState from '@/components/common/QueryState.vue'
 import RulesetGate from '@/components/common/RulesetGate.vue'
 import FactionCards from '@/components/item/FactionCards.vue'
 import ItemDeals from '@/components/item/ItemDeals.vue'
+import ItemFees from '@/components/item/ItemFees.vue'
 import ItemDetails from '@/components/item/ItemDetails.vue'
 import ItemHeader from '@/components/item/ItemHeader.vue'
 import ListingsPanel from '@/components/item/ListingsPanel.vue'
@@ -131,6 +132,7 @@ const cheapest = computed(() => (prices.value === null ? null : (cheapestOfPrice
                         </div>
                     </div>
                     <ItemDeals :item-id="item.item_id" :variant="variant" />
+                    <ItemFees :item="item" :any-variant="variants.length > 1" />
                     <PriceHistory :item-id="item.item_id" :variant="variant" :houses="houses" />
                     <ListingsPanel
                         :item-id="item.item_id"
