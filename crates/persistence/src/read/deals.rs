@@ -1,7 +1,7 @@
 //! Candidates for suggested buys: the market facts per item and variant. The
 //! scoring stays in `rauction_domain::deals`.
 
-use rauction_domain::{Copper, DealInput, DealParams, HouseId, ItemId, Variant};
+use rauction_domain::{Copper, DealInput, DealParams, HouseId, ItemId, TOOLTIP_SHAPE, Variant};
 use time::Date;
 
 use super::window::complete_days;
@@ -18,10 +18,15 @@ use crate::pool::Db;
 /// move it. `days` counts the days with data (sold or not) and `sold_per_day` is the sold
 /// estimate over those days, rounded down. Items with fewer than `min_days`
 /// days, a `sold_per_day` below `min_sold_per_day`, no sold price in the window or a
-/// reference price of 0 are left out, and so are those with no listing at or below
-/// `reference - min_discount`. `cheapest` holds `(unit price, units)` per
+/// reference price of 0 are left out, and so are those with no listing at or below the
+/// discount threshold. The discount is measured against what a seller receives: with `net` the
+/// reference price minus the auction house cut `params.ah_cut` (the cut rounded down), the
+/// threshold is `net - min_discount` (the same rule as `rauction_domain::score`). `cheapest`
+/// holds `(unit price, units)` per
 /// price, ascending; `next_price` is the lowest active unit price above that threshold in the
-/// same house, `None` when nothing is listed there. With a `class_id` (and `subclass_id`) in the filter only items of that
+/// same house, `None` when nothing is listed there. `vendor_price` is the sell price of the
+/// item's stored tooltip (`item_vendor_price`, one primary key probe per returned row): `None`
+/// without a usable tooltip, 0 when the tooltip has none. With a `class_id` (and `subclass_id`) in the filter only items of that
 /// category in the catalogue are kept; an item the catalogue does not know has none. Sorted by item ID then variant.
 ///
 /// # Errors
@@ -47,10 +52,14 @@ pub async fn deal_candidates(
                      AND ($8::int4 IS NULL OR i.subclass_id = $8))) \
              GROUP BY item_id, variant \
          ), cutoff AS ( \
-             SELECT w.*, w.reference - floor(w.reference::numeric * $6::int8 / 10000)::int8 \
-                        AS threshold \
-             FROM win w \
-             WHERE w.days >= $4::int4 AND w.sold_per_day >= $5::int8 AND w.reference > 0 \
+             SELECT n.*, n.net_reference \
+                        - floor(n.net_reference::numeric * $6::int8 / 10000)::int8 AS threshold \
+             FROM (SELECT w.*, w.reference \
+                              - floor(w.reference::numeric * $9::int8 / 10000)::int8 \
+                              AS net_reference \
+                   FROM win w \
+                   WHERE w.days >= $4::int4 AND w.sold_per_day >= $5::int8 \
+                     AND w.reference > 0) n \
          ) \
          SELECT t.item_id AS \"item_id!\", t.variant AS \"variant!\", \
                 t.reference AS \"reference!\", t.days AS \"days!\", \
@@ -59,7 +68,9 @@ pub async fn deal_candidates(
                 (SELECT n.unit_price FROM listings n \
                  WHERE n.house_id = $1 AND n.item_id = t.item_id AND n.variant = t.variant \
                    AND n.ended_at IS NULL AND n.unit_price > t.threshold \
-                 ORDER BY n.unit_price LIMIT 1) AS \"next_price?\" \
+                 ORDER BY n.unit_price LIMIT 1) AS \"next_price?\", \
+                (SELECT item_vendor_price(tt, $10) FROM item_tooltips tt \
+                 WHERE tt.item_id = t.item_id) AS \"vendor_price?\" \
          FROM cutoff t \
          CROSS JOIN LATERAL ( \
              SELECT array_agg(p.price ORDER BY p.price) AS prices, \
@@ -79,6 +90,8 @@ pub async fn deal_candidates(
         i64::from(params.min_discount.get()),
         params.filter.class_id,
         params.filter.subclass_id,
+        i64::from(params.ah_cut.get()),
+        TOOLTIP_SHAPE,
     )
     .fetch_all(&**db)
     .await?;
@@ -97,6 +110,7 @@ pub async fn deal_candidates(
                 .map(|(price, units)| (Copper(price), u32::try_from(units).unwrap_or(u32::MAX)))
                 .collect(),
             next_price: r.next_price.map(Copper),
+            vendor_price: r.vendor_price.map(Copper),
         })
         .collect())
 }

@@ -1,12 +1,13 @@
 //! `GET /rulesets`, `GET /rulesets/{key}/items` and `GET /rulesets/{key}/items/{item_id}`.
 
 use actix_web::{get, web};
-use rauction_domain::ItemId;
-use rauction_domain::views::RulesetItemQuery;
+use rauction_domain::views::{PerFaction, RulesetItemQuery};
+use rauction_domain::{Faction, ItemId};
 use rauction_persistence::read::{list_ruleset_items, ruleset_item, rulesets};
 
 use crate::dto::{RulesetDto, RulesetItemDetailDto, RulesetItemDto};
 use crate::error::{ApiError, ErrorEnvelope};
+use crate::fee_rates::fee_rates;
 use crate::query::{Checked, PageQuery, RulesetItemsQuery};
 use crate::response::{ApiResponse, envelope, meta, paged};
 use crate::state::AppState;
@@ -128,6 +129,18 @@ pub async fn list_items(
 /// sold per day. An item that is in the catalogue but listed by nobody has no price and one
 /// priceless variant per faction. An item is known when any of the ruleset's houses has a
 /// catalogue row, a listing or a daily row for it.
+///
+/// Each faction also has `fees`: the auction house fees of selling one unit there at that
+/// faction's `min_price`. `cut_bps` is the share of the sale price the house keeps
+/// (`AH_CUT_BPS`, 5 % by default, for Alliance and Horde; `AH_CUT_NEUTRAL_BPS`, 15 %, for the
+/// neutral house), `cut` that share of `min_price` rounded down to the copper and `net_price`
+/// what the seller receives (`min_price` minus `cut`); both are `null` when the faction does
+/// not list the item. `deposit_bps` is the share of the item's vendor price paid when posting
+/// (`AH_DEPOSIT_BPS`, 20 % by default, or `AH_DEPOSIT_NEUTRAL_BPS`, 100 %: an 8 hour auction)
+/// and `deposit` that share for one unit, rounded down, at least 1 copper (also for an item
+/// vendors do not buy); it is returned when the auction sells and lost when it expires or is
+/// cancelled, and `null` while the item's vendor price is not known (no tooltip stored yet).
+/// The rates are measured from player data, not published by Blizzard.
 #[utoipa::path(
     get,
     path = "/api/v1/rulesets/{key}/items/{item_id}",
@@ -151,9 +164,14 @@ pub async fn item_detail(
 ) -> Result<ApiResponse<RulesetItemDetailDto>, ApiError> {
     let (key, item) = path.into_inner();
     state.require_ruleset(&key).await?;
+    let rates = PerFaction {
+        alliance: fee_rates(&state.deals, Some(Faction::Alliance))?,
+        horde: fee_rates(&state.deals, Some(Faction::Horde))?,
+        neutral: fee_rates(&state.deals, Some(Faction::Neutral))?,
+    };
     ruleset_item(&state.db, &key, ItemId(item), state.today())
         .await?
-        .map(|detail| ApiResponse::ok(detail.into()))
+        .map(|detail| ApiResponse::ok(RulesetItemDetailDto::new(detail, &rates)))
         .ok_or(ApiError::NotFound("item"))
 }
 

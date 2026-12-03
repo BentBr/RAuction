@@ -6,6 +6,7 @@ pub mod catalogue;
 pub mod clock;
 pub mod deals;
 pub mod failure;
+pub mod fees;
 pub mod ids;
 pub mod listing;
 pub mod money;
@@ -28,6 +29,7 @@ pub use catalogue::{
 pub use clock::{Clock, FixedClock, SystemClock};
 pub use deals::{Deal, DealFilter, DealInput, DealParams, ah_cut_for, deal_order, rank, score};
 pub use failure::{NOT_MODIFIED_WITHOUT_SNAPSHOT, STORAGE_FAILURE_PREFIX, ScanFailure};
+pub use fees::{DepositRate, FeeRates, SaleFees, deposit_rate_for, unit_sale_fees};
 pub use ids::{AuctionId, HouseId, ItemId, ScanId};
 pub use listing::{Listing, ParseTimeLeftError, TimeLeft};
 pub use money::{Bps, Copper};

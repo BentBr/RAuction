@@ -27,7 +27,7 @@ pub use listings::current_listings;
 pub use overview::{
     item_exists, item_labels, markets_overview, newest_ok_scan, ping, scanner_activity,
 };
-pub use ruleset_item::ruleset_item;
+pub use ruleset_item::{ruleset_item, vendor_price};
 pub use ruleset_items::list_ruleset_items;
 pub use rulesets::{ruleset_houses, rulesets};
 pub use sales::sales;

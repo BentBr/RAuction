@@ -324,7 +324,8 @@ async fn an_unknown_item_is_404_and_an_unsold_catalogue_item_is_200() {
 
 /// Item 1 has 14 complete days at median 1000 and 50 sold a day in the alliance and horde
 /// houses, item 2 in the neutral house. Listed at 600 x10 (alliance, item 1), 700 x10 (horde,
-/// item 1) and 650 x10 (neutral, item 2): profits 3500, 2500 and 2000 (the neutral house takes a 15 % cut instead of 5 %).
+/// item 1) and 630 x10 (neutral, item 2): profits 3500, 2500 and 2200. The neutral house takes
+/// a 15 % cut instead of 5 %, so 1000 nets 850 there and a listing is cheap up to 638.
 async fn with_deals(clock: &FixedClock) -> (TestDb, AppState) {
     let (db, state) = seeded(clock).await;
     for back in 1..=14 {
@@ -334,7 +335,7 @@ async fn with_deals(clock: &FixedClock) -> (TestDb, AppState) {
         daily(&db, PVP[2], 2, "", day, 1000, 50).await;
     }
     let later = t0() + Duration::minutes(1);
-    for (house, row) in [(PVP[0], (21, 1, 600)), (PVP[1], (22, 1, 700)), (PVP[2], (23, 2, 650))] {
+    for (house, row) in [(PVP[0], (21, 1, 600)), (PVP[1], (22, 1, 700)), (PVP[2], (23, 2, 630))] {
         let (auction, item, price) = row;
         snapshot(&db, house, SnapshotKind::Items, later, &[(auction, item, "", 10, price)]).await;
     }
@@ -363,7 +364,7 @@ async fn deals_of_the_three_markets_are_merged_and_ranked_with_their_faction() {
         .collect();
     assert_eq!(
         rows,
-        vec![(110, "alliance", 1, 3500), (113, "horde", 1, 2500), (116, "neutral", 2, 2000)],
+        vec![(110, "alliance", 1, 3500), (113, "horde", 1, 2500), (116, "neutral", 2, 2200)],
         "most profitable first across the factions: {body}"
     );
     assert_eq!(body["meta"]["total"], 3, "total over the three markets");

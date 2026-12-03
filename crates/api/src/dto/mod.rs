@@ -3,6 +3,7 @@
 
 mod categories;
 mod deals;
+mod fees;
 mod health;
 mod items;
 mod markets;
@@ -13,6 +14,7 @@ mod variant_label;
 
 pub use categories::{CategoryDto, SubclassDto};
 pub use deals::{DealDto, DealSettingsDto, DealThresholdsDto};
+pub use fees::SaleFeesDto;
 pub use health::{HealthDto, HealthStatus};
 pub use items::{
     HistoryPointDto, ItemDetailDto, ItemDto, ListingDto, SalesPointDto, VariantDto, display_name,

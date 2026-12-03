@@ -24,21 +24,30 @@ envelope!(
 ///
 /// An item (and variant) is suggested when it has at least `min_days` complete UTC days of
 /// history within the last `window_days` and an estimated `min_sold_per_day` or more, and an
-/// active listing at or below its reference price minus `min_discount_bps`. The reference
+/// active listing at or below its reference price after the auction house cut minus
+/// `min_discount_bps` (the discount is measured against what a seller receives). The reference
 /// price is the usual price of what actually sold: the median, over the days of the window,
 /// of the day's median estimated sold unit price; listed prices never enter it and an item
 /// without an estimated sale in the window is not suggested. The quantity is the cheap units,
 /// capped at `max_share_bps` of the estimated sold per day. The suggested price is what to
 /// list the bought units for: the reference price, capped one copper below the cheapest
 /// listing priced above `buy_up_to` (units a cap left at `buy_up_to` itself do not count). The expected profit is the quantity times the suggested price
-/// minus the auction house cut minus the buy price; only positive profits and suggested
+/// minus the auction house cut (`net_price`) minus the buy price; only positive profits and suggested
 /// prices above `buy_up_to` are listed. The
 /// cut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)
-/// house and `AH_CUT_BPS` (5 %) for every other market.
+/// house and `AH_CUT_BPS` (5 %) for every other market; it is taken per unit and rounded down
+/// to the copper. `cut` is what the house keeps of the whole quantity and `discount_bps` how
+/// far `buy_up_to` is below the usual price after the cut. `deposit` is what posting the
+/// whole quantity as one auction costs up front: the server's `AH_DEPOSIT_BPS` (20 % by
+/// default, an 8 hour auction) or `AH_DEPOSIT_NEUTRAL_BPS` (100 %) of what a vendor pays for
+/// the units, at least 1 copper, `null` while the item's vendor price is not known. It comes
+/// back when the auction sells and is lost when it expires or is cancelled, so it is not
+/// subtracted from the profit. The fee rates are measured from player data, not published by
+/// Blizzard.
 /// Sold figures are estimates, so the profit is too. Thresholds not given default to the
 /// server's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five
 /// thresholds actually used (`applied`) and the server `defaults` (the auction house cut is
-/// not a request setting and not part of it). The candidates are cached per market and the parameters of their query until the
+/// not a request setting and not part of it, nor is the deposit rate). The candidates are cached per market and the parameters of their query until the
 /// market's newest scan changes or 5 minutes pass. Early on the list is empty: it needs
 /// days of history.
 ///

@@ -1,12 +1,13 @@
 use rauction_domain::views::{
-    FactionFigures, MarketOverview, RulesetItemDetail, RulesetItemRow, RulesetRow,
+    FactionFigures, MarketOverview, PerFaction, RulesetItemDetail, RulesetItemRow, RulesetRow,
 };
-use rauction_domain::{Deal, Faction, HouseId};
+use rauction_domain::{Copper, Deal, Faction, FeeRates, HouseId, unit_sale_fees};
 use serde::Serialize;
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use super::deals::DealDto;
+use super::fees::SaleFeesDto;
 use super::items::{VariantDto, display_name};
 use super::markets::{KindStatusDto, MarketDto, ScanTiming};
 
@@ -179,6 +180,8 @@ pub struct FactionDetailDto {
     pub quantity: i64,
     /// Estimated units sold per day in this house over all variants, as in the item list.
     pub estimated_sold_per_day: i64,
+    /// The auction house fees of selling one unit in this house at `min_price`.
+    pub fees: SaleFeesDto,
     /// The variants listed in this house, cheapest first, each with its own figures; an item
     /// nobody lists there has one priceless entry.
     pub variants: Vec<VariantDto>,
@@ -209,12 +212,17 @@ pub struct RulesetItemDetailDto {
     pub neutral: FactionDetailDto,
 }
 
-impl From<RulesetItemDetail> for RulesetItemDetailDto {
-    fn from(detail: RulesetItemDetail) -> Self {
-        let RulesetItemDetail { row, variants } = detail;
+impl RulesetItemDetailDto {
+    /// `rates` are the fee rates of each faction's house.
+    #[must_use]
+    pub fn new(detail: RulesetItemDetail, rates: &PerFaction<FeeRates>) -> Self {
+        let RulesetItemDetail { row, variants, vendor_price } = detail;
         let of = |faction: Faction| {
             let figures = FactionFiguresDto::from(row.factions.get(faction));
+            let fees =
+                unit_sale_fees(figures.min_price.map(Copper), vendor_price, *rates.get(faction));
             FactionDetailDto {
+                fees: fees.into(),
                 house_id: figures.house_id,
                 min_price: figures.min_price,
                 quantity: figures.quantity,

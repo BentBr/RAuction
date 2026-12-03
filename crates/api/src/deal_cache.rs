@@ -34,10 +34,11 @@ pub const MAX_WEIGHT: usize = 250_000;
 
 /// A market, the UTC date and what the candidate query depends on.
 ///
-/// That is the window, the minimum days and sold per day, the minimum discount and the
-/// category. Everything else (the share
-/// cap, the cut, the item, sold, price and cost filters) is applied to the cached candidates
-/// per request.
+/// That is the window, the minimum days and sold per day, the minimum discount, the auction
+/// house cut (the discount is measured against the price after the cut, so two houses with
+/// different cuts never share candidates) and the category. Everything else (the share cap,
+/// the deposit rate, the item, sold, price and cost filters) is applied to the cached
+/// candidates per request.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DealKey {
     house: HouseId,
@@ -46,6 +47,7 @@ pub struct DealKey {
     min_days: u16,
     min_sold_per_day: u32,
     min_discount_bps: u32,
+    ah_cut_bps: u32,
     class_id: Option<i32>,
     subclass_id: Option<i32>,
 }
@@ -60,6 +62,7 @@ impl DealKey {
             min_days: params.min_days,
             min_sold_per_day: params.min_sold_per_day,
             min_discount_bps: params.min_discount.get(),
+            ah_cut_bps: params.ah_cut.get(),
             class_id: params.filter.class_id,
             subclass_id: params.filter.subclass_id,
         }
@@ -266,7 +269,7 @@ impl DealCache {
 
 #[cfg(test)]
 mod tests {
-    use rauction_domain::{Bps, Copper, DealFilter, ItemId, Variant};
+    use rauction_domain::{Bps, Copper, DealFilter, DepositRate, ItemId, Variant};
     use time::macros::{date, datetime};
 
     use super::*;
@@ -282,6 +285,7 @@ mod tests {
             min_discount: Bps::new(2500).unwrap(),
             max_share: Bps::new(2000).unwrap(),
             ah_cut: Bps::new(500).unwrap(),
+            deposit_rate: DepositRate::new(2000).unwrap(),
             filter: DealFilter::default(),
         }
     }
@@ -312,12 +316,22 @@ mod tests {
             ..none
         };
         assert_eq!(with(post), key(14), "the post-filters are applied per request");
-        let other_cut = DealParams {
+        let other_share = DealParams {
             max_share: Bps::new(10).unwrap(),
-            ah_cut: Bps::new(1500).unwrap(),
+            deposit_rate: DepositRate::new(10_000).unwrap(),
             ..params(14)
         };
-        assert_eq!(DealKey::new(HouseId(1), TODAY, &other_cut), key(14), "share and cut too");
+        assert_eq!(
+            DealKey::new(HouseId(1), TODAY, &other_share),
+            key(14),
+            "the share and the deposit rate too"
+        );
+        let other_cut = DealParams { ah_cut: Bps::new(1500).unwrap(), ..params(14) };
+        assert_ne!(
+            DealKey::new(HouseId(1), TODAY, &other_cut),
+            key(14),
+            "the cut moves the discount threshold of the candidates"
+        );
         let other_discount = DealParams { min_discount: Bps::new(0).unwrap(), ..params(14) };
         assert_ne!(DealKey::new(HouseId(1), TODAY, &other_discount), key(14), "the discount");
     }
@@ -345,6 +359,7 @@ mod tests {
             sold_per_day: 1,
             cheapest: vec![(Copper(1), 1)],
             next_price: None,
+            vendor_price: None,
         }])
     }
 
@@ -667,6 +682,7 @@ mod tests {
             sold_per_day: 1,
             cheapest: vec![(Copper(1), 1); weight.saturating_sub(1)],
             next_price: None,
+            vendor_price: None,
         }])
     }
 

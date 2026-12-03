@@ -20,7 +20,8 @@ use common::TestDb;
 use daily_fixtures::{daily, today};
 use fixtures::{HOUSE, Row, handle, items_snapshot, snapshot, t0};
 use rauction_domain::{
-    Bps, Copper, DealFilter, DealInput, DealParams, HouseId, ItemId, SnapshotKind, Variant, score,
+    Bps, Copper, DealFilter, DealInput, DealParams, DepositRate, HouseId, ItemId, SnapshotKind,
+    Variant, score,
 };
 use rauction_persistence::read::deal_candidates;
 use sold_price_fixtures::daily_prices;
@@ -34,6 +35,7 @@ fn params() -> DealParams {
         min_discount: Bps::new(2500).unwrap(),
         max_share: Bps::new(2000).unwrap(),
         ah_cut: Bps::new(500).unwrap(),
+        deposit_rate: DepositRate::new(2000).unwrap(),
         filter: DealFilter::default(),
     }
 }
@@ -58,6 +60,7 @@ fn input(item: i32, reference: i64, days: u16, sold: u32, cheapest: &[(i64, u32)
         sold_per_day: sold,
         cheapest: cheapest.iter().map(|&(price, units)| (Copper(price), units)).collect(),
         next_price: None,
+        vendor_price: None,
     }
 }
 
@@ -96,11 +99,12 @@ async fn returns_the_facts_of_an_item_with_its_cheap_listings_ascending() {
     assert_eq!(
         found,
         vec![DealInput {
-            next_price: Some(Copper(800)),
-            ..input(1, 1000, 6, 25, &[(600, 1), (700, 5), (750, 1)])
+            next_price: Some(Copper(750)),
+            ..input(1, 1000, 6, 25, &[(600, 1), (700, 5)])
         }],
-        "median 1000 (disc), 6 days, 150 / 6 sold; threshold 750 is inclusive; equal prices are \
-         merged; 800 is the lowest listing above the threshold"
+        "median 1000 (disc), 6 days, 150 / 6 sold; 1000 nets 950 after the 5 % cut and the \
+         threshold is 25 % below that, 713; equal prices are merged; 750 is the lowest listing \
+         above the threshold"
     );
     let deal = score(&found[0], &params()).unwrap();
     assert_eq!(
@@ -150,9 +154,9 @@ async fn an_item_without_a_listing_at_the_threshold_is_left_out() {
     let db = TestDb::new().await;
     history(&db, 1, "", &[1, 2, 3, 4, 5], 1000, 50).await;
     history(&db, 2, "", &[1, 2, 3, 4, 5], 1000, 50).await;
-    items_snapshot(&db, t0(), &[(1, 1, "", 5, 751), (2, 2, "", 5, 1000)]).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 5, 714), (2, 2, "", 5, 1000)]).await;
 
-    assert!(candidates(&db).await.is_empty(), "751 is above the threshold of 750");
+    assert!(candidates(&db).await.is_empty(), "714 is above the threshold of 713");
     db.teardown().await;
 }
 
@@ -318,13 +322,13 @@ async fn days_without_a_sold_price_are_skipped_in_the_median_but_count_as_days()
         (100, None),
     ];
     priced_days(&db, HOUSE, 1, &days).await;
-    items_snapshot(&db, t0(), &[(1, 1, "", 1, 750)]).await;
+    items_snapshot(&db, t0(), &[(1, 1, "", 1, 713)]).await;
 
     let found = candidates(&db).await;
 
     assert_eq!(
         found,
-        vec![input(1, 1000, 7, 50, &[(750, 1)])],
+        vec![input(1, 1000, 7, 50, &[(713, 1)])],
         "the median of 800, 1000 and 1200; with the unsold days read as 100 it would be 100. All \
          7 days count as days and divide the 350 sold units"
     );
@@ -357,13 +361,13 @@ async fn the_next_price_is_the_cheapest_active_listing_above_the_threshold() {
     for item in 1..=3 {
         history(&db, item, "", &[1, 2, 3, 4, 5], 1000, 50).await;
     }
-    // Item 1: 751 is the first price above the threshold of 750. Item 2: nothing above it.
+    // Item 1: 714 is the first price above the threshold of 713. Item 2: nothing above it.
     // Item 3: the only listing above it ends with the second snapshot.
     let kept: [Row; 5] = [
         (1, 1, "", 1, 700),
         (2, 1, "", 4, 900),
-        (3, 1, "", 2, 751),
-        (4, 2, "", 1, 750),
+        (3, 1, "", 2, 714),
+        (4, 2, "", 1, 713),
         (5, 3, "", 1, 700),
     ];
     let mut first = vec![(6, 3, "", 1, 800)];
@@ -377,8 +381,8 @@ async fn the_next_price_is_the_cheapest_active_listing_above_the_threshold() {
         found.iter().map(|c| (c.item_id.0, c.next_price)).collect();
     assert_eq!(
         next,
-        vec![(1, Some(Copper(751))), (2, None), (3, None)],
-        "751 not 900; a listing at the threshold is cheap, not next; an ended listing is gone"
+        vec![(1, Some(Copper(714))), (2, None), (3, None)],
+        "714 not 900; a listing at the threshold is cheap, not next; an ended listing is gone"
     );
     db.teardown().await;
 }

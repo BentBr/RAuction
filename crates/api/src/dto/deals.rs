@@ -28,9 +28,10 @@ pub struct DealDto {
     pub quantity: u32,
     /// What the units cost together, in copper.
     pub cost: i64,
-    /// Estimated profit in copper: `quantity` times (suggested price minus the auction
-    /// house cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an
-    /// Alliance or Horde house. Based on estimated sales, not a guarantee.
+    /// Estimated profit in copper: `quantity` times `net_price` minus the cost. The cut is
+    /// higher in a neutral (Blackwater) house than in an Alliance or Horde house. The deposit
+    /// is not subtracted: it comes back when the auction sells. Based on estimated sales, not
+    /// a guarantee.
     pub expected_profit: i64,
     /// The usual price in copper: the median, over the days of the window, of the day's
     /// median estimated sold unit price. Only what was estimated as sold counts (days without
@@ -41,6 +42,22 @@ pub struct DealDto {
     /// variant that stays in the house once the suggested units are bought. Always above
     /// `buy_up_to`.
     pub suggested_price: i64,
+    /// What the seller receives for one unit sold at `suggested_price`, in copper: the price
+    /// minus the auction house cut of that unit (the cut is rounded down to the copper).
+    pub net_price: i64,
+    /// What the auction house keeps when the whole `quantity` sells at `suggested_price`, in
+    /// copper: `quantity` times the cut of one unit.
+    pub cut: i64,
+    /// How far `buy_up_to` is below the usual price after the cut (`reference_price` minus
+    /// its cut), in basis points, rounded down.
+    pub discount_bps: u32,
+    /// The deposit in copper for posting the whole `quantity` as one auction: the server's
+    /// deposit rate times what a vendor pays for the units, rounded down, at least 1 copper
+    /// (an item vendors do not buy pays that minimum). It is returned when the auction sells
+    /// and lost when it expires or is cancelled, so it is not part of `expected_profit`.
+    /// `null` when the item's vendor price is not known yet.
+    #[schema(required = true)]
+    pub deposit: Option<i64>,
     /// Estimated units sold per day over the window (floored). Sales are estimated.
     pub estimated_sold_per_day: u32,
     /// Days with data in the window.
@@ -67,6 +84,10 @@ impl DealDto {
             expected_profit: deal.expected_profit.0,
             reference_price: deal.reference_price.0,
             suggested_price: deal.suggested_price.0,
+            net_price: deal.net_price.0,
+            cut: deal.cut.0,
+            discount_bps: deal.discount.get(),
+            deposit: deal.deposit.map(|d| d.0),
             estimated_sold_per_day: deal.sold_per_day,
             days: deal.days,
             capped_by_cost: deal.capped_by_cost,
@@ -76,11 +97,12 @@ impl DealDto {
 
 /// The five thresholds of the suggested buys and the optional filters.
 ///
-/// The auction house cut is not one of them: it is not a request setting. The filters are
+/// The auction house cut and deposit rate are not among them: they are not request settings. The filters are
 /// `null` when not given and in the server defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 pub struct DealThresholdsDto {
-    /// Cheap listings are at or below the reference price minus this share, in basis points.
+    /// Cheap listings are at or below the reference price after the auction house cut minus
+    /// this share, in basis points.
     pub min_discount_bps: u32,
     /// Minimum estimated units sold per day.
     pub min_sold_per_day: u32,

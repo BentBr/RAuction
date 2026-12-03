@@ -167,8 +167,8 @@ async fn a_maximum_cost_reduces_the_quantity_and_recomputes_cost_and_profit() {
         .collect();
     assert_eq!(
         figures,
-        vec![(3, 10, 5000, 4500, true), (2, 4, 2800, 1000, false), (1, 8, 4800, 512, true)],
-        "10 x 500, the axes untouched and 8 x 600 listed at 699 (8 x 664 - 4800): {body}"
+        vec![(3, 10, 5000, 4500, true), (2, 4, 2800, 1000, false), (1, 8, 4800, 520, true)],
+        "10 x 500, the axes untouched and 8 x 600 listed at 699 (8 x 665 - 4800): {body}"
     );
     assert_eq!(body["meta"]["total"], 3, "total");
     db.teardown().await;

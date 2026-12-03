@@ -128,13 +128,34 @@ which half of the day's sold units went, so a stack of 200 counts 200 times): on
 without a sale is skipped, listed prices never enter it (expensive listings nobody buys cannot raise it and a
 falling market is no bargain), and an item without a sold price in the window is no candidate. It needs 5
 days of data (days with a row, sold or not); sold per day = average estimated sold quantity over those days
-(needs 20); cheap listings are at or below reference minus 25 %; quantity = cheap quantity capped at 20 % of
+(needs 20); the discount is measured against what a seller receives: cheap listings are at or below
+(reference minus the market's cut) minus 25 %; quantity = cheap quantity capped at 20 % of
 sold per day; `buy_up_to` = price of the last unit taken. Suggested price (what to list the bought units for)
 = the reference price, or one copper below the competitor when that is lower; the competitor is the cheapest
 active listing of the item and variant in that house above `buy_up_to` (a cheap level the cap left untouched, or the
-first listing above the threshold; units the cap left at the price `buy_up_to` itself do not count). Profit = quantity times (suggested price minus the market's cut) minus the
+first listing above the threshold; units the cap left at the price `buy_up_to` itself do not count). Profit = quantity times (suggested price minus the market's cut of one unit) minus the
 cost, skipped when not positive or when the suggested price is not above `buy_up_to`. Sorted by expected
-profit. Both deals routes take `item_id` to look up the deals of one item (all its variants).
+profit. Each deal also reports `net_price` (the suggested price after the cut), `cut` (the house's share of
+the whole quantity), `discount_bps` (how far `buy_up_to` is below the reference after the cut) and `deposit`
+(see below; never subtracted from the profit). Both deals routes take `item_id` to look up the deals of one
+item (all its variants).
+
+## Auction house fees
+
+Measured from player data; Blizzard has not published them, so docs say "measured", never "official".
+
+- Cut: on a sale the house keeps 5 % of the sale price (Alliance, Horde) or 15 % (neutral), rounded down to
+  the copper, so the seller's side rounds up (5 % of 10 copper keeps nothing). `AH_CUT_BPS`,
+  `AH_CUT_NEUTRAL_BPS`.
+- Deposit: paid when posting = a share of the vendor value of the whole posting (vendor sell price times
+  quantity), rounded down, at least 1 copper. By auction length 2 h / 8 h / 24 h: 5 % / 20 % / 60 % at
+  Alliance and Horde, 25 % / 100 % / 300 % at the neutral house. Returned when the auction sells, lost when
+  it expires or is cancelled. `AH_DEPOSIT_BPS` (2000) and `AH_DEPOSIT_NEUTRAL_BPS` (10000) default to an
+  8 hour auction.
+- The vendor price is the `sell_price` of the item's stored tooltip. A tooltip without one (or 0) means
+  vendors do not buy the item: it pays the 1 copper minimum. Without a usable tooltip the deposit is unknown
+  (`null`).
+- The item page shows per faction the fees of selling one unit at that faction's lowest price (`fees`).
 
 ## Storage and retention
 
@@ -147,7 +168,7 @@ Windows are configurable; the scanner prunes daily, in batches.
 Read-only JSON under `/api/v1` (`rauction-api`): `/health` (always 200: `status` ok or degraded, timings in
 integer microseconds, scanner state, request ID), `/rulesets` (the configured rulesets with their three
 markets), `/rulesets/{key}/items` (one row per item with `alliance`, `horde` and `neutral` figures, `lowest_price`
-and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants per faction), `/rulesets/{key}/deals` (the
+and `spread`), `/rulesets/{key}/items/{item_id}` (adds the variants and the `fees` per faction), `/rulesets/{key}/deals` (the
 three markets' suggested buys merged, each with `faction` and `house_id`; `item_id` narrows it to one item), `/markets` (listing counts and times
 per kind, `empty`, `ruleset`, `faction`), `/categories`, `/items/{item_id}/tooltip`, `/markets/{id}/items`, `.../items/{item_id}` (with
 variants), `.../listings`, `.../history`, `.../sales`, `/markets/{id}/deals` (also with `item_id`) and `/markets/{id}/scans` (listings, history, sales and

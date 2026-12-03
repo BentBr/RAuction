@@ -2,7 +2,7 @@
 //! the figures of all three factions. Plain data; the persistence crate fills them.
 
 use crate::views::{ItemFilter, ItemRow, MarketOverview};
-use crate::{Faction, HouseId, ItemId};
+use crate::{Copper, Faction, HouseId, ItemId};
 
 /// One value per faction.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -180,6 +180,9 @@ pub struct RulesetItemDetail {
     pub row: RulesetItemRow,
     /// The listed variants in each faction's house, cheapest first (`item_variants`).
     pub variants: PerFaction<Vec<ItemRow>>,
+    /// What a vendor pays for one unit: `None` when it is not known, 0 for an item vendors do
+    /// not buy.
+    pub vendor_price: Option<Copper>,
 }
 
 #[cfg(test)]
