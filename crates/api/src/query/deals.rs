@@ -2,12 +2,13 @@
 
 use rauction_config::DealSettings;
 use rauction_domain::views::Page;
-use rauction_domain::{Bps, Copper, DealFilter, DealParams, Faction, ItemId, ah_cut_for};
+use rauction_domain::{Bps, Copper, DealFilter, DealParams, Faction, ItemId};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
 use super::{QueryParams, page};
 use crate::error::ApiError;
+use crate::fee_rates::fee_rates;
 
 /// The longest window (in days) a request may ask for: the query cost grows with it.
 const MAX_WINDOW_DAYS: u32 = 30;
@@ -19,8 +20,8 @@ const MAX_SOLD_PER_DAY: u32 = 1_000_000;
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DealsQuery {
-    /// Cheap listings are at or below the reference price minus this share, in basis
-    /// points (0 to 10000).
+    /// Cheap listings are at or below the reference price after the auction house cut minus
+    /// this share, in basis points (0 to 10000).
     #[param(minimum = 0, maximum = 10000)]
     pub min_discount_bps: Option<u32>,
     /// Minimum estimated units sold per day (0 to 1000000).
@@ -172,11 +173,12 @@ impl QueryParams for DealsQuery {
 
 impl DealsRequest {
     /// The scoring parameters: what the request gave, the settings for the rest. The auction
-    /// house cut is not a request parameter: it follows the market's `faction` (the neutral
-    /// houses take `AH_CUT_NEUTRAL_BPS`, every other market `AH_CUT_BPS`).
+    /// house cut and deposit rate are not request parameters: they follow the market's
+    /// `faction` ([`fee_rates`]).
     ///
     /// # Errors
-    /// [`ApiError::Misconfigured`] when a configured ratio is above 100 %;
+    /// [`ApiError::Misconfigured`] when a configured ratio is above 100 % or a deposit rate
+    /// above 300 %;
     /// [`ApiError::Invalid`] when `max_sold_per_day` is below the minimum in effect, the
     /// request's or the default one.
     pub fn params(
@@ -185,6 +187,7 @@ impl DealsRequest {
         faction: Option<Faction>,
     ) -> Result<DealParams, ApiError> {
         let ratio = |value: u32| Bps::new(value).ok_or(ApiError::Misconfigured);
+        let fees = fee_rates(defaults, faction)?;
         let min_sold_per_day = self.min_sold_per_day.unwrap_or(defaults.min_sold_per_day);
         if self.filter.max_sold_per_day.is_some_and(|max| max < min_sold_per_day) {
             return Err(ApiError::invalid(
@@ -205,11 +208,8 @@ impl DealsRequest {
                 None => ratio(defaults.max_share_bps)?,
             },
             filter: self.filter,
-            ah_cut: ah_cut_for(
-                faction,
-                ratio(defaults.ah_cut_bps)?,
-                ratio(defaults.ah_cut_neutral_bps)?,
-            ),
+            ah_cut: fees.cut,
+            deposit_rate: fees.deposit,
         })
     }
 }
@@ -281,6 +281,16 @@ mod tests {
         assert_eq!(cut(Some(Faction::Alliance)), 500, "alliance");
         assert_eq!(cut(Some(Faction::Horde)), 500, "horde");
         assert_eq!(cut(None), 500, "no faction");
+        let deposit = |faction| request.params(&defaults(), faction).unwrap().deposit_rate.get();
+        assert_eq!(deposit(Some(Faction::Neutral)), 10_000, "neutral deposit");
+        assert_eq!(deposit(Some(Faction::Horde)), 2000, "horde deposit");
+        assert_eq!(deposit(None), 2000, "no faction, deposit");
+    }
+
+    #[test]
+    fn a_deposit_rate_above_300_percent_in_the_settings_is_a_server_fault() {
+        let broken = DealSettings { ah_deposit_neutral_bps: 30_001, ..defaults() };
+        assert!(matches!(query("").unwrap().params(&broken, None), Err(ApiError::Misconfigured)));
     }
 
     #[test]

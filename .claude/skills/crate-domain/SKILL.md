@@ -32,7 +32,8 @@ regime: `rust-foundations`.
 | Sources (`crates/domain/src/source.rs`) | `SnapshotKind` (`items`, `commodities`; `ALL` is the order the endpoints are checked in), `House`, `Snapshot` (`NotModified` or `Fresh { modified_at, listings, skipped }`), `SourceError` (`Http`, `Status`, `Decode`, `Auth`), `#[async_trait] AuctionSource` (`houses`, `snapshot`). |
 | Catalogue (`crates/domain/src/catalogue.rs`) | `CatalogueItem`, `ResolvedItem` (the item, the `NameSource` that answered and the tooltip of the same document), `ItemClass`, `CatalogueSource` (`item_page`, `item`, `tooltip`, `classes`, `icon_url`). |
 | Tooltip (`crates/domain/src/tooltip.rs`) | `Tooltip`: display-ready parts of an item's in-game tooltip (binding, slot, type, armor, block, damage, speed, dps, `TooltipStat` lines, effects, durability, requirements, sell price as `Copper`, description, `TooltipSet`, container, crafting reagent, quest, name note, reagents) and its `TooltipSource` (`Forever` or `Classic`). Nothing Blizzard-specific in the shape; serde-serializable because persistence stores it as its own JSON (a stored body missing a list reads it as empty). `Tooltip::empty(source)` starts one. `TOOLTIP_SHAPE` is the shape version stored with each row: raise it whenever `Tooltip` changes so older rows are refetched. `Found` (`Nothing` or `Tooltip(TooltipSource)`, ordered nothing, Classic, Forever; stored as `nothing`, `classic`, `forever`; `HELD_BACK` lists the results that can be held back) and `judge(stored, held, result)` decide whether a re-check result replaces the stored tooltip (`Verdict::Replace`) or is only noted (`Hold`): a result at least as good replaces it, a worse one only when the same worse result was first seen at least `LOOKUP_RETRY_DAYS` ago (`Held { found, ripe }`); `SourceError::is_throttling` is true for connection and timeout errors, HTTP 408, 429 and 5xx only. `views::ItemTooltipView` is the item with its stored tooltip. |
-| Deals (`crates/domain/src/deals.rs`) | `DealParams`, `DealInput`, `Deal`, `score`, `rank`. |
+| Fees (`crates/domain/src/fees.rs`) | The auction house fees (rates measured from player data). `cut(price, Bps)` = floor(price * rate / 10 000); `net_price` = price minus that cut (the seller's side rounds up: 5 % of 10 copper keeps 0); `deposit(vendor_price, quantity, DepositRate)` = max(1 copper, floor(vendor price * quantity * rate / 10 000)), a vendor price of 0 or below paying the minimum. `DepositRate` is its own type because a deposit rate reaches 300 % (`DepositRate::new` is `None` above 30 000; `Bps` stays capped at 10 000). `deposit_rate_for(faction, standard, neutral)` mirrors `ah_cut_for`; `FeeRates { cut, deposit }` are the two rates of one house; `unit_sale_fees(price, vendor_price, rates)` gives the `SaleFees` of selling one unit (cut and net price `None` without a price, deposit `None` without a known vendor price). A negative price and a result that does not fit `i64` are `None`. |
+| Deals (`crates/domain/src/deals.rs`) | `DealParams` (with the house's `ah_cut` and `deposit_rate`), `DealInput` (with `vendor_price`: `None` unknown, 0 not bought by vendors), `Deal`, `score`, `rank`. |
 | Views (`crates/domain/src/views.rs`) | Plain data of the read queries: `ItemFilter`, `ItemSort`, `Page` (1 based, size at most `MAX_PAGE_SIZE` 100, `limit` / `offset` clamp), `ItemRow`, `ListingRow` (`time_left` is a `TimeLeft`), `HistoryRange` (`day`, `week`, `all`: shared by the price and the sales history), `HistoryPoint` (prices and quantity, no sold figure), `SalesPoint` (`at`, `sold_qty`), `ScanRow` (`kind` a `SnapshotKind`, `status` a `ScanStatus`). No sqlx; persistence maps rows into them. |
 
 ## Rules
@@ -47,13 +48,13 @@ regime: `rust-foundations`.
   `now + retry`; before the window it is the earlier of `now + interval` and the window start; a window
   already past moves `expected` forward by whole periods; without a `last_modified` the next check is
   `now`.
-- Deal scoring (`score`): threshold = reference minus `min_discount`; walk `cheapest` (price ascending)
+- Deal scoring (`score`): the discount is measured against what a seller receives: threshold = (reference minus its cut, `fees::net_price`) minus `min_discount` of that; walk `cheapest` (price ascending)
   while price is at or below the threshold (boundary inclusive), taking units until the cap
   `floor(sold_per_day * max_share)`; `buy_up_to` is the price of the last unit taken. `DealInput.reference_price` is the usual
   price (sold-based, see `crate-persistence`) and `DealInput.next_price` the lowest listed price above the threshold
   (`None` without one). The competitor is the lowest price above `buy_up_to` among the entries of `cheapest` and
   `next_price`; `Deal.suggested_price` is the reference, or the competitor minus 1 copper when that is lower; profit =
-  quantity times `suggested_price.apply_bps(10 000 - ah_cut)` minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). `None` for too few days, too low
+  quantity times `Deal.net_price` (`fees::net_price(suggested_price, ah_cut)`, the cut floored per unit) minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). A deal also carries `cut` (quantity times the cut of one unit), `discount` (a `Bps`: how far `buy_up_to` is below the reference after the cut, floored) and `deposit` (`fees::deposit` of the whole quantity as one posting, `None` when `DealInput.vendor_price` is; reported, never subtracted from the profit, because it comes back on a sale). `None` for too few days, too low
   sold per day, no cheap listing, cap 0, a suggested price not above `buy_up_to`, no positive profit or overflow. `DealParams.filter` (`DealFilter`,
   all optional, default none) narrows further: `item_id` (only that item, every variant), `max_sold_per_day` (inclusive), `price_min`/`price_max` on the
   final `buy_up_to` (after the cost cap), and `max_cost`: `take_cheapest` also limits each listing level to what the
@@ -68,7 +69,7 @@ regime: `rust-foundations`.
 ## How to test
 
 Unit tests inline, no Docker: `cargo test -p rauction-domain`. Cover boundaries (the sold rule at
-7200 s for LONG, deal cap and threshold edges, the suggested price with and without a competitor, schedule at the window edges, overflow). Pin time with
+7200 s for LONG, fee rounding and the 1 copper minimum, deal cap and threshold edges, the suggested price with and without a competitor, schedule at the window edges, overflow). Pin time with
 `FixedClock`.
 
 ## Common mistakes

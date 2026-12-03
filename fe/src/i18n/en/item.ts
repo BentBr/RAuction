@@ -11,6 +11,21 @@ export default {
             withSettings: 'With the settings of your suggested buys search. Sales are estimated.',
             withDefaults: 'With the default settings of the suggested buys. Sales are estimated.',
         },
+        fees: {
+            title: 'Auction house fees',
+            perUnit: 'For selling one unit at the lowest price of each auction house.',
+            anyVariant:
+                'The lowest price is the cheapest of all variants of the item, not that of the chosen variant alone.',
+            faction: 'House',
+            lowest: 'Lowest price',
+            cut: 'Cut',
+            cutRate: '({rate} %)',
+            receives: 'Seller receives',
+            deposit: 'Deposit (returned when sold)',
+            depositRate: '({rate} % of the vendor price)',
+            footnote:
+                'The deposit is paid when posting one unit and is lost when the auction expires or is cancelled. The rates are measured from player data, not published by Blizzard; the deposit is that of an 8 hour auction unless this site is set up otherwise.',
+        },
         cheapest: 'Cheapest',
         noHouse: 'No data for this auction house yet.',
         notListed: 'Not listed',

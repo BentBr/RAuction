@@ -1,3 +1,5 @@
+import { bpsAsPercent } from '@/utils/percent'
+
 /**
  * The tunable settings of the suggested buys, in the order the summary lists them. Each is optional:
  * absent means the server default, or no limit for the ones the server has no default for
@@ -158,12 +160,6 @@ export function validateDealSettings(
     return errors
 }
 
-/** Basis points as a percent: whole when it is, else with one decimal (rounded half up, integers only). */
-function bpsAsPercent(bps: number): string {
-    const tenths = Math.floor((bps + 5) / 10)
-    return tenths % 10 === 0 ? String(tenths / 10) : formatTenths(tenths)
-}
-
 /** The server default of a field as the form shows it (percent for the percent fields). */
 export function defaultText(field: DealField, defaults: DealDefaults): string {
     switch (field) {
@@ -194,21 +190,6 @@ export function dealSettingsToApi(settings: DealSettings): Record<string, number
         if (sent !== null) api[DEAL_FIELD_SPECS[field].api] = sent
     }
     return api
-}
-
-/**
- * The discount of buying at `price` against `reference`, in tenths of a percent (integer, rounded
- * half up), or `null` without a usable reference. A price above the reference counts as no discount.
- */
-export function discountTenths(price: number, reference: number): number | null {
-    if (!Number.isFinite(reference) || reference <= 0) return null
-    const saved = Math.max(0, reference - price)
-    return Math.floor((saved * 2000 + reference) / (2 * reference))
-}
-
-/** Tenths of a percent as text with one decimal: `125` reads `12.5`. */
-export function formatTenths(tenths: number): string {
-    return `${String(Math.floor(tenths / 10))}.${String(tenths % 10)}`
 }
 
 /** One setting as it applies: its value as the form shows it, and whether the user set it. */

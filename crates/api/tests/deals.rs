@@ -72,7 +72,12 @@ async fn the_example_market_suggests_ten_units_listed_under_the_listing_that_sta
     assert_eq!(deal["variant"], "", "plain item");
     assert_eq!(deal["quantity"], 10, "capped at 20 % of 50 a day");
     assert_eq!(deal["suggested_price"], 699, "one copper under the 700 listing");
-    assert_eq!(deal["expected_profit"], 640, "10 x (699 - 5 % - 600) = 10 x 664 - 6000");
+    assert_eq!(deal["expected_profit"], 650, "10 x (699 - 34 - 600) = 10 x 665 - 6000");
+    assert_eq!(
+        (&deal["net_price"], &deal["cut"], &deal["discount_bps"], &deal["deposit"]),
+        (&665.into(), &340.into(), &3684.into(), &serde_json::Value::Null),
+        "the cut of 699 is floor(34.95) a unit; 600 is 36.84 % below 950; no tooltip stored"
+    );
     assert_eq!((&deal["buy_up_to"], &deal["cost"]), (&600.into(), &6000.into()));
     assert_eq!(
         (&deal["reference_price"], &deal["estimated_sold_per_day"]),
@@ -126,8 +131,8 @@ async fn the_thresholds_can_be_overridden_per_request() {
     let top = &wider["data"][0];
     assert_eq!(
         (&top["quantity"], &top["suggested_price"], &top["expected_profit"]),
-        (&20.into(), &759.into(), &1420.into()),
-        "20 units up to 700, listed under the 760 listing: 20 x 721 - 13000: {wider}"
+        (&20.into(), &759.into(), &1440.into()),
+        "20 units up to 700, listed under the 760 listing: 20 x 722 - 13000: {wider}"
     );
     assert_eq!(top["days"], 14, "30 day window, 14 days of data");
     db.teardown().await;

@@ -296,7 +296,7 @@
           "deals"
         ],
         "summary": "Suggested buys of a market, most profitable first.",
-        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price minus `min_discount_bps`. The reference\nprice is the usual price of what actually sold: the median, over the days of the window,\nof the day's median estimated sold unit price; listed prices never enter it and an item\nwithout an estimated sale in the window is not suggested. The quantity is the cheap units,\ncapped at `max_share_bps` of the estimated sold per day. The suggested price is what to\nlist the bought units for: the reference price, capped one copper below the cheapest\nlisting priced above `buy_up_to` (units a cap left at `buy_up_to` itself do not count). The expected profit is the quantity times the suggested price\nminus the auction house cut minus the buy price; only positive profits and suggested\nprices above `buy_up_to` are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it). The candidates are cached per market and the parameters of their query until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.\n\nOptional filters narrow the list before ranking and paging, so `meta.total` counts the\nfiltered deals, and `settings.applied` echoes them (`null` when not given): `class` and\n`subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below\nthe minimum in effect) the items selling at most that, `price_min` and `price_max` the\ndeals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a\ndeal that costs more keeps the cheapest units that fit (cost and profit are those of the\nreduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.\n`item_id` keeps only the deals of that item (every variant of it; an empty list when it has\nnone) and is not part of `settings`.",
+        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price after the auction house cut minus\n`min_discount_bps` (the discount is measured against what a seller receives). The reference\nprice is the usual price of what actually sold: the median, over the days of the window,\nof the day's median estimated sold unit price; listed prices never enter it and an item\nwithout an estimated sale in the window is not suggested. The quantity is the cheap units,\ncapped at `max_share_bps` of the estimated sold per day. The suggested price is what to\nlist the bought units for: the reference price, capped one copper below the cheapest\nlisting priced above `buy_up_to` (units a cap left at `buy_up_to` itself do not count). The expected profit is the quantity times the suggested price\nminus the auction house cut (`net_price`) minus the buy price; only positive profits and suggested\nprices above `buy_up_to` are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market; it is taken per unit and rounded down\nto the copper. `cut` is what the house keeps of the whole quantity and `discount_bps` how\nfar `buy_up_to` is below the usual price after the cut. `deposit` is what posting the\nwhole quantity as one auction costs up front: the server's `AH_DEPOSIT_BPS` (20 % by\ndefault, an 8 hour auction) or `AH_DEPOSIT_NEUTRAL_BPS` (100 %) of what a vendor pays for\nthe units, at least 1 copper, `null` while the item's vendor price is not known. It comes\nback when the auction sells and is lost when it expires or is cancelled, so it is not\nsubtracted from the profit. The fee rates are measured from player data, not published by\nBlizzard.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it, nor is the deposit rate). The candidates are cached per market and the parameters of their query until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.\n\nOptional filters narrow the list before ranking and paging, so `meta.total` counts the\nfiltered deals, and `settings.applied` echoes them (`null` when not given): `class` and\n`subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below\nthe minimum in effect) the items selling at most that, `price_min` and `price_max` the\ndeals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a\ndeal that costs more keeps the cheapest units that fit (cost and profit are those of the\nreduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.\n`item_id` keeps only the deals of that item (every variant of it; an empty list when it has\nnone) and is not part of `settings`.",
         "operationId": "list_deals",
         "parameters": [
           {
@@ -312,7 +312,7 @@
           {
             "name": "min_discount_bps",
             "in": "query",
-            "description": "Cheap listings are at or below the reference price minus this share, in basis\npoints (0 to 10000).",
+            "description": "Cheap listings are at or below the reference price after the auction house cut minus\nthis share, in basis points (0 to 10000).",
             "required": false,
             "schema": {
               "type": "integer",
@@ -1323,7 +1323,7 @@
           "deals"
         ],
         "summary": "Suggested buys of the three markets of a ruleset, merged and ranked, most profitable first.",
-        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. The `settings`\nobject next to `data` and `meta` has the five thresholds actually used (`applied`) and the\nserver `defaults`; the auction house cut is not part of it. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.\n\nThe optional filters of the market deals (`class`, `subclass`, `max_sold_per_day`,\n`price_min`, `price_max`, `max_cost`) and `item_id` (only the deals of that item, every\nvariant, in every requested house) apply to every house before the merge, so `meta.total`\ncounts the filtered deals.",
+        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. The `settings`\nobject next to `data` and `meta` has the five thresholds actually used (`applied`) and the\nserver `defaults`; the auction house cut is not part of it. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices and a listing must be\ncheaper there to count as a discount; the reported `deposit` uses the house's own rate\n(`AH_DEPOSIT_NEUTRAL_BPS` or `AH_DEPOSIT_BPS`). Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.\n\nThe optional filters of the market deals (`class`, `subclass`, `max_sold_per_day`,\n`price_min`, `price_max`, `max_cost`) and `item_id` (only the deals of that item, every\nvariant, in every requested house) apply to every house before the merge, so `meta.total`\ncounts the filtered deals.",
         "operationId": "list_ruleset_deals",
         "parameters": [
           {
@@ -1783,7 +1783,7 @@
           "rulesets"
         ],
         "summary": "One item of a ruleset with its three factions and their variants.",
-        "description": "The same fields as an item list row, and per faction also the variants listed in that\nfaction's house, cheapest first, each with its own lowest price, quantity and estimated\nsold per day. An item that is in the catalogue but listed by nobody has no price and one\npriceless variant per faction. An item is known when any of the ruleset's houses has a\ncatalogue row, a listing or a daily row for it.",
+        "description": "The same fields as an item list row, and per faction also the variants listed in that\nfaction's house, cheapest first, each with its own lowest price, quantity and estimated\nsold per day. An item that is in the catalogue but listed by nobody has no price and one\npriceless variant per faction. An item is known when any of the ruleset's houses has a\ncatalogue row, a listing or a daily row for it.\n\nEach faction also has `fees`: the auction house fees of selling one unit there at that\nfaction's `min_price`. `cut_bps` is the share of the sale price the house keeps\n(`AH_CUT_BPS`, 5 % by default, for Alliance and Horde; `AH_CUT_NEUTRAL_BPS`, 15 %, for the\nneutral house), `cut` that share of `min_price` rounded down to the copper and `net_price`\nwhat the seller receives (`min_price` minus `cut`); both are `null` when the faction does\nnot list the item. `deposit_bps` is the share of the item's vendor price paid when posting\n(`AH_DEPOSIT_BPS`, 20 % by default, or `AH_DEPOSIT_NEUTRAL_BPS`, 100 %: an 8 hour auction)\nand `deposit` that share for one unit, rounded down, at least 1 copper (also for an item\nvendors do not buy); it is returned when the auction sells and lost when it expires or is\ncancelled, and `null` while the item's vendor price is not known (no tooltip stored yet).\nThe rates are measured from player data, not published by Blizzard.",
         "operationId": "item_detail",
         "parameters": [
           {
@@ -1922,6 +1922,10 @@
           "expected_profit",
           "reference_price",
           "suggested_price",
+          "net_price",
+          "cut",
+          "discount_bps",
+          "deposit",
           "estimated_sold_per_day",
           "days",
           "capped_by_cost"
@@ -1941,10 +1945,29 @@
             "format": "int64",
             "description": "What the units cost together, in copper."
           },
+          "cut": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the auction house keeps when the whole `quantity` sells at `suggested_price`, in\ncopper: `quantity` times the cut of one unit."
+          },
           "days": {
             "type": "integer",
             "format": "int32",
             "description": "Days with data in the window.",
+            "minimum": 0
+          },
+          "deposit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The deposit in copper for posting the whole `quantity` as one auction: the server's\ndeposit rate times what a vendor pays for the units, rounded down, at least 1 copper\n(an item vendors do not buy pays that minimum). It is returned when the auction sells\nand lost when it expires or is cancelled, so it is not part of `expected_profit`.\n`null` when the item's vendor price is not known yet."
+          },
+          "discount_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far `buy_up_to` is below the usual price after the cut (`reference_price` minus\nits cut), in basis points, rounded down.",
             "minimum": 0
           },
           "estimated_sold_per_day": {
@@ -1956,7 +1979,7 @@
           "expected_profit": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated profit in copper: `quantity` times (suggested price minus the auction\nhouse cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an\nAlliance or Horde house. Based on estimated sales, not a guarantee."
+            "description": "Estimated profit in copper: `quantity` times `net_price` minus the cost. The cut is\nhigher in a neutral (Blackwater) house than in an Alliance or Horde house. The deposit\nis not subtracted: it comes back when the auction sells. Based on estimated sales, not\na guarantee."
           },
           "icon_url": {
             "type": [
@@ -1971,6 +1994,11 @@
           "name": {
             "type": "string",
             "description": "The catalogue name, or `Item #<id>` when the catalogue does not know the item."
+          },
+          "net_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "What the seller receives for one unit sold at `suggested_price`, in copper: the price\nminus the auction house cut of that unit (the cut is rounded down to the copper)."
           },
           "quality": {
             "type": [
@@ -2054,7 +2082,7 @@
       },
       "DealThresholdsDto": {
         "type": "object",
-        "description": "The five thresholds of the suggested buys and the optional filters.\n\nThe auction house cut is not one of them: it is not a request setting. The filters are\n`null` when not given and in the server defaults.",
+        "description": "The five thresholds of the suggested buys and the optional filters.\n\nThe auction house cut and deposit rate are not among them: they are not request settings. The filters are\n`null` when not given and in the server defaults.",
         "required": [
           "min_discount_bps",
           "min_sold_per_day",
@@ -2109,7 +2137,7 @@
           "min_discount_bps": {
             "type": "integer",
             "format": "int32",
-            "description": "Cheap listings are at or below the reference price minus this share, in basis points.",
+            "description": "Cheap listings are at or below the reference price after the auction house cut minus\nthis share, in basis points.",
             "minimum": 0
           },
           "min_sold_per_day": {
@@ -2212,6 +2240,7 @@
           "min_price",
           "quantity",
           "estimated_sold_per_day",
+          "fees",
           "variants"
         ],
         "properties": {
@@ -2219,6 +2248,10 @@
             "type": "integer",
             "format": "int64",
             "description": "Estimated units sold per day in this house over all variants, as in the item list."
+          },
+          "fees": {
+            "$ref": "#/components/schemas/SaleFeesDto",
+            "description": "The auction house fees of selling one unit in this house at `min_price`."
           },
           "house_id": {
             "type": [
@@ -3272,6 +3305,55 @@
           "sold_per_day",
           "spread"
         ]
+      },
+      "SaleFeesDto": {
+        "type": "object",
+        "description": "The auction house fees of selling one unit of an item in one faction's house at that\nhouse's current lowest price. The rates are measured from player data, not published by\nBlizzard.",
+        "required": [
+          "cut_bps",
+          "cut",
+          "net_price",
+          "deposit_bps",
+          "deposit"
+        ],
+        "properties": {
+          "cut": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the house keeps of a sale at `min_price`, in copper, rounded down; `null` when\nthe item is not listed there."
+          },
+          "cut_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of the sale price the house keeps, in basis points (500 is 5 %).",
+            "minimum": 0
+          },
+          "deposit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The deposit in copper for posting one unit: `deposit_bps` of what a vendor pays for\nit, rounded down, at least 1 copper (an item vendors do not buy pays that minimum).\nReturned when the auction sells, lost when it expires or is cancelled. It does not\ndepend on the listed price; `null` when the item's vendor price is not known yet."
+          },
+          "deposit_bps": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of the item's vendor price paid as deposit when posting, in basis points\n(the server's configured auction length; it can exceed 10000).",
+            "minimum": 0
+          },
+          "net_price": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the seller receives for a sale at `min_price`, in copper: the price minus `cut`;\n`null` when the item is not listed there."
+          }
+        }
       },
       "SalesBody": {
         "type": "object",

@@ -4,7 +4,7 @@ import MoneyText from '@/components/common/MoneyText.vue'
 
 import { mountApp } from '../helpers/mount'
 
-async function render(copper: number): Promise<string> {
+async function render(copper: number | null): Promise<string> {
     const { wrapper } = await mountApp(MoneyText, { props: { copper } })
     return wrapper.text()
 }
@@ -18,6 +18,7 @@ describe('MoneyText', () => {
         [-150, '-1s 50c'],
         [Number.NaN, '—'],
         [Number.POSITIVE_INFINITY, '—'],
+        [null, '—'],
     ])('renders %i copper as %s', async (copper, expected) => {
         expect(await render(copper)).toBe(expected)
     })

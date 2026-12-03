@@ -94,13 +94,20 @@ function errorsOf(field: DealField): string[] {
     return rejected ? [t('deals.settings.rejectedValue')] : []
 }
 
+/**
+ * What a field's name alone does not tell: the discount is measured after the auction house cut, and
+ * the look-back days set two figures at once.
+ */
+const FIELD_HINTS: Partial<Record<DealField, string>> = {
+    minDiscount: 'deals.settings.minDiscountHint',
+    windowDays: 'deals.settings.windowDaysHint',
+}
+
 const numberFields = computed(() =>
-    DEAL_NUMBER_FIELDS.map((field) => ({
-        field,
-        // The look-back days set two figures at once, which the field's name alone does not tell.
-        hint: field === 'windowDays' ? t('deals.settings.windowDaysHint') : undefined,
-        error: errorsOf(field),
-    })),
+    DEAL_NUMBER_FIELDS.map((field) => {
+        const hint = FIELD_HINTS[field]
+        return { field, hint: hint === undefined ? undefined : t(hint), error: errorsOf(field) }
+    }),
 )
 
 /** An amount field's messages; its range is in copper, which is what the amount input cannot go outside of. */

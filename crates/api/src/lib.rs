@@ -7,6 +7,7 @@ pub mod deal_cache;
 pub mod dto;
 pub mod error;
 pub mod extractors;
+pub mod fee_rates;
 pub mod openapi_doc;
 pub mod probe;
 pub mod query;

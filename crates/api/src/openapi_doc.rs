@@ -11,7 +11,7 @@ use crate::dto::{
     CategoryDto, DealDto, DealSettingsDto, DealThresholdsDto, FactionDetailDto, FactionFiguresDto,
     HealthDto, HealthStatus, HistoryPointDto, ItemDetailDto, ItemDto, ItemTooltipDto,
     KindStatusDto, ListingDto, MarketDto, RulesetDealDto, RulesetDto, RulesetItemDetailDto,
-    RulesetItemDto, RulesetMarketDto, SalesPointDto, ScanDto, SubclassDto, TooltipDto,
+    RulesetItemDto, RulesetMarketDto, SaleFeesDto, SalesPointDto, ScanDto, SubclassDto, TooltipDto,
     TooltipSetDto, TooltipStatDto, VariantDto, VariantLabelDto,
 };
 use crate::error::{ErrorBody, ErrorCode, ErrorEnvelope};
@@ -57,7 +57,7 @@ use crate::routes::{
     components(schemas(
         ErrorBody, ErrorCode, ErrorEnvelope, PageMeta, HistoryRange, SortColumn, RulesetSortColumn,
         Faction, RulesetDto, RulesetMarketDto, FactionFiguresDto, RulesetItemDto,
-        FactionDetailDto, RulesetItemDetailDto, RulesetDealDto,
+        FactionDetailDto, SaleFeesDto, RulesetItemDetailDto, RulesetDealDto,
         rulesets::RulesetListBody, rulesets::RulesetItemListBody, rulesets::RulesetItemDetailBody,
         ruleset_deals::RulesetDealListBody,
         HealthDto, HealthStatus, MarketDto, KindStatusDto, CategoryDto, SubclassDto, ItemDto, ItemDetailDto,
@@ -200,7 +200,8 @@ mod tests {
             ("HealthDto", vec!["last_check_age_seconds", "last_scan_age_seconds"]),
             ("KindStatusDto", vec!["last_checked_at", "last_modified_at", "next_expected_at"]),
             ("RulesetDto", vec!["last_scan_at", "next_expected_at"]),
-            ("DealDto", vec!["quality", "icon_url", "variant_label"]),
+            ("DealDto", vec!["quality", "icon_url", "variant_label", "deposit"]),
+            ("SaleFeesDto", vec!["cut", "net_price", "deposit"]),
             ("VariantLabelDto", vec!["name"]),
             ("ScanDto", vec!["source_modified_at", "error"]),
             ("MarketDto", vec!["ruleset", "faction"]),

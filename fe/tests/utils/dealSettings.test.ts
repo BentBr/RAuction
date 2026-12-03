@@ -3,11 +3,9 @@ import { describe, expect, it } from 'vitest'
 import {
     dealSettingsToApi,
     defaultText,
-    discountTenths,
     effectiveDealSettings,
     needsDealDefaults,
     EMPTY_DEAL_SETTINGS,
-    formatTenths,
     hasDealSettings,
     parseDealSettings,
     percentToBps,
@@ -103,35 +101,6 @@ describe('dealSettingsToApi', () => {
 
     it('leaves unset and invalid fields out, and keeps a zero', () => {
         expect(dealSettingsToApi(settings({ minDiscount: '0', minSold: 'x' }))).toEqual({ min_discount_bps: 0 })
-    })
-})
-
-describe('discountTenths', () => {
-    it('is the saving against the reference in tenths of a percent, rounded half up', () => {
-        expect(discountTenths(75, 100)).toBe(250)
-        expect(discountTenths(2, 3)).toBe(333)
-        expect(discountTenths(1, 3)).toBe(667)
-        expect(discountTenths(199, 200)).toBe(5)
-        expect(discountTenths(0, 100)).toBe(1000)
-    })
-
-    it('is zero at or above the reference and null without one', () => {
-        expect(discountTenths(100, 100)).toBe(0)
-        expect(discountTenths(150, 100)).toBe(0)
-        expect(discountTenths(10, 0)).toBeNull()
-        expect(discountTenths(10, Number.NaN)).toBeNull()
-    })
-})
-
-describe('formatTenths', () => {
-    it.each([
-        [0, '0.0'],
-        [5, '0.5'],
-        [250, '25.0'],
-        [1000, '100.0'],
-        [333, '33.3'],
-    ])('%i reads %s', (tenths, text) => {
-        expect(formatTenths(tenths)).toBe(text)
     })
 })
 

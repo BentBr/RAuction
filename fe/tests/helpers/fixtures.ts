@@ -14,6 +14,7 @@ import type {
     RulesetItem,
     RulesetItemDetail,
     RulesetMarket,
+    SaleFees,
     SalesPoint,
     Scan,
     Tooltip,
@@ -139,7 +140,24 @@ export function variant(key: string, price: number | null, label: ItemVariant['v
     }
 }
 
-/** One faction of an item page: its house, the figures over its variants and the variants. */
+/**
+ * The fees of selling one unit at `price` copper: the house keeps `cutBps` of it, rounded down; nothing
+ * to cut when the faction lists nothing (`null`). The deposit is 1s 20c at a rate of 20 %.
+ */
+export function saleFees(price: number | null, overrides: Partial<SaleFees> = {}): SaleFees {
+    const cutBps = overrides.cut_bps ?? 500
+    const cut = price === null ? null : Math.floor((price * cutBps) / 10000)
+    return {
+        cut_bps: cutBps,
+        cut,
+        net_price: price === null || cut === null ? null : price - cut,
+        deposit_bps: 2000,
+        deposit: 120,
+        ...overrides,
+    }
+}
+
+/** One faction of an item page: its house, the figures over its variants, the fees and the variants. */
 export function factionDetail(
     price: number | null,
     variants: ItemVariant[] = [variant('', price)],
@@ -150,6 +168,7 @@ export function factionDetail(
         min_price: price,
         quantity: price === null ? 0 : 12,
         estimated_sold_per_day: price === null ? 0 : 3,
+        fees: saleFees(price),
         variants,
         ...overrides,
     }
@@ -218,6 +237,10 @@ export function rulesetDeal(id: number, overrides: Partial<RulesetDeal> = {}): R
         expected_profit: 9000,
         reference_price: 10000,
         suggested_price: 9500,
+        net_price: 9025,
+        cut: 1900,
+        discount_bps: 2105,
+        deposit: 240,
         estimated_sold_per_day: 40,
         days: 9,
         capped_by_cost: false,

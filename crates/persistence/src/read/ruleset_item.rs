@@ -3,7 +3,7 @@
 use rauction_domain::views::{
     FactionFigures, ItemRow, PerFaction, RulesetItemDetail, RulesetItemRow,
 };
-use rauction_domain::{HouseId, ItemId};
+use rauction_domain::{Copper, HouseId, ItemId, TOOLTIP_SHAPE};
 use time::Date;
 
 use super::items::{item_row, item_variants};
@@ -17,6 +17,7 @@ use crate::pool::Db;
 /// The figures and variants are those of [`item_row`] and [`item_variants`] for each house, so
 /// a catalogue item nobody sells has no price and one priceless variant everywhere. The item is
 /// known when any of the ruleset's houses knows it; `None` for an unknown item or ruleset.
+/// `vendor_price` is what a vendor pays for one unit ([`vendor_price`]).
 ///
 /// # Errors
 /// [`PersistenceError::Sqlx`] on database failure.
@@ -65,7 +66,26 @@ pub async fn ruleset_item(
         factions: figures,
     };
     let variants = found.map(|_, (_, variants)| variants.clone());
-    Ok(Some(RulesetItemDetail { row, variants }))
+    let vendor_price = vendor_price(db, item).await?;
+    Ok(Some(RulesetItemDetail { row, variants, vendor_price }))
+}
+
+/// What a vendor pays for one unit of `item`: the sell price of its stored tooltip.
+///
+/// `None` when it is not known (never looked up, looked up without a tooltip, or a stored body
+/// of an older shape); 0 when the tooltip has no sell price, so vendors do not buy the item.
+///
+/// # Errors
+/// [`PersistenceError::Sqlx`] on database failure.
+pub async fn vendor_price(db: &Db, item: ItemId) -> Result<Option<Copper>, PersistenceError> {
+    let price = sqlx::query_scalar!(
+        "SELECT item_vendor_price(t, $2) FROM item_tooltips t WHERE t.item_id = $1",
+        item.0,
+        TOOLTIP_SHAPE,
+    )
+    .fetch_optional(&**db)
+    .await?;
+    Ok(price.flatten().map(Copper))
 }
 
 /// The item row and variants in one faction's house; nothing without a house.

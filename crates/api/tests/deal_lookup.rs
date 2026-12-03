@@ -88,8 +88,8 @@ async fn a_deal_carries_the_usual_price_and_the_suggested_price() {
 
     assert_eq!(
         rows(&body),
-        [(0, 1, "b:5", 1000, 4500), (0, 2, "", 1000, 3500), (0, 1, "", 899, 2540)],
-        "10 x 950 - 5000; 10 x 950 - 6000; under the 900 listing 10 x 854 - 6000: {body}"
+        [(0, 1, "b:5", 1000, 4500), (0, 2, "", 1000, 3500), (0, 1, "", 899, 2550)],
+        "10 x 950 - 5000; 10 x 950 - 6000; under the 900 listing 10 x 855 - 6000: {body}"
     );
     let capped = &body["data"][2];
     assert_eq!(
@@ -107,14 +107,14 @@ async fn item_id_keeps_the_deals_of_that_item_in_every_variant() {
     let one = ok(&state, &format!("{MARKET}?item_id=1")).await;
     assert_eq!(
         rows(&one),
-        [(0, 1, "b:5", 1000, 4500), (0, 1, "", 899, 2540)],
+        [(0, 1, "b:5", 1000, 4500), (0, 1, "", 899, 2550)],
         "both variants: {one}"
     );
     assert_eq!(one["meta"], json!({"page": 1, "size": 50, "total": 2}), "the total is the item's");
     let two = ok(&state, &format!("{MARKET}?item_id=2")).await;
     assert_eq!(rows(&two), [(0, 2, "", 1000, 3500)], "{two}");
     let paged = ok(&state, &format!("{MARKET}?item_id=1&size=1&page=2")).await;
-    assert_eq!(rows(&paged), [(0, 1, "", 899, 2540)], "the second variant: {paged}");
+    assert_eq!(rows(&paged), [(0, 1, "", 899, 2550)], "the second variant: {paged}");
     assert_eq!(paged["meta"], json!({"page": 2, "size": 1, "total": 2}), "paging");
     assert!(one["settings"]["applied"].get("item_id").is_none(), "not a setting: {one}");
     db.teardown().await;
@@ -139,7 +139,7 @@ async fn the_ruleset_route_finds_the_item_in_every_requested_house() {
     let all = ok(&state, &format!("{RULESET}?item_id=1")).await;
     assert_eq!(
         rows(&all),
-        [(110, 1, "b:5", 1000, 4500), (110, 1, "", 899, 2540), (113, 1, "", 1000, 2500)],
+        [(110, 1, "b:5", 1000, 4500), (110, 1, "", 899, 2550), (113, 1, "", 1000, 2500)],
         "the Alliance variants and the Horde listing (10 x 950 - 7000): {all}"
     );
     assert_eq!(all["meta"]["total"], 3, "total");

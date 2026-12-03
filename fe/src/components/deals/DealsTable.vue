@@ -8,12 +8,16 @@ import FactionChip from '@/components/common/FactionChip.vue'
 import MoneyText from '@/components/common/MoneyText.vue'
 import ItemName from '@/components/items/ItemName.vue'
 import { PAGE_SIZES, usePagination } from '@/composables/usePagination'
-import { NO_VALUE } from '@/utils/duration'
-import { discountTenths, formatTenths } from '@/utils/dealSettings'
 import { formatCount } from '@/utils/number'
+import { bpsAsPercent } from '@/utils/percent'
 import { ITEM_COLUMN_MIN_WIDTH } from '@/utils/tableLayout'
 
-/** One page of suggested buys in the order the server ranks them (best first), with the page totals below. */
+/**
+ * One page of suggested buys in the order the server ranks them (best first), with the page totals
+ * below. Next to the suggested price stands what the seller receives of it after the auction house
+ * cut; the discount is the server's, measured after that cut; the deposit for posting the units has
+ * its own column and is no part of the profit.
+ */
 const props = defineProps<{ deals: RulesetDeal[]; total: number }>()
 const { t } = useI18n()
 const { page, size, setPage, setSize } = usePagination()
@@ -26,19 +30,16 @@ const headers = computed(() => [
     { key: 'cost', title: t('deals.columns.cost'), sortable: false },
     { key: 'reference_price', title: t('deals.columns.usual'), sortable: false },
     { key: 'suggested_price', title: t('deals.columns.suggested'), sortable: false },
+    { key: 'net_price', title: t('deals.columns.afterCut'), sortable: false },
     { key: 'expected_profit', title: t('deals.columns.profit'), sortable: false },
     { key: 'discount', title: t('deals.columns.discount'), sortable: false, align: 'end' as const },
+    { key: 'deposit', title: t('deals.columns.deposit'), sortable: false },
     { key: 'estimated_sold_per_day', title: t('deals.columns.sold'), sortable: false, align: 'end' as const },
     { key: 'days', title: t('deals.columns.days'), sortable: false, align: 'end' as const },
 ])
 
 const totalCost = computed(() => props.deals.reduce((sum, deal) => sum + deal.cost, 0))
 const totalProfit = computed(() => props.deals.reduce((sum, deal) => sum + deal.expected_profit, 0))
-
-function discountText(deal: RulesetDeal): string {
-    const tenths = discountTenths(deal.buy_up_to, deal.reference_price)
-    return tenths === null ? NO_VALUE : t('deals.percent', { value: formatTenths(tenths) })
-}
 
 /** One row per item, variant and house. */
 function rowKey(deal: RulesetDeal): string {
@@ -100,11 +101,17 @@ function rowKey(deal: RulesetDeal): string {
         <template #item.suggested_price="{ item }">
             <MoneyText :copper="item.suggested_price" />
         </template>
+        <template #item.net_price="{ item }">
+            <MoneyText :copper="item.net_price" />
+        </template>
         <template #item.expected_profit="{ item }">
             <MoneyText :copper="item.expected_profit" class="deal-profit font-weight-bold" />
         </template>
         <template #item.discount="{ item }">
-            <span class="tabular nowrap">{{ discountText(item) }}</span>
+            <span class="tabular nowrap">{{ t('deals.percent', { value: bpsAsPercent(item.discount_bps) }) }}</span>
+        </template>
+        <template #item.deposit="{ item }">
+            <MoneyText :copper="item.deposit" />
         </template>
         <template #item.estimated_sold_per_day="{ item }">
             <span class="tabular">{{ formatCount(item.estimated_sold_per_day) }}</span>

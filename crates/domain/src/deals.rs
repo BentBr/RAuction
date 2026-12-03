@@ -4,6 +4,7 @@
 
 use std::cmp::Ordering;
 
+use crate::fees::{self, DepositRate};
 use crate::{Bps, Copper, Faction, ItemId, Variant};
 
 /// Tunable thresholds for [`score`].
@@ -14,7 +15,10 @@ pub struct DealParams {
     pub min_sold_per_day: u32,
     pub min_discount: Bps,
     pub max_share: Bps,
+    /// The share of a sale the market's house keeps.
     pub ah_cut: Bps,
+    /// The deposit rate of the market's house, for the deposit a deal reports.
+    pub deposit_rate: DepositRate,
     pub filter: DealFilter,
 }
 
@@ -65,6 +69,9 @@ pub struct DealInput {
     /// The lowest listed unit price above the discount threshold (so above every entry of
     /// `cheapest`), `None` when nothing is listed there.
     pub next_price: Option<Copper>,
+    /// What a vendor pays for one unit: `None` when it is not known, 0 for an item vendors do
+    /// not buy.
+    pub vendor_price: Option<Copper>,
 }
 
 /// A suggested buy.
@@ -75,7 +82,8 @@ pub struct Deal {
     pub buy_up_to: Copper,
     pub quantity: u32,
     pub cost: Copper,
-    /// `quantity` times the suggested price after the auction house cut, minus the cost.
+    /// `quantity` times the net price, minus the cost. The deposit is not subtracted: it
+    /// comes back when the auction sells.
     pub expected_profit: Copper,
     /// The usual price: the median of the daily median estimated sold prices (each day's median
     /// weighted by the units sold).
@@ -83,6 +91,17 @@ pub struct Deal {
     /// The unit price to list the bought units for: the usual price, or one copper below the
     /// cheapest listing priced above `buy_up_to` when that is lower.
     pub suggested_price: Copper,
+    /// What the seller receives for one unit sold at the suggested price: the price minus the
+    /// auction house cut.
+    pub net_price: Copper,
+    /// What the house keeps when the whole quantity sells at the suggested price: `quantity`
+    /// times the cut of one unit.
+    pub cut: Copper,
+    /// How far `buy_up_to` is below the usual price after the cut, rounded down.
+    pub discount: Bps,
+    /// The deposit for posting the whole quantity as one auction; `None` when the item's
+    /// vendor price is not known. Returned on a sale, lost when the auction expires.
+    pub deposit: Option<Copper>,
     pub sold_per_day: u32,
     pub days: u16,
     /// The quantity was reduced to stay within the maximum cost.
@@ -95,8 +114,9 @@ pub struct Deal {
 ///
 /// A reference price or a listed unit price of zero or below is bad data, never a deal.
 ///
-/// Walks `cheapest` (unit price ascending) while the price is at or below
-/// `reference - min_discount`, taking units until the cap
+/// The discount is measured against what a seller receives: with `net` the reference price
+/// after the auction house cut, walks `cheapest` (unit price ascending) while the price is at
+/// or below `net - min_discount`, taking units until the cap
 /// `floor(sold_per_day * max_share)` is reached. With a `max_cost` the units are also limited
 /// to the cheapest ones whose total fits it (the deal is flagged `capped_by_cost` when that
 /// removed units; none fitting is no deal), and cost and profit are those of the reduced
@@ -107,8 +127,9 @@ pub struct Deal {
 /// copper below the cheapest listing priced above `buy_up_to` (among `cheapest` and
 /// `next_price`) when that is lower. Units a cap left at the price `buy_up_to` itself do not
 /// count: they are expected to sell with the item's daily sales. The profit is the quantity times the
-/// suggested price after the auction house cut, minus the cost. A suggested price that is not
-/// above `buy_up_to` is no deal.
+/// suggested price after the auction house cut (the cut of one unit, rounded down), minus the
+/// cost. A suggested price that is not above `buy_up_to` is no deal. The deposit of the
+/// posting is reported, not subtracted: it comes back when the auction sells.
 #[must_use]
 pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
     if params.filter.item_id.is_some_and(|only| only != input.item_id) {
@@ -123,10 +144,8 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
     if input.reference_price.0 <= 0 || input.cheapest.iter().any(|&(price, _)| price.0 <= 0) {
         return None;
     }
-    let threshold = input
-        .reference_price
-        .0
-        .checked_sub(input.reference_price.apply_bps(params.min_discount).0)?;
+    let net_reference = fees::net_price(input.reference_price, params.ah_cut)?;
+    let threshold = net_reference.0.checked_sub(net_reference.apply_bps(params.min_discount).0)?;
     let taken = take_cheapest(
         &input.cheapest,
         threshold,
@@ -144,12 +163,16 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
     if suggested_price <= price {
         return None;
     }
-    let net_unit =
-        suggested_price.apply_bps(Bps::new(Bps::FULL.checked_sub(params.ah_cut.get())?)?);
-    let profit = net_unit.0.checked_mul(i64::from(quantity))?.checked_sub(cost)?;
+    let unit_cut = fees::cut(suggested_price, params.ah_cut)?;
+    let net_price = fees::net_price(suggested_price, params.ah_cut)?;
+    let profit = net_price.0.checked_mul(i64::from(quantity))?.checked_sub(cost)?;
     if profit <= 0 {
         return None;
     }
+    let deposit = match input.vendor_price {
+        Some(vendor) => Some(fees::deposit(vendor, quantity, params.deposit_rate)?),
+        None => None,
+    };
     Some(Deal {
         item_id: input.item_id,
         variant: input.variant.clone(),
@@ -159,6 +182,10 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
         expected_profit: Copper(profit),
         reference_price: input.reference_price,
         suggested_price,
+        net_price,
+        cut: Copper(unit_cut.0.checked_mul(i64::from(quantity))?),
+        discount: discount(net_reference, price)?,
+        deposit,
         sold_per_day: input.sold_per_day,
         days: input.days,
         capped_by_cost,
@@ -180,6 +207,15 @@ fn suggested_price(input: &DealInput, buy_up_to: Copper) -> Option<Copper> {
         Some(Copper(price)) => Some(input.reference_price.min(Copper(price.checked_sub(1)?))),
         None => Some(input.reference_price),
     }
+}
+
+/// How far `price` is below `net_reference`, rounded down to the basis point; `None` when the
+/// price is above it, the reference is not positive, or on overflow.
+fn discount(net_reference: Copper, price: Copper) -> Option<Bps> {
+    let below = i128::from(net_reference.0.checked_sub(price.0)?);
+    let share =
+        below.checked_mul(i128::from(Bps::FULL))?.checked_div(i128::from(net_reference.0))?;
+    Bps::new(u32::try_from(share).ok()?)
 }
 
 /// `floor(sold_per_day * max_share / 10_000)`.
@@ -270,6 +306,7 @@ mod tests {
             min_discount: Bps::new(2500).unwrap(),
             max_share: Bps::new(2000).unwrap(),
             ah_cut: Bps::new(500).unwrap(),
+            deposit_rate: DepositRate::new(2000).unwrap(),
             filter: DealFilter::default(),
         }
     }
@@ -296,6 +333,7 @@ mod tests {
             sold_per_day: 50,
             cheapest: vec![(Copper(600), 10), (Copper(700), 10), (Copper(760), 5)],
             next_price: None,
+            vendor_price: None,
         }
     }
 
@@ -331,6 +369,10 @@ mod tests {
             expected_profit: Copper(profit),
             reference_price: Copper(1),
             suggested_price: Copper(1),
+            net_price: Copper(1),
+            cut: Copper(0),
+            discount: Bps::new(0).unwrap(),
+            deposit: None,
             sold_per_day: 1,
             days: 1,
             capped_by_cost: false,
@@ -357,8 +399,8 @@ mod tests {
         let d = score(&base(), &params()).unwrap();
         assert_eq!(
             (d.quantity, d.buy_up_to, d.cost, d.expected_profit),
-            (10, Copper(600), Copper(6000), Copper(640)),
-            "10 units at 600, listed at 699 under the 700 listing: 10 * 664 - 6000"
+            (10, Copper(600), Copper(6000), Copper(650)),
+            "10 units at 600, listed at 699 under the 700 listing: 10 * (699 - 34) - 6000"
         );
     }
 
@@ -384,12 +426,13 @@ mod tests {
 
     #[test]
     fn not_cheap_enough_is_none() {
-        assert!(score(&with_cheapest(vec![(Copper(751), 10)]), &params()).is_none(), "751 > 750");
+        // The usual price of 1000 nets 950 after the 5 % cut; 25 % below that is 713.
+        assert!(score(&with_cheapest(vec![(Copper(714), 10)]), &params()).is_none(), "714 > 713");
     }
 
     #[test]
     fn threshold_boundary_is_inclusive() {
-        assert!(score(&with_cheapest(vec![(Copper(750), 10)]), &params()).is_some(), "750 ok");
+        assert!(score(&with_cheapest(vec![(Copper(713), 10)]), &params()).is_some(), "713 ok");
     }
 
     #[test]
@@ -483,8 +526,8 @@ mod tests {
         let d = score(&wide(), &capped(9499)).unwrap();
         assert_eq!(
             (d.quantity, d.cost, d.buy_up_to, d.expected_profit),
-            (14, Copper(8800), Copper(700), Copper(1294)),
-            "10 at 600 and 4 at 700, listed at 759: 14 * 721 - 8800"
+            (14, Copper(8800), Copper(700), Copper(1308)),
+            "10 at 600 and 4 at 700, listed at 759: 14 * (759 - 37) - 8800"
         );
         assert!(d.capped_by_cost);
     }
@@ -494,8 +537,8 @@ mod tests {
         let d = score(&wide(), &capped(5999)).unwrap();
         assert_eq!(
             (d.quantity, d.cost, d.buy_up_to, d.expected_profit),
-            (9, Copper(5400), Copper(600), Copper(576)),
-            "9 x 600 is 5400, a tenth unit would make 6000; listed at 699: 9 * 664 - 5400"
+            (9, Copper(5400), Copper(600), Copper(585)),
+            "9 x 600 is 5400, a tenth unit would make 6000; listed at 699: 9 * 665 - 5400"
         );
         assert!(d.capped_by_cost);
     }
@@ -636,11 +679,11 @@ mod tests {
         let input = DealInput { next_price: Some(Copper(900)), ..alone() };
         assert_eq!(
             priced(&input, &params()),
-            Some((600, 899, 2540)),
-            "one copper under the 900 listing: 10 * floor(899 * 95 %) - 6000"
+            Some((600, 899, 2550)),
+            "one copper under the 900 listing: 10 * (899 - 44) - 6000"
         );
         let at_usual = DealInput { next_price: Some(Copper(1000)), ..alone() };
-        assert_eq!(priced(&at_usual, &params()), Some((600, 999, 3490)), "under an equal one too");
+        assert_eq!(priced(&at_usual, &params()), Some((600, 999, 3500)), "under an equal one too");
     }
 
     #[test]
@@ -666,12 +709,12 @@ mod tests {
     #[test]
     fn a_cheap_level_the_share_cap_left_untouched_is_the_competitor() {
         // The cap of 10 units ends the purchase at 600; the 700 level is cheap but stays.
-        assert_eq!(priced(&base(), &params()), Some((600, 699, 640)), "10 * 664 - 6000");
+        assert_eq!(priced(&base(), &params()), Some((600, 699, 650)), "10 * 665 - 6000");
         // A cap of 15 ends inside the 700 level: the next price above 700 competes.
         assert_eq!(
             priced(&wide(), &params()),
-            Some((700, 759, 1315)),
-            "listed under 760: 15 * 721 - 9500"
+            Some((700, 759, 1330)),
+            "listed under 760: 15 * 722 - 9500"
         );
     }
 
@@ -686,9 +729,9 @@ mod tests {
     #[test]
     fn a_suggested_price_that_does_not_pay_is_no_deal() {
         let next = |price| DealInput { next_price: Some(Copper(price)), ..alone() };
-        // 10 * floor(633 * 95 %) = 6010 pays 10; 632 nets 600 a unit, exactly the cost.
-        assert_eq!(priced(&next(634), &params()), Some((600, 633, 10)), "just pays");
-        assert!(score(&next(633), &params()).is_none(), "listed at 632 the profit is 0");
+        // 632 keeps a cut of 31 and nets 601: 10 * 601 pays 10; 631 nets 600, exactly the cost.
+        assert_eq!(priced(&next(633), &params()), Some((600, 632, 10)), "just pays");
+        assert!(score(&next(632), &params()).is_none(), "listed at 631 the profit is 0");
         assert!(score(&next(601), &params()).is_none(), "listed at the buy price");
     }
 
@@ -730,6 +773,91 @@ mod tests {
         );
         let lowest = DealInput { next_price: Some(Copper(i64::MIN)), ..alone() };
         assert_eq!(priced(&lowest, &params()), Some((600, 1000, 3500)), "never subtracted from");
+    }
+
+    fn neutral() -> DealParams {
+        DealParams {
+            ah_cut: Bps::new(1500).unwrap(),
+            deposit_rate: DepositRate::new(10_000).unwrap(),
+            ..params()
+        }
+    }
+
+    #[test]
+    fn the_discount_is_measured_against_the_usual_price_after_the_cut() {
+        let at = |price| with_cheapest(vec![(Copper(price), 10)]);
+        // 1000 nets 850 after the neutral cut of 15 %; 25 % below that is floor(637.5).
+        assert!(score(&at(638), &neutral()).is_some(), "638 is at the neutral threshold");
+        assert!(score(&at(639), &neutral()).is_none(), "639 is above it");
+        assert!(score(&at(639), &params()).is_some(), "at a 5 % cut 639 is cheap");
+        let no_cut = DealParams { ah_cut: Bps::new(0).unwrap(), ..params() };
+        assert!(score(&at(750), &no_cut).is_some(), "without a cut the threshold is 750");
+        assert!(score(&at(751), &no_cut).is_none(), "751 is above it");
+    }
+
+    fn fees_of(deal: &Deal) -> (i64, i64, u32, Option<i64>) {
+        (deal.net_price.0, deal.cut.0, deal.discount.get(), deal.deposit.map(|d| d.0))
+    }
+
+    #[test]
+    fn a_deal_reports_the_net_price_the_cut_and_the_discount() {
+        let d = score(&base(), &params()).unwrap();
+        assert_eq!(
+            fees_of(&d),
+            (665, 340, 3684, None),
+            "699 keeps 34 a unit, 340 for 10; 600 is floor(36.84 %) below the net 950"
+        );
+        assert_eq!(d.expected_profit, Copper(10 * 665 - 6000), "the profit uses the net price");
+        let n = score(&alone(), &neutral()).unwrap();
+        assert_eq!(
+            (fees_of(&n), n.expected_profit),
+            ((850, 1500, 2941, None), Copper(2500)),
+            "neutral: 1000 keeps 150 a unit; 600 is floor(29.41 %) below the net 850"
+        );
+    }
+
+    #[test]
+    fn the_cut_of_each_unit_rounds_down_in_the_sellers_favour() {
+        // 5 % of 10 copper is half a copper: nothing is kept, the seller receives all 10.
+        let input =
+            DealInput { reference_price: Copper(10), ..with_cheapest(vec![(Copper(5), 10)]) };
+        let d = score(&input, &params()).unwrap();
+        assert_eq!(
+            (d.suggested_price, d.net_price, d.cut, d.expected_profit),
+            (Copper(10), Copper(10), Copper(0), Copper(50)),
+            "10 * 10 - 50"
+        );
+    }
+
+    #[test]
+    fn the_deposit_is_reported_for_the_whole_quantity_and_not_subtracted() {
+        let vendor = |price| DealInput { vendor_price: Some(Copper(price)), ..base() };
+        let known = score(&vendor(25), &params()).unwrap();
+        assert_eq!(known.deposit, Some(Copper(50)), "20 % of 10 x 25");
+        assert_eq!(known.expected_profit, Copper(650), "the same profit as without a deposit");
+        assert_eq!(
+            score(&vendor(25), &neutral()).map(|d| d.deposit),
+            None,
+            "listed at 699 the neutral cut leaves no profit"
+        );
+        let alone_neutral = DealInput { vendor_price: Some(Copper(25)), ..alone() };
+        assert_eq!(
+            score(&alone_neutral, &neutral()).unwrap().deposit,
+            Some(Copper(250)),
+            "100 % of 10 x 25"
+        );
+        assert_eq!(
+            score(&vendor(0), &params()).unwrap().deposit,
+            Some(Copper(1)),
+            "an item vendors do not buy pays the minimum"
+        );
+        assert_eq!(score(&base(), &params()).unwrap().deposit, None, "unknown vendor price");
+    }
+
+    #[test]
+    fn a_deposit_that_overflows_is_no_deal_not_a_panic() {
+        let input = DealInput { vendor_price: Some(Copper(i64::MAX)), ..base() };
+        assert!(score(&input, &params()).is_none(), "10 x i64::MAX does not fit");
     }
 
     #[test]

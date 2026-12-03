@@ -28,7 +28,9 @@ envelope!(
 /// object next to `data` and `meta` has the five thresholds actually used (`applied`) and the
 /// server `defaults`; the auction house cut is not part of it. Each house is scored
 /// with its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for
-/// Alliance and Horde, so neutral profits are lower for the same prices. Sold figures
+/// Alliance and Horde, so neutral profits are lower for the same prices and a listing must be
+/// cheaper there to count as a discount; the reported `deposit` uses the house's own rate
+/// (`AH_DEPOSIT_NEUTRAL_BPS` or `AH_DEPOSIT_BPS`). Sold figures
 /// and profits are estimates. Each market's result comes from the per-market cache (until
 /// the market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs
 /// days of history.
@@ -78,8 +80,8 @@ pub async fn list_ruleset_deals(
             RulesetDealDto::new(*faction, *house, deal, label_of(&labels, deal))
         })
         .collect();
-    // The cut differs per house but is not part of the settings, so any faction's parameters
-    // give the same thresholds.
+    // The cut and the deposit rate differ per house but are not part of the settings, so any
+    // faction's parameters give the same thresholds.
     let applied = request.deals.params(&state.deals, None)?;
     Ok(SettingsResponse {
         data: rows,

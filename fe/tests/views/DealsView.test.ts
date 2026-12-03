@@ -4,8 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import type { RulesetDeal } from '@/api/types'
 
-import { NO_VALUE } from '@/utils/duration'
-
 import { rulesetDeal } from '../helpers/fixtures'
 import {
     dealCalls as dealCallsOf,
@@ -52,6 +50,11 @@ describe('DealsView', () => {
         expect(dealCalls()[0]?.params.path.key).toBe('pvp')
         expect(lastQuery()).toEqual({ page: 1, size: 50 })
         expect(wrapper.text()).toContain('A suggested buy is a listing priced clearly below')
+        expect(wrapper.text()).toContain(
+            'Expected profit and discount are after the auction house cut (5 % of a sale, 15 % at Blackwater, unless this site is set up otherwise).',
+        )
+        expect(wrapper.text()).toContain('is not subtracted, because it is returned when the units sell')
+        expect(wrapper.text()).toContain('measured from player data, not published by Blizzard')
         const rows = wrapper.findAll('tbody tr')
         expect(rows).toHaveLength(2)
         const first = rows[0]?.text() ?? ''
@@ -60,7 +63,7 @@ describe('DealsView', () => {
         expect(first).toContain('75s 0c')
         expect(first).toContain('2g 80s 0c')
         expect(first).toContain('1g 0s 0c')
-        expect(first).toContain('25.0 %')
+        expect(first).toContain('21.1 %')
         expect(first).toContain('40')
         expect(rows[1]?.text()).toContain('Blackwater')
         expect(rows[0]?.find('.deal-profit').exists()).toBe(true)
@@ -167,10 +170,42 @@ describe('DealsView', () => {
         expect(wrapper.findAll('tbody tr')).toHaveLength(0)
     })
 
-    it('shows the shared dash for a discount without a usable reference price', async () => {
-        respond([rulesetDeal(1, { reference_price: 0 })])
+    it('shows what the seller receives after the cut next to the suggested price, and the deposit', async () => {
+        respond([rulesetDeal(1, { suggested_price: 9500, net_price: 9025, deposit: 240 })])
         const { wrapper } = await mountDeals()
-        expect(wrapper.findAll('tbody td').some((cell) => cell.text() === NO_VALUE)).toBe(true)
+        const headers = wrapper.findAll('thead th').map((cell) => cell.text())
+        const suggested = headers.indexOf('Suggested price')
+        const deposit = headers.indexOf('Deposit')
+        expect(headers[suggested + 1]).toBe('After cut')
+        const cells = wrapper.findAll('tbody tr td').map((cell) => cell.text().replace(/\s+/g, ' '))
+        expect(cells[suggested + 1]).toBe('90s 25c')
+        expect(cells[deposit]).toBe('2s 40c')
+    })
+
+    it('shows a dash for the deposit of an item whose vendor price is not known', async () => {
+        respond([rulesetDeal(1, { deposit: null })])
+        const { wrapper } = await mountDeals()
+        const deposit = wrapper.findAll('thead th').findIndex((cell) => cell.text() === 'Deposit')
+        expect(wrapper.findAll('tbody tr td')[deposit]?.text()).toBe('—')
+    })
+
+    it.each([
+        [1234, '12.3 %'],
+        [2500, '25 %'],
+        [0, '0 %'],
+    ])('shows the discount after the cut as the server reports it: %i basis points', async (bps, text) => {
+        // A buy price and a usual price that would give 25 % before the cut.
+        respond([rulesetDeal(1, { buy_up_to: 7500, reference_price: 10000, discount_bps: bps })])
+        const { wrapper } = await mountDeals()
+        const discount = wrapper.findAll('thead th').findIndex((cell) => cell.text() === 'Discount')
+        expect(wrapper.findAll('tbody tr td')[discount]?.text()).toBe(text)
+    })
+
+    it('says at the minimum discount that it is measured after the cut', async () => {
+        respond([])
+        const { wrapper } = await mountDeals()
+        expect(wrapper.text()).toContain('Minimum discount after the cut (%)')
+        expect(wrapper.text()).toContain('below the usual price after the auction house cut')
     })
 
     it('says there are no rows on this page, not that there are no deals, for a page past the end', async () => {

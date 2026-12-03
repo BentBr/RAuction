@@ -37,8 +37,9 @@ use time::Duration;
 
 const ALLIANCE: &str = "/api/v1/markets/110/deals";
 const NEUTRAL: &str = "/api/v1/markets/116/deals";
-/// Looser than the default 25 % so that the 900 listing of item 2 counts as cheap.
-const LOOSE: &str = "min_discount_bps=1000";
+/// Looser than the default 25 % so that the 900 listing of item 2 counts as cheap against the
+/// 950 the usual price nets in a faction house, but not against the 850 of the neutral house.
+const LOOSE: &str = "min_discount_bps=500";
 
 /// Items 1 and 2 have 14 days at a median of 1000 and 50 sold a day in the Alliance and the
 /// neutral house of `PvP`. Item 1 is listed at 600 x10, item 2 at 900 x4; nothing else is
@@ -90,6 +91,8 @@ async fn a_deal_that_pays_at_5_percent_but_not_at_15_percent_is_only_in_the_fact
 
     assert_eq!(profits(&alliance), [(1, 3500), (2, 200)], "4 x (950 - 900): {alliance}");
     assert_eq!(profits(&neutral), [(1, 2500)], "850 is below the 900 price: {neutral}");
+    let strict = ok(&state, ALLIANCE).await;
+    assert_eq!(profits(&strict), [(1, 3500)], "at 25 % below 950 the 900 listing is not cheap");
     db.teardown().await;
 }
 

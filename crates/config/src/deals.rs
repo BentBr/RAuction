@@ -1,4 +1,5 @@
-//! Deal scoring thresholds. Ratios are integer basis points (10000 = 100 %).
+//! Deal scoring thresholds and the auction house fees. Ratios are integer basis points
+//! (10000 = 100 %).
 
 use std::collections::HashMap;
 
@@ -26,7 +27,17 @@ pub struct DealSettings {
     /// Cut of the neutral (Blackwater) houses.
     #[serde(rename = "ah_cut_neutral_bps", default = "default_ah_cut_neutral")]
     pub ah_cut_neutral_bps: u32,
+    /// Deposit of Alliance and Horde houses (and of a market without a faction): the share of
+    /// a posting's vendor value paid when posting. The default is an 8 hour auction.
+    #[serde(rename = "ah_deposit_bps", default = "default_ah_deposit")]
+    pub ah_deposit_bps: u32,
+    /// Deposit of the neutral (Blackwater) houses.
+    #[serde(rename = "ah_deposit_neutral_bps", default = "default_ah_deposit_neutral")]
+    pub ah_deposit_neutral_bps: u32,
 }
+
+/// The highest deposit rate in basis points: 300 %, a 24 hour auction in a neutral house.
+const DEPOSIT_BPS_MAX: u32 = 30_000;
 
 /// The longest deal window: the daily rows behind it are kept at least this long.
 const MAX_DEAL_DAYS: u16 = 30;
@@ -52,18 +63,24 @@ const fn default_ah_cut() -> u32 {
 const fn default_ah_cut_neutral() -> u32 {
     1500
 }
+const fn default_ah_deposit() -> u32 {
+    2000
+}
+const fn default_ah_deposit_neutral() -> u32 {
+    10_000
+}
 
 impl DealSettings {
     /// # Errors
     /// Returns an error on unparsable values, day counts of zero or above 30, a minimum above
-    /// the window, or basis points above 10000.
+    /// the window, basis points above 10000 or a deposit rate above 30000.
     pub fn from_env() -> Result<Self, ConfigError> {
         Self::validated(load_env()?)
     }
 
     /// # Errors
     /// Returns an error on unparsable values, day counts of zero or above 30, a minimum above
-    /// the window, or basis points above 10000.
+    /// the window, basis points above 10000 or a deposit rate above 30000.
     pub fn from_map(map: &HashMap<String, String>) -> Result<Self, ConfigError> {
         Self::validated(load_map(map)?)
     }
@@ -89,6 +106,16 @@ impl DealSettings {
         require_bps("DEALS_MAX_SHARE_BPS", self.max_share_bps)?;
         require_bps("AH_CUT_BPS", self.ah_cut_bps)?;
         require_bps("AH_CUT_NEUTRAL_BPS", self.ah_cut_neutral_bps)?;
+        for (name, rate) in [
+            ("AH_DEPOSIT_BPS", self.ah_deposit_bps),
+            ("AH_DEPOSIT_NEUTRAL_BPS", self.ah_deposit_neutral_bps),
+        ] {
+            if rate > DEPOSIT_BPS_MAX {
+                return Err(ConfigError::Validation(format!(
+                    "{name} must be at most {DEPOSIT_BPS_MAX}"
+                )));
+            }
+        }
         Ok(self)
     }
 }
@@ -104,6 +131,44 @@ mod tests {
         assert_eq!((d.window_days, d.min_days, d.min_sold_per_day), (14, 5, 20));
         assert_eq!((d.min_discount_bps, d.max_share_bps, d.ah_cut_bps), (2500, 2000, 500));
         assert_eq!(d.ah_cut_neutral_bps, 1500, "neutral houses take 15 %");
+    }
+
+    #[test]
+    fn the_deposit_defaults_to_an_8_hour_auction() {
+        let d = DealSettings::from_map(&HashMap::new()).unwrap();
+        assert_eq!(
+            (d.ah_deposit_bps, d.ah_deposit_neutral_bps),
+            (2000, 10_000),
+            "20 % at Alliance and Horde, 100 % at the neutral house"
+        );
+    }
+
+    #[test]
+    fn each_deposit_rate_can_be_overridden_up_to_300_percent() {
+        let m = test_map(&[("AH_DEPOSIT_BPS", "6000"), ("AH_DEPOSIT_NEUTRAL_BPS", "30000")]);
+        let d = DealSettings::from_map(&m).unwrap();
+        assert_eq!((d.ah_deposit_bps, d.ah_deposit_neutral_bps), (6000, 30_000), "24 hours");
+        let zero = test_map(&[("AH_DEPOSIT_BPS", "0"), ("AH_DEPOSIT_NEUTRAL_BPS", "0")]);
+        let free = DealSettings::from_map(&zero).unwrap();
+        assert_eq!((free.ah_deposit_bps, free.ah_deposit_neutral_bps), (0, 0), "zero is allowed");
+    }
+
+    #[test]
+    fn a_deposit_rate_above_30000_or_unparsable_is_rejected() {
+        for name in ["AH_DEPOSIT_BPS", "AH_DEPOSIT_NEUTRAL_BPS"] {
+            let m = test_map(&[(name, "30001")]);
+            assert!(
+                matches!(DealSettings::from_map(&m), Err(ConfigError::Validation(_))),
+                "{name} = 30001 accepted"
+            );
+            for raw in ["-1", "twenty"] {
+                let unparsable = test_map(&[(name, raw)]);
+                assert!(
+                    matches!(DealSettings::from_map(&unparsable), Err(ConfigError::Env(_))),
+                    "{name} = {raw} accepted"
+                );
+            }
+        }
     }
 
     #[test]

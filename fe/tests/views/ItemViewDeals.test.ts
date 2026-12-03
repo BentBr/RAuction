@@ -19,6 +19,8 @@ const HORDE_DEAL = rulesetDeal(42, {
     cost: 84046,
     reference_price: 2600,
     suggested_price: 2067,
+    net_price: 1964,
+    deposit: null,
     expected_profit: 311,
     estimated_sold_per_day: 215,
 })
@@ -47,14 +49,33 @@ describe('ItemView suggested buys', () => {
             'Total cost',
             'Usual price (est. sales)',
             'Suggested price',
+            'After cut',
             'Expected profit',
+            'Deposit',
             'Sold/day (estimated)',
         ])
         const rows = box.findAll('tbody tr')
         expect(rows).toHaveLength(2)
         const horde = rows[1]?.findAll('td').map((cell) => cell.text().replace(/\s+/g, ' ')) ?? []
         expect(horde[0]).toContain('Horde')
-        expect(horde.slice(1)).toEqual(['19s 99c', '43', '8g 40s 46c', '26s 0c', '20s 67c', '3s 11c', '215'])
+        expect(horde.slice(1)).toEqual([
+            '19s 99c',
+            '43',
+            '8g 40s 46c',
+            '26s 0c',
+            '20s 67c',
+            '19s 64c',
+            '3s 11c',
+            '—',
+            '215',
+        ])
+        const alliance = rows[0]?.findAll('td').map((cell) => cell.text().replace(/\s+/g, ' ')) ?? []
+        expect(alliance[6]).toBe('90s 25c')
+        expect(alliance[8]).toBe('2s 40c')
+        // Every cell names its column, which a narrow screen shows before the value.
+        expect(rows[1]?.findAll('td').map((cell) => cell.attributes('data-label'))).toEqual(
+            box.findAll('thead th').map((cell) => cell.text()),
+        )
     })
 
     it('asks for the deals of the item with the settings of the remembered deals search', async () => {
@@ -89,6 +110,22 @@ describe('ItemView suggested buys', () => {
         const rows = wrapper.get('.item-deals').findAll('tbody tr')
         expect(rows).toHaveLength(1)
         expect(rows[0]?.text()).toContain('Alliance')
+    })
+
+    it('shows the fees card with a row per faction, and the variant note only for an item with variants', async () => {
+        respond({ item: THREE })
+        const { wrapper } = await mountItem()
+        const fees = wrapper.get('.item-fees')
+        expect(fees.findAll('tbody tr')).toHaveLength(3)
+        expect(fees.get('tr[data-fees="horde"]').text()).toContain('9g 0s 0c')
+        expect(fees.text()).not.toContain('cheapest of all variants')
+        const several = rulesetItemDetail(42, {
+            alliance: factionDetail(500, [variant('', 900), variant('b:5', 500)]),
+            horde: factionDetail(700, [variant('', 700)], { house_id: HORDE }),
+        })
+        respond({ item: several })
+        const second = await mountItem()
+        expect(second.wrapper.get('.item-fees').text()).toContain('cheapest of all variants')
     })
 
     it.each([
