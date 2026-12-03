@@ -6,6 +6,11 @@ export default {
         notKnown: 'This item is not known in this ruleset.',
         backToList: 'Back to the item list',
         backToDeals: 'Back to the suggested buys',
+        deals: {
+            title: 'Suggested buy',
+            withSettings: 'With the settings of your suggested buys search. Sales are estimated.',
+            withDefaults: 'With the default settings of the suggested buys. Sales are estimated.',
+        },
         cheapest: 'Cheapest',
         noHouse: 'No data for this auction house yet.',
         notListed: 'Not listed',

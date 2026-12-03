@@ -32,6 +32,17 @@ describe('DealsView', () => {
         get.mockReset()
     })
 
+    it('shows the usual price from sales and the suggested price of each deal', async () => {
+        respond([rulesetDeal(1, { reference_price: 10000, suggested_price: 8999 })])
+        const { wrapper } = await mountDeals()
+        const headers = wrapper.findAll('thead th').map((cell) => cell.text())
+        const usual = headers.indexOf('Usual price (sold)')
+        expect(headers[usual + 1]).toBe('Suggested price')
+        const cells = wrapper.findAll('tbody tr td').map((cell) => cell.text().replace(/\s+/g, ' '))
+        expect(cells[usual]).toBe('1g 0s 0c')
+        expect(cells[usual + 1]).toBe('89s 99c')
+    })
+
     it('explains a suggested buy and lists the deals in server order with their figures', async () => {
         respond([
             rulesetDeal(1, { name: 'Thunderfury', quantity: 4, cost: 28000, expected_profit: 9000 }),

@@ -1,7 +1,7 @@
 export default {
     deals: {
         title: 'Suggested buys',
-        intro: "A suggested buy is a listing priced clearly below the item's usual price (the median of its daily median prices over the look-back window), for an item that sells often enough. The quantity is limited to a share of the daily sales so the units can be resold, and the expected profit is after the auction house cut. Sales are estimates, not a guarantee.",
+        intro: "A suggested buy is a listing priced clearly below the item's usual price, for an item that sells often enough. The usual price comes only from estimated sales (the median of the daily median sold prices over the look-back window), never from prices that were merely listed. The suggested price is what to list the units for: the usual price, or just below the cheapest listing that stays when that is lower. The quantity is limited to a share of the daily sales so the units can be resold, and the expected profit is at the suggested price, after the auction house cut. Sales are estimates (a cancelled auction counts as sold), not a guarantee.",
         factionLabel: 'Auction house',
         all: 'All',
         neutralHint: 'A Horde or Alliance player can also buy in the neutral Blackwater house.',
@@ -61,7 +61,8 @@ export default {
             buyUpTo: 'Buy up to',
             quantity: 'Quantity',
             cost: 'Total cost',
-            usual: 'Usual price',
+            usual: 'Usual price (sold)',
+            suggested: 'Suggested price',
             profit: 'Expected profit',
             discount: 'Discount',
             sold: 'Sold/day (estimated)',

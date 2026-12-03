@@ -4,7 +4,7 @@ import { type MaybeRefOrGetter, toValue } from 'vue'
 import { client } from '../client'
 import { isRetryable } from '../errors'
 import { keepPreviousWhileSame, selectionKey } from '../keepPrevious'
-import type { DealPage, DealThresholds, RulesetDealQuery } from '../types'
+import type { DealPage, DealThresholds, RulesetDeal, RulesetDealQuery } from '../types'
 import { unwrap } from '../unwrap'
 
 const STALE_MS = 60_000
@@ -60,6 +60,34 @@ export function useDealDefaults(rulesetKey: MaybeRefOrGetter<string | null>) {
                     client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query: { size: 1 } } }),
                 )
                 return body.settings.defaults
+            },
+        }
+    })
+}
+
+/**
+ * The suggested buys of one item in a ruleset's three houses (every variant), scored with the given
+ * settings; none given means the server defaults. Idle while no ruleset is selected.
+ */
+export function useItemDeals(
+    rulesetKey: MaybeRefOrGetter<string | null>,
+    itemId: MaybeRefOrGetter<number>,
+    settings: MaybeRefOrGetter<Record<string, number>>,
+) {
+    return useQuery(() => {
+        const key = toValue(rulesetKey)
+        const item = toValue(itemId)
+        const query = { ...toValue(settings), item_id: item, size: 100 }
+        return {
+            queryKey: ['rulesetDeals', 'item', key, query],
+            enabled: key !== null,
+            staleTime: STALE_MS,
+            queryFn: async (): Promise<RulesetDeal[]> => {
+                if (key === null) throw new Error('no ruleset selected')
+                const body = await unwrap(
+                    client.GET('/api/v1/rulesets/{key}/deals', { params: { path: { key }, query } }),
+                )
+                return body.data
             },
         }
     })

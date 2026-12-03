@@ -25,6 +25,7 @@ const headers = computed(() => [
     { key: 'quantity', title: t('deals.columns.quantity'), sortable: false, align: 'end' as const },
     { key: 'cost', title: t('deals.columns.cost'), sortable: false },
     { key: 'reference_price', title: t('deals.columns.usual'), sortable: false },
+    { key: 'suggested_price', title: t('deals.columns.suggested'), sortable: false },
     { key: 'expected_profit', title: t('deals.columns.profit'), sortable: false },
     { key: 'discount', title: t('deals.columns.discount'), sortable: false, align: 'end' as const },
     { key: 'estimated_sold_per_day', title: t('deals.columns.sold'), sortable: false, align: 'end' as const },
@@ -95,6 +96,9 @@ function rowKey(deal: RulesetDeal): string {
         </template>
         <template #item.reference_price="{ item }">
             <MoneyText :copper="item.reference_price" />
+        </template>
+        <template #item.suggested_price="{ item }">
+            <MoneyText :copper="item.suggested_price" />
         </template>
         <template #item.expected_profit="{ item }">
             <MoneyText :copper="item.expected_profit" class="deal-profit font-weight-bold" />
