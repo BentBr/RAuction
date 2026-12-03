@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.9](https://github.com/BentBr/RAuction/compare/rauction-v0.1.8...rauction-v0.1.9) (2026-12-03)
+
+
+### Features
+
+* **persistence:** weight the day's median sold price by units ([#36](https://github.com/BentBr/RAuction/issues/36)) ([74f56d3](https://github.com/BentBr/RAuction/commit/74f56d349a010afadbc999c6614621f26bb60eb1c93ae372031d37f0f8b4f409))
+
+
+### Bug Fixes
+
+* **deps:** replace the yanked pin-project-lite 0.2.18 with 0.2.19 ([#34](https://github.com/BentBr/RAuction/issues/34)) ([ffe320e](https://github.com/BentBr/RAuction/commit/ffe320edf5bdefc1d657e1c8d59bb52a7d26f19e15496183fad79f22efd8f7af))
+
 ## [0.1.8](https://github.com/BentBr/RAuction/compare/rauction-v0.1.7...rauction-v0.1.8) (2026-12-03)
 
 
