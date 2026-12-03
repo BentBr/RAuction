@@ -30,7 +30,7 @@ envelope!(
 /// without an estimated sale in the window is not suggested. The quantity is the cheap units,
 /// capped at `max_share_bps` of the estimated sold per day. The suggested price is what to
 /// list the bought units for: the reference price, capped one copper below the cheapest
-/// listing that stays. The expected profit is the quantity times the suggested price
+/// listing priced above `buy_up_to` (units a cap left at `buy_up_to` itself do not count). The expected profit is the quantity times the suggested price
 /// minus the auction house cut minus the buy price; only positive profits and suggested
 /// prices above `buy_up_to` are listed. The
 /// cut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)

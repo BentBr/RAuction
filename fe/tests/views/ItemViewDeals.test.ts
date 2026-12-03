@@ -45,7 +45,7 @@ describe('ItemView suggested buys', () => {
             'Buy up to',
             'Quantity',
             'Total cost',
-            'Usual price (sold)',
+            'Usual price (est. sales)',
             'Suggested price',
             'Expected profit',
             'Sold/day (estimated)',

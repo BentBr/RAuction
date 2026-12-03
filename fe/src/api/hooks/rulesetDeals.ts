@@ -79,7 +79,7 @@ export function useItemDeals(
         const item = toValue(itemId)
         const query = { ...toValue(settings), item_id: item, size: 100 }
         return {
-            queryKey: ['rulesetDeals', 'item', key, query],
+            queryKey: ['itemDeals', key, query],
             enabled: key !== null,
             staleTime: STALE_MS,
             queryFn: async (): Promise<RulesetDeal[]> => {

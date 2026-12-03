@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useItemDeals } from '@/api/hooks/rulesetDeals'
@@ -20,6 +20,7 @@ const props = defineProps<{ itemId: number; variant: string }>()
 const { t } = useI18n()
 const activeRuleset = useActiveRuleset()
 const listSearch = useListSearchStore()
+const titleId = useId()
 
 const settings = computed(() => {
     const remembered = parseDealSettings(listSearch.searches.deals?.query ?? {})
@@ -35,11 +36,11 @@ const deals = computed(() => (query.data.value ?? []).filter((deal) => deal.vari
 
 <template>
     <v-card v-if="deals.length > 0" class="item-deals mb-4" variant="outlined">
-        <v-card-title class="text-subtitle-1">{{ t('item.deals.title') }}</v-card-title>
+        <v-card-title :id="titleId" class="text-subtitle-1">{{ t('item.deals.title') }}</v-card-title>
         <v-card-subtitle class="item-deals__note">
             {{ hasDealSettings(settings) ? t('item.deals.withSettings') : t('item.deals.withDefaults') }}
         </v-card-subtitle>
-        <v-table density="compact" class="item-deals__table">
+        <v-table density="compact" class="item-deals__table" :aria-labelledby="titleId">
             <thead>
                 <tr>
                     <th scope="col">{{ t('deals.columns.faction') }}</th>

@@ -130,8 +130,8 @@ days of data (days with a row, sold or not); sold per day = average estimated so
 (needs 20); cheap listings are at or below reference minus 25 %; quantity = cheap quantity capped at 20 % of
 sold per day; `buy_up_to` = price of the last unit taken. Suggested price (what to list the bought units for)
 = the reference price, or one copper below the competitor when that is lower; the competitor is the cheapest
-active listing of the item and variant in that house above `buy_up_to` (a cheap level the cap left, or the
-first listing above the threshold). Profit = quantity times (suggested price minus the market's cut) minus the
+active listing of the item and variant in that house above `buy_up_to` (a cheap level the cap left untouched, or the
+first listing above the threshold; units the cap left at the price `buy_up_to` itself do not count). Profit = quantity times (suggested price minus the market's cut) minus the
 cost, skipped when not positive or when the suggested price is not above `buy_up_to`. Sorted by expected
 profit. Both deals routes take `item_id` to look up the deals of one item (all its variants).
 

@@ -79,7 +79,7 @@ pub struct Deal {
     /// The usual price: the median of the daily median estimated sold prices.
     pub reference_price: Copper,
     /// The unit price to list the bought units for: the usual price, or one copper below the
-    /// cheapest listing that stays when that is lower.
+    /// cheapest listing priced above `buy_up_to` when that is lower.
     pub suggested_price: Copper,
     pub sold_per_day: u32,
     pub days: u16,
@@ -102,8 +102,9 @@ pub struct Deal {
 /// the price bounds test the final `buy_up_to`.
 ///
 /// The units are meant to be listed at the suggested price: the reference price, or one
-/// copper below the cheapest listing that stays (the lowest price above `buy_up_to` among
-/// `cheapest` and `next_price`) when that is lower. The profit is the quantity times the
+/// copper below the cheapest listing priced above `buy_up_to` (among `cheapest` and
+/// `next_price`) when that is lower. Units a cap left at the price `buy_up_to` itself do not
+/// count: they are expected to sell with the item's daily sales. The profit is the quantity times the
 /// suggested price after the auction house cut, minus the cost. A suggested price that is not
 /// above `buy_up_to` is no deal.
 #[must_use]
@@ -163,9 +164,8 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
 }
 
 /// The unit price to list the bought units for: the reference price, or one copper below the
-/// competitor when that is lower. The competitor is the cheapest listing that stays once the
-/// units up to `buy_up_to` are bought: the lowest price above `buy_up_to` among `cheapest` and
-/// `next_price`. `None` on overflow.
+/// competitor when that is lower. The competitor is the lowest price above `buy_up_to` among
+/// `cheapest` and `next_price`; units left at `buy_up_to` itself do not count. `None` on overflow.
 fn suggested_price(input: &DealInput, buy_up_to: Copper) -> Option<Copper> {
     let competitor = input
         .cheapest

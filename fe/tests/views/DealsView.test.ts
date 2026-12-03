@@ -36,7 +36,7 @@ describe('DealsView', () => {
         respond([rulesetDeal(1, { reference_price: 10000, suggested_price: 8999 })])
         const { wrapper } = await mountDeals()
         const headers = wrapper.findAll('thead th').map((cell) => cell.text())
-        const usual = headers.indexOf('Usual price (sold)')
+        const usual = headers.indexOf('Usual price (est. sales)')
         expect(headers[usual + 1]).toBe('Suggested price')
         const cells = wrapper.findAll('tbody tr td').map((cell) => cell.text().replace(/\s+/g, ' '))
         expect(cells[usual]).toBe('1g 0s 0c')
