@@ -36,8 +36,8 @@ pub const MAX_WEIGHT: usize = 250_000;
 ///
 /// That is the window, the minimum days and sold per day, the minimum discount and the
 /// category. Everything else (the share
-/// cap, the cut, the sold, price and cost filters) is applied to the cached candidates per
-/// request.
+/// cap, the cut, the item, sold, price and cost filters) is applied to the cached candidates
+/// per request.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DealKey {
     house: HouseId,
@@ -308,6 +308,7 @@ mod tests {
             price_min: Some(Copper(1)),
             price_max: Some(Copper(9)),
             max_cost: Some(Copper(5)),
+            item_id: Some(ItemId(7)),
             ..none
         };
         assert_eq!(with(post), key(14), "the post-filters are applied per request");
@@ -343,6 +344,7 @@ mod tests {
             days: 1,
             sold_per_day: 1,
             cheapest: vec![(Copper(1), 1)],
+            next_price: None,
         }])
     }
 
@@ -664,6 +666,7 @@ mod tests {
             days: 1,
             sold_per_day: 1,
             cheapest: vec![(Copper(1), 1); weight.saturating_sub(1)],
+            next_price: None,
         }])
     }
 

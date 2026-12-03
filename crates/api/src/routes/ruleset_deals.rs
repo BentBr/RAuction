@@ -34,8 +34,9 @@ envelope!(
 /// days of history.
 ///
 /// The optional filters of the market deals (`class`, `subclass`, `max_sold_per_day`,
-/// `price_min`, `price_max`, `max_cost`) apply to every house before the merge, so
-/// `meta.total` counts the filtered deals.
+/// `price_min`, `price_max`, `max_cost`) and `item_id` (only the deals of that item, every
+/// variant, in every requested house) apply to every house before the merge, so `meta.total`
+/// counts the filtered deals.
 #[utoipa::path(
     get,
     path = "/api/v1/rulesets/{key}/deals",

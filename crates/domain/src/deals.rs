@@ -36,6 +36,8 @@ pub struct DealFilter {
     pub price_max: Option<Copper>,
     /// The most one deal may cost: the quantity is cut to the units that fit.
     pub max_cost: Option<Copper>,
+    /// Only the deals of this item, every variant of it.
+    pub item_id: Option<ItemId>,
 }
 
 /// The auction house cut of a market: the neutral houses charge `neutral`, every other house
@@ -53,11 +55,15 @@ pub const fn ah_cut_for(faction: Option<Faction>, standard: Bps, neutral: Bps) -
 pub struct DealInput {
     pub item_id: ItemId,
     pub variant: Variant,
+    /// The usual price: the median of the daily median estimated sold prices.
     pub reference_price: Copper,
     pub days: u16,
     pub sold_per_day: u32,
     /// Unit price ascending, with quantity.
     pub cheapest: Vec<(Copper, u32)>,
+    /// The lowest listed unit price above the discount threshold (so above every entry of
+    /// `cheapest`), `None` when nothing is listed there.
+    pub next_price: Option<Copper>,
 }
 
 /// A suggested buy.
@@ -68,8 +74,13 @@ pub struct Deal {
     pub buy_up_to: Copper,
     pub quantity: u32,
     pub cost: Copper,
+    /// `quantity` times the suggested price after the auction house cut, minus the cost.
     pub expected_profit: Copper,
+    /// The usual price: the median of the daily median estimated sold prices.
     pub reference_price: Copper,
+    /// The unit price to list the bought units for: the usual price, or one copper below the
+    /// cheapest listing that stays when that is lower.
+    pub suggested_price: Copper,
     pub sold_per_day: u32,
     pub days: u16,
     /// The quantity was reduced to stay within the maximum cost.
@@ -87,10 +98,19 @@ pub struct Deal {
 /// `floor(sold_per_day * max_share)` is reached. With a `max_cost` the units are also limited
 /// to the cheapest ones whose total fits it (the deal is flagged `capped_by_cost` when that
 /// removed units; none fitting is no deal), and cost and profit are those of the reduced
-/// quantity. The sold, price and cost filters of [`DealParams::filter`] apply as well; the
-/// price bounds test the final `buy_up_to`.
+/// quantity. The item, sold, price and cost filters of [`DealParams::filter`] apply as well;
+/// the price bounds test the final `buy_up_to`.
+///
+/// The units are meant to be listed at the suggested price: the reference price, or one
+/// copper below the cheapest listing that stays (the lowest price above `buy_up_to` among
+/// `cheapest` and `next_price`) when that is lower. The profit is the quantity times the
+/// suggested price after the auction house cut, minus the cost. A suggested price that is not
+/// above `buy_up_to` is no deal.
 #[must_use]
 pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
+    if params.filter.item_id.is_some_and(|only| only != input.item_id) {
+        return None;
+    }
     if input.days < params.min_days || input.sold_per_day < params.min_sold_per_day {
         return None;
     }
@@ -117,8 +137,12 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
     {
         return None;
     }
+    let suggested_price = suggested_price(input, price)?;
+    if suggested_price <= price {
+        return None;
+    }
     let net_unit =
-        input.reference_price.apply_bps(Bps::new(Bps::FULL.checked_sub(params.ah_cut.get())?)?);
+        suggested_price.apply_bps(Bps::new(Bps::FULL.checked_sub(params.ah_cut.get())?)?);
     let profit = net_unit.0.checked_mul(i64::from(quantity))?.checked_sub(cost)?;
     if profit <= 0 {
         return None;
@@ -131,10 +155,29 @@ pub fn score(input: &DealInput, params: &DealParams) -> Option<Deal> {
         cost: Copper(cost),
         expected_profit: Copper(profit),
         reference_price: input.reference_price,
+        suggested_price,
         sold_per_day: input.sold_per_day,
         days: input.days,
         capped_by_cost,
     })
+}
+
+/// The unit price to list the bought units for: the reference price, or one copper below the
+/// competitor when that is lower. The competitor is the cheapest listing that stays once the
+/// units up to `buy_up_to` are bought: the lowest price above `buy_up_to` among `cheapest` and
+/// `next_price`. `None` on overflow.
+fn suggested_price(input: &DealInput, buy_up_to: Copper) -> Option<Copper> {
+    let competitor = input
+        .cheapest
+        .iter()
+        .map(|&(price, _)| price)
+        .chain(input.next_price)
+        .filter(|&price| price > buy_up_to)
+        .min();
+    match competitor {
+        Some(Copper(price)) => Some(input.reference_price.min(Copper(price.checked_sub(1)?))),
+        None => Some(input.reference_price),
+    }
 }
 
 /// `floor(sold_per_day * max_share / 10_000)`.
@@ -250,7 +293,13 @@ mod tests {
             days: 14,
             sold_per_day: 50,
             cheapest: vec![(Copper(600), 10), (Copper(700), 10), (Copper(760), 5)],
+            next_price: None,
         }
+    }
+
+    /// Only one price level is listed below the threshold and nothing above it.
+    fn alone() -> DealInput {
+        with_cheapest(vec![(Copper(600), 10)])
     }
 
     fn with_days(days: u16) -> DealInput {
@@ -279,6 +328,7 @@ mod tests {
             cost: Copper(1),
             expected_profit: Copper(profit),
             reference_price: Copper(1),
+            suggested_price: Copper(1),
             sold_per_day: 1,
             days: 1,
             capped_by_cost: false,
@@ -305,8 +355,8 @@ mod tests {
         let d = score(&base(), &params()).unwrap();
         assert_eq!(
             (d.quantity, d.buy_up_to, d.cost, d.expected_profit),
-            (10, Copper(600), Copper(6000), Copper(3500)),
-            "10 units at 600, profit 10 * 950 - 6000"
+            (10, Copper(600), Copper(6000), Copper(640)),
+            "10 units at 600, listed at 699 under the 700 listing: 10 * 664 - 6000"
         );
     }
 
@@ -431,8 +481,8 @@ mod tests {
         let d = score(&wide(), &capped(9499)).unwrap();
         assert_eq!(
             (d.quantity, d.cost, d.buy_up_to, d.expected_profit),
-            (14, Copper(8800), Copper(700), Copper(4500)),
-            "10 at 600 and 4 at 700; profit 14 * 950 - 8800"
+            (14, Copper(8800), Copper(700), Copper(1294)),
+            "10 at 600 and 4 at 700, listed at 759: 14 * 721 - 8800"
         );
         assert!(d.capped_by_cost);
     }
@@ -442,8 +492,8 @@ mod tests {
         let d = score(&wide(), &capped(5999)).unwrap();
         assert_eq!(
             (d.quantity, d.cost, d.buy_up_to, d.expected_profit),
-            (9, Copper(5400), Copper(600), Copper(3150)),
-            "9 x 600 is 5400, a tenth unit would make 6000"
+            (9, Copper(5400), Copper(600), Copper(576)),
+            "9 x 600 is 5400, a tenth unit would make 6000; listed at 699: 9 * 664 - 5400"
         );
         assert!(d.capped_by_cost);
     }
@@ -563,5 +613,130 @@ mod tests {
         let d = score(&input(i64::MAX), &one_unit).unwrap();
         assert_eq!(d.quantity, 1, "a single unit does not overflow");
         assert!(d.capped_by_cost);
+    }
+
+    fn priced(input: &DealInput, p: &DealParams) -> Option<(i64, i64, i64)> {
+        score(input, p).map(|d| (d.buy_up_to.0, d.suggested_price.0, d.expected_profit.0))
+    }
+
+    #[test]
+    fn without_a_listing_that_stays_the_suggested_price_is_the_usual_price() {
+        let d = score(&alone(), &params()).unwrap();
+        assert_eq!(
+            (d.reference_price, d.suggested_price, d.expected_profit),
+            (Copper(1000), Copper(1000), Copper(3500)),
+            "no competitor: 10 * 950 - 6000"
+        );
+    }
+
+    #[test]
+    fn a_listing_between_the_buy_price_and_the_usual_price_caps_the_suggested_price() {
+        let input = DealInput { next_price: Some(Copper(900)), ..alone() };
+        assert_eq!(
+            priced(&input, &params()),
+            Some((600, 899, 2540)),
+            "one copper under the 900 listing: 10 * floor(899 * 95 %) - 6000"
+        );
+        let at_usual = DealInput { next_price: Some(Copper(1000)), ..alone() };
+        assert_eq!(priced(&at_usual, &params()), Some((600, 999, 3490)), "under an equal one too");
+    }
+
+    #[test]
+    fn a_listing_above_the_usual_price_does_not_raise_the_suggested_price() {
+        for next in [1001, 5000, i64::MAX] {
+            let input = DealInput { next_price: Some(Copper(next)), ..alone() };
+            assert_eq!(priced(&input, &params()), Some((600, 1000, 3500)), "next at {next}");
+        }
+    }
+
+    #[test]
+    fn the_lowest_of_the_cheap_levels_left_and_the_next_price_competes() {
+        let lower = DealInput { next_price: Some(Copper(690)), ..base() };
+        assert_eq!(
+            priced(&lower, &params()).map(|p| p.1),
+            Some(689),
+            "690 is below the 700 level that stays"
+        );
+        let higher = DealInput { next_price: Some(Copper(800)), ..base() };
+        assert_eq!(priced(&higher, &params()).map(|p| p.1), Some(699), "the 700 level is lower");
+    }
+
+    #[test]
+    fn a_cheap_level_the_share_cap_left_untouched_is_the_competitor() {
+        // The cap of 10 units ends the purchase at 600; the 700 level is cheap but stays.
+        assert_eq!(priced(&base(), &params()), Some((600, 699, 640)), "10 * 664 - 6000");
+        // A cap of 15 ends inside the 700 level: the next price above 700 competes.
+        assert_eq!(
+            priced(&wide(), &params()),
+            Some((700, 759, 1315)),
+            "listed under 760: 15 * 721 - 9500"
+        );
+    }
+
+    #[test]
+    fn a_price_at_or_below_the_buy_price_never_competes() {
+        for next in [600, 1] {
+            let input = DealInput { next_price: Some(Copper(next)), ..alone() };
+            assert_eq!(priced(&input, &params()), Some((600, 1000, 3500)), "next at {next}");
+        }
+    }
+
+    #[test]
+    fn a_suggested_price_that_does_not_pay_is_no_deal() {
+        let next = |price| DealInput { next_price: Some(Copper(price)), ..alone() };
+        // 10 * floor(633 * 95 %) = 6010 pays 10; 632 nets 600 a unit, exactly the cost.
+        assert_eq!(priced(&next(634), &params()), Some((600, 633, 10)), "just pays");
+        assert!(score(&next(633), &params()).is_none(), "listed at 632 the profit is 0");
+        assert!(score(&next(601), &params()).is_none(), "listed at the buy price");
+    }
+
+    #[test]
+    fn a_suggested_price_equal_to_the_buy_price_is_no_deal_even_without_a_cut() {
+        // 10 at 600 and 5 at 700, listed at 700 under a 701 listing: without a cut the cheap
+        // first level would still pay, but selling at the price just paid is no suggestion.
+        let no_cut = DealParams { ah_cut: Bps::new(0).unwrap(), ..params() };
+        let input = |next| DealInput {
+            cheapest: vec![(Copper(600), 10), (Copper(700), 10)],
+            next_price: Some(Copper(next)),
+            ..with_sold(75)
+        };
+        assert!(score(&input(701), &no_cut).is_none(), "suggested 700 = buy price 700");
+        assert_eq!(priced(&input(702), &no_cut), Some((700, 701, 1015)), "15 * 701 - 9500");
+    }
+
+    #[test]
+    fn a_suggested_price_that_overflows_is_no_deal_not_a_panic() {
+        let input = DealInput {
+            reference_price: Copper(i64::MAX),
+            cheapest: vec![(Copper(1000), 5)],
+            next_price: Some(Copper(i64::MAX)),
+            sold_per_day: u32::MAX,
+            ..base()
+        };
+        let all = DealParams {
+            min_discount: Bps::new(0).unwrap(),
+            max_share: Bps::new(10_000).unwrap(),
+            ..params()
+        };
+        assert!(score(&input, &all).is_none(), "5 x the net of i64::MAX - 1 overflows");
+        let one = DealParams { min_discount: Bps::new(0).unwrap(), ..capped(1000) };
+        let d = score(&input, &one).unwrap();
+        assert_eq!(
+            (d.quantity, d.suggested_price),
+            (1, Copper(i64::MAX - 1)),
+            "one unit, one copper under the listing"
+        );
+        let lowest = DealInput { next_price: Some(Copper(i64::MIN)), ..alone() };
+        assert_eq!(priced(&lowest, &params()), Some((600, 1000, 3500)), "never subtracted from");
+    }
+
+    #[test]
+    fn the_item_filter_keeps_only_that_item_in_every_variant() {
+        let only =
+            |item| filtered(DealFilter { item_id: Some(ItemId(item)), ..DealFilter::default() });
+        assert!(score(&base(), &only(1)).is_some(), "item 1");
+        assert!(score(&base(), &only(2)).is_none(), "another item");
+        let variant = DealInput { variant: Variant::from_stored("b:5"), ..base() };
+        assert!(score(&variant, &only(1)).is_some(), "a variant of item 1");
     }
 }

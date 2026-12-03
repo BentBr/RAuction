@@ -35,9 +35,10 @@ use time::Duration;
 
 const DEALS: &str = "/api/v1/markets/1/deals";
 
-/// Item 1 (Iron Sword): 14 complete days at median 1000 and 50 sold a day, listed at
-/// 600 x10, 700 x10 and 760 x5. Item 2 (no catalogue name): the same history, listed
-/// at 900 x4 with a smaller profit.
+/// Item 1 (Iron Sword): 14 complete days sold at a median of 1000, 50 a day, listed at
+/// 600 x10, 700 x10 and 760 x5: its 10 units are meant to be listed at 699, under the 700
+/// listing that stays. Item 2 (no catalogue name): the same history, listed at 700 x4 and
+/// nowhere else, so its units sell at the usual 1000 for the larger profit.
 async fn seeded(clock: &FixedClock) -> (TestDb, AppState) {
     let db = TestDb::new().await;
     add_markets(&db, &[(1, "Alliance")]).await;
@@ -58,11 +59,11 @@ async fn seeded(clock: &FixedClock) -> (TestDb, AppState) {
 }
 
 #[actix_web::test]
-async fn the_example_market_suggests_ten_units_for_3500_profit() {
+async fn the_example_market_suggests_ten_units_listed_under_the_listing_that_stays() {
     let clock = fixed_clock();
     let (db, state) = seeded(&clock).await;
 
-    let body = ok(&state, &format!("{DEALS}?size=1")).await;
+    let body = ok(&state, &format!("{DEALS}?size=1&page=2")).await;
 
     let deal = &body["data"][0];
     assert_eq!(deal["item_id"], 1, "{body}");
@@ -70,14 +71,15 @@ async fn the_example_market_suggests_ten_units_for_3500_profit() {
     assert_eq!(deal["quality"], "EPIC");
     assert_eq!(deal["variant"], "", "plain item");
     assert_eq!(deal["quantity"], 10, "capped at 20 % of 50 a day");
-    assert_eq!(deal["expected_profit"], 3500, "10 x (950 - 600)");
+    assert_eq!(deal["suggested_price"], 699, "one copper under the 700 listing");
+    assert_eq!(deal["expected_profit"], 640, "10 x (699 - 5 % - 600) = 10 x 664 - 6000");
     assert_eq!((&deal["buy_up_to"], &deal["cost"]), (&600.into(), &6000.into()));
     assert_eq!(
         (&deal["reference_price"], &deal["estimated_sold_per_day"]),
         (&1000.into(), &50.into())
     );
     assert_eq!(deal["days"], 14, "days of data");
-    assert_eq!(body["meta"], serde_json::json!({"page": 1, "size": 1, "total": 2}), "meta");
+    assert_eq!(body["meta"], serde_json::json!({"page": 2, "size": 1, "total": 2}), "meta");
     db.teardown().await;
 }
 
@@ -92,13 +94,18 @@ async fn deals_are_ranked_by_profit_and_an_unknown_item_is_called_item_hash_id()
     assert_eq!(rows.len(), 2, "both items: {body}");
     assert_eq!(
         (&rows[0]["item_id"], &rows[1]["item_id"]),
-        (&1.into(), &2.into()),
+        (&2.into(), &1.into()),
         "most profitable first"
     );
-    assert_eq!(rows[1]["name"], "Item #2", "no catalogue entry");
-    assert_eq!(rows[1]["expected_profit"], 1000, "4 x (950 - 700)");
+    assert_eq!(rows[0]["name"], "Item #2", "no catalogue entry");
+    assert_eq!(rows[0]["expected_profit"], 1000, "4 x (950 - 700)");
+    assert_eq!(
+        (&rows[0]["suggested_price"], &rows[0]["reference_price"]),
+        (&1000.into(), &1000.into()),
+        "nothing else is listed: the usual price"
+    );
     let second_page = ok(&state, &format!("{DEALS}?page=2&size=1")).await;
-    assert_eq!(second_page["data"][0]["item_id"], 2, "paging: {second_page}");
+    assert_eq!(second_page["data"][0]["item_id"], 1, "paging: {second_page}");
     let past = ok(&state, &format!("{DEALS}?page=3&size=1")).await;
     assert!(past["data"].as_array().unwrap().is_empty(), "past the end");
     assert_eq!(past["meta"]["total"], 2, "total");
@@ -117,7 +124,11 @@ async fn the_thresholds_can_be_overridden_per_request() {
     ok(&state, &format!("{DEALS}?min_sold_per_day=1000000")).await;
     let wider = ok(&state, &format!("{DEALS}?max_share_bps=10000&min_days=1&window_days=30")).await;
     let top = &wider["data"][0];
-    assert_eq!((&top["quantity"], &top["expected_profit"]), (&20.into(), &6000.into()), "{wider}");
+    assert_eq!(
+        (&top["quantity"], &top["suggested_price"], &top["expected_profit"]),
+        (&20.into(), &759.into(), &1420.into()),
+        "20 units up to 700, listed under the 760 listing: 20 x 721 - 13000: {wider}"
+    );
     assert_eq!(top["days"], 14, "30 day window, 14 days of data");
     db.teardown().await;
 }

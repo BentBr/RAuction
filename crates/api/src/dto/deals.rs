@@ -28,12 +28,19 @@ pub struct DealDto {
     pub quantity: u32,
     /// What the units cost together, in copper.
     pub cost: i64,
-    /// Estimated profit in copper: `quantity` times (reference price minus the auction
+    /// Estimated profit in copper: `quantity` times (suggested price minus the auction
     /// house cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an
     /// Alliance or Horde house. Based on estimated sales, not a guarantee.
     pub expected_profit: i64,
-    /// The median of the daily median prices over the window, in copper.
+    /// The usual price in copper: the median, over the days of the window, of the day's
+    /// median estimated sold unit price. Only what was estimated as sold counts (days without
+    /// a sale are skipped), never the listed prices.
     pub reference_price: i64,
+    /// The unit price in copper to list the bought units for: the usual price
+    /// (`reference_price`), capped one copper below the cheapest listing of this item and
+    /// variant that stays in the house once the suggested units are bought. Always above
+    /// `buy_up_to`.
+    pub suggested_price: i64,
     /// Estimated units sold per day over the window (floored). Sales are estimated.
     pub estimated_sold_per_day: u32,
     /// Days with data in the window.
@@ -59,6 +66,7 @@ impl DealDto {
             cost: deal.cost.0,
             expected_profit: deal.expected_profit.0,
             reference_price: deal.reference_price.0,
+            suggested_price: deal.suggested_price.0,
             estimated_sold_per_day: deal.sold_per_day,
             days: deal.days,
             capped_by_cost: deal.capped_by_cost,

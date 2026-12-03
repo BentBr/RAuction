@@ -12,12 +12,16 @@ use crate::pool::Db;
 /// listings at or below the discount threshold.
 ///
 /// The window is the `window_days` complete UTC days before `today`, a UTC
-/// date. The reference price is the median of the daily median prices in the window; `days` counts the days with data and `sold_per_day` is the sold
+/// date. The reference price comes only from what was estimated as sold: it is the median
+/// over the window's days of the day's median estimated sold unit price, and a day without a
+/// sale has none and is skipped. Listed prices never enter it, so listings nobody buys cannot
+/// move it. `days` counts the days with data (sold or not) and `sold_per_day` is the sold
 /// estimate over those days, rounded down. Items with fewer than `min_days`
-/// days, a `sold_per_day` below `min_sold_per_day` or a reference price of 0
-/// are left out, and so are those with no listing at or below
+/// days, a `sold_per_day` below `min_sold_per_day`, no sold price in the window or a
+/// reference price of 0 are left out, and so are those with no listing at or below
 /// `reference - min_discount`. `cheapest` holds `(unit price, units)` per
-/// price, ascending. With a `class_id` (and `subclass_id`) in the filter only items of that
+/// price, ascending; `next_price` is the lowest active unit price above that threshold in the
+/// same house, `None` when nothing is listed there. With a `class_id` (and `subclass_id`) in the filter only items of that
 /// category in the catalogue are kept; an item the catalogue does not know has none. Sorted by item ID then variant.
 ///
 /// # Errors
@@ -32,7 +36,7 @@ pub async fn deal_candidates(
     let rows = sqlx::query!(
         "WITH win AS ( \
              SELECT item_id, variant, \
-                    percentile_disc(0.5) WITHIN GROUP (ORDER BY median_price) AS reference, \
+                    percentile_disc(0.5) WITHIN GROUP (ORDER BY median_sold_price) AS reference, \
                     count(*)::int4 AS days, \
                     floor(sum(sold_qty)::numeric / count(*))::int8 AS sold_per_day \
              FROM item_daily \
@@ -51,7 +55,11 @@ pub async fn deal_candidates(
          SELECT t.item_id AS \"item_id!\", t.variant AS \"variant!\", \
                 t.reference AS \"reference!\", t.days AS \"days!\", \
                 t.sold_per_day AS \"sold_per_day!\", \
-                c.prices AS \"prices!\", c.quantities AS \"quantities!\" \
+                c.prices AS \"prices!\", c.quantities AS \"quantities!\", \
+                (SELECT n.unit_price FROM listings n \
+                 WHERE n.house_id = $1 AND n.item_id = t.item_id AND n.variant = t.variant \
+                   AND n.ended_at IS NULL AND n.unit_price > t.threshold \
+                 ORDER BY n.unit_price LIMIT 1) AS \"next_price?\" \
          FROM cutoff t \
          CROSS JOIN LATERAL ( \
              SELECT array_agg(p.price ORDER BY p.price) AS prices, \
@@ -88,6 +96,7 @@ pub async fn deal_candidates(
                 .zip(r.quantities)
                 .map(|(price, units)| (Copper(price), u32::try_from(units).unwrap_or(u32::MAX)))
                 .collect(),
+            next_price: r.next_price.map(Copper),
         })
         .collect())
 }

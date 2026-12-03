@@ -49,10 +49,13 @@ regime: `rust-foundations`.
   `now`.
 - Deal scoring (`score`): threshold = reference minus `min_discount`; walk `cheapest` (price ascending)
   while price is at or below the threshold (boundary inclusive), taking units until the cap
-  `floor(sold_per_day * max_share)`; `buy_up_to` is the price of the last unit taken; profit =
-  quantity times `reference.apply_bps(10 000 - ah_cut)` minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). `None` for too few days, too low
-  sold per day, no cheap listing, cap 0, no positive profit or overflow. `DealParams.filter` (`DealFilter`,
-  all optional, default none) narrows further: `max_sold_per_day` (inclusive), `price_min`/`price_max` on the
+  `floor(sold_per_day * max_share)`; `buy_up_to` is the price of the last unit taken. `DealInput.reference_price` is the usual
+  price (sold-based, see `crate-persistence`) and `DealInput.next_price` the lowest listed price above the threshold
+  (`None` without one). The competitor is the lowest price above `buy_up_to` among the entries of `cheapest` and
+  `next_price`; `Deal.suggested_price` is the reference, or the competitor minus 1 copper when that is lower; profit =
+  quantity times `suggested_price.apply_bps(10 000 - ah_cut)` minus cost (`ah_cut_for(faction, standard, neutral)` picks the cut of a market: neutral takes the neutral one, Alliance, Horde and no faction the standard one). `None` for too few days, too low
+  sold per day, no cheap listing, cap 0, a suggested price not above `buy_up_to`, no positive profit or overflow. `DealParams.filter` (`DealFilter`,
+  all optional, default none) narrows further: `item_id` (only that item, every variant), `max_sold_per_day` (inclusive), `price_min`/`price_max` on the
   final `buy_up_to` (after the cost cap), and `max_cost`: `take_cheapest` also limits each listing level to what the
   remaining budget buys (integer division), stops at the first level it cuts and sets `Deal.capped_by_cost`; a budget
   that buys no unit is no deal. `class_id`/`subclass_id` are read by persistence, not by `score`. `rank` sorts by expected
@@ -65,7 +68,7 @@ regime: `rust-foundations`.
 ## How to test
 
 Unit tests inline, no Docker: `cargo test -p rauction-domain`. Cover boundaries (the sold rule at
-7200 s for LONG, deal cap and threshold edges, schedule at the window edges, overflow). Pin time with
+7200 s for LONG, deal cap and threshold edges, the suggested price with and without a competitor, schedule at the window edges, overflow). Pin time with
 `FixedClock`.
 
 ## Common mistakes

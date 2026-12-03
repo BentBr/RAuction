@@ -296,7 +296,7 @@
           "deals"
         ],
         "summary": "Suggested buys of a market, most profitable first.",
-        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price (the median of the daily medians) minus\n`min_discount_bps`. The quantity is the cheap units, capped at `max_share_bps` of the\nestimated sold per day; the expected profit is the quantity times the reference price\nminus the auction house cut minus the buy price, and only positive profits are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it). The candidates are cached per market and the parameters of their query until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.\n\nOptional filters narrow the list before ranking and paging, so `meta.total` counts the\nfiltered deals, and `settings.applied` echoes them (`null` when not given): `class` and\n`subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below\nthe minimum in effect) the items selling at most that, `price_min` and `price_max` the\ndeals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a\ndeal that costs more keeps the cheapest units that fit (cost and profit are those of the\nreduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.",
+        "description": "An item (and variant) is suggested when it has at least `min_days` complete UTC days of\nhistory within the last `window_days` and an estimated `min_sold_per_day` or more, and an\nactive listing at or below its reference price minus `min_discount_bps`. The reference\nprice is the usual price of what actually sold: the median, over the days of the window,\nof the day's median estimated sold unit price; listed prices never enter it and an item\nwithout an estimated sale in the window is not suggested. The quantity is the cheap units,\ncapped at `max_share_bps` of the estimated sold per day. The suggested price is what to\nlist the bought units for: the reference price, capped one copper below the cheapest\nlisting that stays. The expected profit is the quantity times the suggested price\nminus the auction house cut minus the buy price; only positive profits and suggested\nprices above `buy_up_to` are listed. The\ncut is the server's `AH_CUT_NEUTRAL_BPS` (15 % by default) for a neutral (Blackwater)\nhouse and `AH_CUT_BPS` (5 %) for every other market.\nSold figures are estimates, so the profit is too. Thresholds not given default to the\nserver's `DEALS_*` settings; the `settings` object next to `data` and `meta` has the five\nthresholds actually used (`applied`) and the server `defaults` (the auction house cut is\nnot a request setting and not part of it). The candidates are cached per market and the parameters of their query until the\nmarket's newest scan changes or 5 minutes pass. Early on the list is empty: it needs\ndays of history.\n\nOptional filters narrow the list before ranking and paging, so `meta.total` counts the\nfiltered deals, and `settings.applied` echoes them (`null` when not given): `class` and\n`subclass` (only with `class`) keep the items of that category, `max_sold_per_day` (not below\nthe minimum in effect) the items selling at most that, `price_min` and `price_max` the\ndeals whose `buy_up_to` is within the bounds (the price actually paid, after the cost cap). `max_cost` is the most one deal may cost: a\ndeal that costs more keeps the cheapest units that fit (cost and profit are those of the\nreduced quantity and `capped_by_cost` is `true`); a deal of which not even one unit fits the budget is left out.\n`item_id` keeps only the deals of that item (every variant of it; an empty list when it has\nnone) and is not part of `settings`.",
         "operationId": "list_deals",
         "parameters": [
           {
@@ -431,6 +431,17 @@
             "schema": {
               "type": "integer",
               "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "description": "Only the deals of this item (a positive Blizzard item ID): every variant of it. An item\nwithout a deal gives an empty list.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
               "minimum": 1
             }
           },
@@ -1312,7 +1323,7 @@
           "deals"
         ],
         "summary": "Suggested buys of the three markets of a ruleset, merged and ranked, most profitable first.",
-        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. The `settings`\nobject next to `data` and `meta` has the five thresholds actually used (`applied`) and the\nserver `defaults`; the auction house cut is not part of it. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.\n\nThe optional filters of the market deals (`class`, `subclass`, `max_sold_per_day`,\n`price_min`, `price_max`, `max_cost`) apply to every house before the merge, so\n`meta.total` counts the filtered deals.",
+        "description": "Each suggestion is one of the market deals (see `/markets/{house_id}/deals` for what the\nfigures mean) with the `faction` and `house_id` of the house that has the cheap listings,\nso the same item can appear once per faction. Thresholds work as for a market and default\nto the server's `DEALS_*` settings; `faction` limits the list to one house. The `settings`\nobject next to `data` and `meta` has the five thresholds actually used (`applied`) and the\nserver `defaults`; the auction house cut is not part of it. Each house is scored\nwith its own auction house cut: `AH_CUT_NEUTRAL_BPS` for the neutral house, `AH_CUT_BPS` for\nAlliance and Horde, so neutral profits are lower for the same prices. Sold figures\nand profits are estimates. Each market's result comes from the per-market cache (until\nthe market's newest scan changes or 5 minutes pass). Early on the list is empty: it needs\ndays of history.\n\nThe optional filters of the market deals (`class`, `subclass`, `max_sold_per_day`,\n`price_min`, `price_max`, `max_cost`) and `item_id` (only the deals of that item, every\nvariant, in every requested house) apply to every house before the merge, so `meta.total`\ncounts the filtered deals.",
         "operationId": "list_ruleset_deals",
         "parameters": [
           {
@@ -1455,6 +1466,17 @@
             "schema": {
               "type": "integer",
               "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "description": "Only the deals of this item (a positive Blizzard item ID): every variant of it. An item\nwithout a deal gives an empty list.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
               "minimum": 1
             }
           },
@@ -1899,6 +1921,7 @@
           "cost",
           "expected_profit",
           "reference_price",
+          "suggested_price",
           "estimated_sold_per_day",
           "days",
           "capped_by_cost"
@@ -1933,7 +1956,7 @@
           "expected_profit": {
             "type": "integer",
             "format": "int64",
-            "description": "Estimated profit in copper: `quantity` times (reference price minus the auction\nhouse cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an\nAlliance or Horde house. Based on estimated sales, not a guarantee."
+            "description": "Estimated profit in copper: `quantity` times (suggested price minus the auction\nhouse cut) minus the cost. The cut is higher in a neutral (Blackwater) house than in an\nAlliance or Horde house. Based on estimated sales, not a guarantee."
           },
           "icon_url": {
             "type": [
@@ -1964,7 +1987,12 @@
           "reference_price": {
             "type": "integer",
             "format": "int64",
-            "description": "The median of the daily median prices over the window, in copper."
+            "description": "The usual price in copper: the median, over the days of the window, of the day's\nmedian estimated sold unit price. Only what was estimated as sold counts (days without\na sale are skipped), never the listed prices."
+          },
+          "suggested_price": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The unit price in copper to list the bought units for: the usual price\n(`reference_price`), capped one copper below the cheapest listing of this item and\nvariant that stays in the house once the suggested units are bought. Always above\n`buy_up_to`."
           },
           "variant": {
             "type": "string",

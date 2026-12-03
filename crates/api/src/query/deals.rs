@@ -2,7 +2,7 @@
 
 use rauction_config::DealSettings;
 use rauction_domain::views::Page;
-use rauction_domain::{Bps, Copper, DealFilter, DealParams, Faction, ah_cut_for};
+use rauction_domain::{Bps, Copper, DealFilter, DealParams, Faction, ItemId, ah_cut_for};
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -55,6 +55,10 @@ pub struct DealsQuery {
     /// the cheapest units that fit (`capped_by_cost`). A deal of which not even one unit fits the budget is left out.
     #[param(minimum = 1)]
     pub max_cost: Option<i64>,
+    /// Only the deals of this item (a positive Blizzard item ID): every variant of it. An item
+    /// without a deal gives an empty list.
+    #[param(minimum = 1)]
+    pub item_id: Option<i32>,
     /// Page, counting from 1 (default 1).
     #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
@@ -123,6 +127,10 @@ fn filter(query: &DealsQuery) -> Result<DealFilter, ApiError> {
         Some(v) if v < 1 => return Err(ApiError::invalid("max_cost", "must be at least 1")),
         other => other.map(Copper),
     };
+    let item_id = match query.item_id {
+        Some(v) if v < 1 => return Err(ApiError::invalid("item_id", "must be at least 1")),
+        other => other.map(ItemId),
+    };
     Ok(DealFilter {
         class_id: query.class,
         subclass_id: query.subclass,
@@ -130,6 +138,7 @@ fn filter(query: &DealsQuery) -> Result<DealFilter, ApiError> {
         price_min,
         price_max,
         max_cost,
+        item_id,
     })
 }
 
@@ -254,6 +263,9 @@ mod tests {
             "min_days=31",
             "min_sold_per_day=-1",
             "min_sold_per_day=1000001",
+            "item_id=abc",
+            "item_id=2147483648",
+            "item_id=1.5",
             "page=0",
             "size=101",
         ] {
@@ -288,7 +300,8 @@ mod tests {
         let none = query("").unwrap().params(&defaults(), None).unwrap().filter;
         assert_eq!(none, DealFilter::default());
         let all = query(
-            "class=2&subclass=7&max_sold_per_day=80&price_min=100&price_max=900&max_cost=5000",
+            "class=2&subclass=7&max_sold_per_day=80&price_min=100&price_max=900&max_cost=5000\
+             &item_id=19019",
         )
         .unwrap()
         .params(&defaults(), None)
@@ -303,6 +316,7 @@ mod tests {
                 price_min: Some(Copper(100)),
                 price_max: Some(Copper(900)),
                 max_cost: Some(Copper(5000)),
+                item_id: Some(ItemId(19019)),
             }
         );
     }
@@ -317,6 +331,8 @@ mod tests {
             "price_min=5&price_max=5",
             "max_cost=1",
             "max_cost=9223372036854775807",
+            "item_id=1",
+            "item_id=2147483647",
         ] {
             assert!(query(raw).unwrap().params(&defaults(), None).is_ok(), "{raw}");
         }
@@ -332,6 +348,8 @@ mod tests {
             ("price_min=2&price_max=1", "price_max"),
             ("max_cost=0", "max_cost"),
             ("max_cost=-3", "max_cost"),
+            ("item_id=0", "item_id"),
+            ("item_id=-7", "item_id"),
         ] {
             let Err(ApiError::Invalid { param: named, .. }) = query(raw) else {
                 panic!("{raw} should be rejected");

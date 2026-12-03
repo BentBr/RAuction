@@ -222,6 +222,10 @@ pub struct RulesetDealsQuery {
     /// the cheapest units that fit (`capped_by_cost`). A deal of which not even one unit fits the budget is left out.
     #[param(minimum = 1)]
     pub max_cost: Option<i64>,
+    /// Only the deals of this item (a positive Blizzard item ID): every variant of it. An item
+    /// without a deal gives an empty list.
+    #[param(minimum = 1)]
+    pub item_id: Option<i32>,
     /// Page, counting from 1 (default 1).
     #[param(minimum = 1, default = 1)]
     pub page: Option<u32>,
@@ -254,6 +258,7 @@ impl QueryParams for RulesetDealsQuery {
             price_min: self.price_min,
             price_max: self.price_max,
             max_cost: self.max_cost,
+            item_id: self.item_id,
             page: self.page,
             size: self.size,
         }
@@ -372,5 +377,7 @@ mod tests {
         assert!(deals("faction=orc").is_err(), "unknown faction");
         assert!(deals("window_days=31").is_err(), "thresholds are checked as for a market");
         assert_eq!(deals("size=5").unwrap().deals.page, Page { page: 1, size: 5 }, "paging");
+        assert!(deals("item_id=0").is_err(), "the item is checked as for a market");
+        assert!(deals("item_id=7&faction=horde").is_ok(), "an item of one faction");
     }
 }

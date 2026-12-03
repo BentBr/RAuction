@@ -44,7 +44,7 @@ const DEALS: &str = "/api/v1/markets/1/deals";
 /// Three items with 14 days of history at a reference price of 1000 and a cap of 20 % of the
 /// daily sales:
 /// - 1 Iron Sword (class 2, subclass 7): 50 a day, 10 at 600, 10 at 700, 5 at 760; buys 10
-///   units at 600 for 6000, profit 3500
+///   units at 600 for 6000, listed at 699 under the 700 listing that stays, profit 640
 /// - 2 Bronze Axe (2, 8): 30 a day, 4 at 700; buys 4 for 2800, profit 1000
 /// - 3 Healing Potion (0, 1): 100 a day, 30 at 500; buys 20 for 10000, profit 9000
 async fn seeded(clock: &FixedClock) -> (TestDb, AppState) {
@@ -95,7 +95,7 @@ async fn without_filters_every_deal_is_listed_and_none_is_capped() {
 
     let body = ok(&state, DEALS).await;
 
-    assert_eq!(ids(&body), vec![3, 1, 2], "ranked by profit: 9000, 3500, 1000");
+    assert_eq!(ids(&body), vec![3, 2, 1], "ranked by profit: 9000, 1000, 640");
     assert!(body["data"].as_array().unwrap().iter().all(|r| r["capped_by_cost"] == false));
     db.teardown().await;
 }
@@ -104,7 +104,7 @@ async fn without_filters_every_deal_is_listed_and_none_is_capped() {
 async fn a_class_keeps_the_deals_of_its_items_and_a_subclass_narrows_it() {
     let (db, state) = seeded(&fixed_clock()).await;
 
-    assert_eq!(ids(&ok(&state, &uri("class=2")).await), vec![1, 2], "weapons");
+    assert_eq!(ids(&ok(&state, &uri("class=2")).await), vec![2, 1], "weapons");
     assert_eq!(ids(&ok(&state, &uri("class=0")).await), vec![3], "consumables");
     assert_eq!(ids(&ok(&state, &uri("class=2&subclass=8")).await), vec![2], "axes");
     assert!(
@@ -119,7 +119,7 @@ async fn a_class_keeps_the_deals_of_its_items_and_a_subclass_narrows_it() {
 async fn max_sold_per_day_is_inclusive_and_works_with_the_minimum() {
     let (db, state) = seeded(&fixed_clock()).await;
 
-    assert_eq!(ids(&ok(&state, &uri("max_sold_per_day=50")).await), vec![1, 2], "100 a day is out");
+    assert_eq!(ids(&ok(&state, &uri("max_sold_per_day=50")).await), vec![2, 1], "100 a day is out");
     assert_eq!(ids(&ok(&state, &uri("max_sold_per_day=49")).await), vec![2]);
     assert_eq!(ids(&ok(&state, &uri("min_sold_per_day=40&max_sold_per_day=50")).await), vec![1]);
     assert_eq!(
@@ -139,7 +139,7 @@ async fn max_sold_per_day_is_inclusive_and_works_with_the_minimum() {
 async fn price_bounds_apply_to_the_price_to_pay_inclusively() {
     let (db, state) = seeded(&fixed_clock()).await;
 
-    assert_eq!(ids(&ok(&state, &uri("price_min=600")).await), vec![1, 2], "buy up to 600 and 700");
+    assert_eq!(ids(&ok(&state, &uri("price_min=600")).await), vec![2, 1], "buy up to 700 and 600");
     assert_eq!(ids(&ok(&state, &uri("price_max=600")).await), vec![3, 1], "buy up to 500 and 600");
     assert_eq!(ids(&ok(&state, &uri("price_min=600&price_max=600")).await), vec![1]);
     assert_eq!(ids(&ok(&state, &uri("price_min=0&price_max=499")).await), Vec::<i64>::new());
@@ -167,8 +167,8 @@ async fn a_maximum_cost_reduces_the_quantity_and_recomputes_cost_and_profit() {
         .collect();
     assert_eq!(
         figures,
-        vec![(3, 10, 5000, 4500, true), (1, 8, 4800, 2800, true), (2, 4, 2800, 1000, false)],
-        "10 x 500, 8 x 600 and the axes untouched: {body}"
+        vec![(3, 10, 5000, 4500, true), (2, 4, 2800, 1000, false), (1, 8, 4800, 512, true)],
+        "10 x 500, the axes untouched and 8 x 600 listed at 699 (8 x 664 - 4800): {body}"
     );
     assert_eq!(body["meta"]["total"], 3, "total");
     db.teardown().await;
@@ -192,7 +192,7 @@ async fn filters_combine_and_the_total_and_paging_count_the_filtered_deals() {
 
     assert_eq!(ids(&ok(&state, &uri("class=2&max_sold_per_day=40&price_min=700")).await), vec![2]);
     let second = ok(&state, &format!("{DEALS}?class=2&size=1&page=2")).await;
-    assert_eq!(ids(&second), vec![2], "the second weapon: {second}");
+    assert_eq!(ids(&second), vec![1], "the second weapon: {second}");
     assert_eq!(second["meta"]["total"], 2, "the total counts the weapons only");
     let past = ok(&state, &format!("{DEALS}?class=2&size=1&page=3")).await;
     assert!(ids(&past).is_empty());
@@ -229,7 +229,7 @@ async fn invalid_filters_are_400_naming_the_parameter() {
 #[actix_web::test]
 async fn the_post_filters_reuse_the_cached_candidates_and_the_category_does_not() {
     let (db, state) = seeded(&fixed_clock()).await;
-    assert_eq!(ids(&ok(&state, DEALS).await), vec![3, 1, 2], "scored on the first request");
+    assert_eq!(ids(&ok(&state, DEALS).await), vec![3, 2, 1], "scored on the first request");
     // Without history a fresh candidate query finds nothing, so a result here came from memory.
     reset_fixtures::clear_daily(&db).await;
 
