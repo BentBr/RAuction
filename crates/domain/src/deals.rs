@@ -55,7 +55,8 @@ pub const fn ah_cut_for(faction: Option<Faction>, standard: Bps, neutral: Bps) -
 pub struct DealInput {
     pub item_id: ItemId,
     pub variant: Variant,
-    /// The usual price: the median of the daily median estimated sold prices.
+    /// The usual price: the median of the daily median estimated sold prices (each day's median
+    /// weighted by the units sold).
     pub reference_price: Copper,
     pub days: u16,
     pub sold_per_day: u32,
@@ -76,7 +77,8 @@ pub struct Deal {
     pub cost: Copper,
     /// `quantity` times the suggested price after the auction house cut, minus the cost.
     pub expected_profit: Copper,
-    /// The usual price: the median of the daily median estimated sold prices.
+    /// The usual price: the median of the daily median estimated sold prices (each day's median
+    /// weighted by the units sold).
     pub reference_price: Copper,
     /// The unit price to list the bought units for: the usual price, or one copper below the
     /// cheapest listing priced above `buy_up_to` when that is lower.

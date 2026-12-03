@@ -45,6 +45,10 @@ pub(crate) async fn write_item_stats(
 /// `stats_since`, days up to and including its UTC day keep their row as it is (their
 /// statistics may be pruned, so recomputing or removing would lose history).
 ///
+/// The day's median sold price is weighted by units: the lowest sold unit price at or below
+/// which at least half of the day's sold units went, so a stack of 200 counts 200 times and a
+/// single unit sold high cannot stand for the day.
+///
 /// A key with statistics or sales that day takes them. An item that sold out
 /// without being listed in any snapshot of the day has no statistics; its row
 /// then takes the sold prices as min and median and 0 as average quantity, so
@@ -96,14 +100,18 @@ pub(crate) async fn recompute_daily(
                    AND s.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') \
              ) l \
              CROSS JOIN LATERAL ( \
-                 SELECT count(*)::int4 AS n, sum(e.quantity)::int8 AS qty, \
-                        min(e.unit_price) AS min_price, \
-                        percentile_disc(0.5) WITHIN GROUP (ORDER BY e.unit_price) \
-                            AS median_price \
-                 FROM sales_est e \
-                 WHERE e.house_id = $2 AND e.item_id = t.item_id AND e.variant = t.variant \
-                   AND e.at >= (t.d::timestamp AT TIME ZONE 'UTC') \
-                   AND e.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') \
+                 SELECT count(*)::int4 AS n, sum(w.quantity)::int8 AS qty, \
+                        min(w.unit_price) AS min_price, \
+                        min(w.unit_price) FILTER (WHERE 2 * w.run >= w.total) AS median_price \
+                 FROM ( \
+                     SELECT e.quantity, e.unit_price, \
+                            sum(e.quantity) OVER (ORDER BY e.unit_price) AS run, \
+                            sum(e.quantity) OVER () AS total \
+                     FROM sales_est e \
+                     WHERE e.house_id = $2 AND e.item_id = t.item_id AND e.variant = t.variant \
+                       AND e.at >= (t.d::timestamp AT TIME ZONE 'UTC') \
+                       AND e.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') \
+                 ) w \
              ) so \
          ), emptied AS ( \
              DELETE FROM item_daily x USING day t \

@@ -13,7 +13,7 @@ use crate::pool::Db;
 ///
 /// The window is the `window_days` complete UTC days before `today`, a UTC
 /// date. The reference price comes only from what was estimated as sold: it is the median
-/// over the window's days of the day's median estimated sold unit price, and a day without a
+/// over the window's days of the day's median estimated sold unit price (weighted by units), and a day without a
 /// sale has none and is skipped. Listed prices never enter it, so listings nobody buys cannot
 /// move it. `days` counts the days with data (sold or not) and `sold_per_day` is the sold
 /// estimate over those days, rounded down. Items with fewer than `min_days`
