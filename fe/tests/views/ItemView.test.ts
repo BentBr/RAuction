@@ -79,26 +79,43 @@ describe('ItemView', () => {
         expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp&factions=horde&quality=RARE&page=2')
     })
 
-    it('links back to the plain list of the new ruleset after the ruleset changed on the item page', async () => {
+    it('keeps the filters but not the page and factions of the list when the ruleset changed on the item page', async () => {
         respond({ item: new ApiError(404, { code: 'not_found', message: 'item' }) })
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const mounted = await mountApp(ItemView, { route: '/items?ruleset=pvp&quality=RARE' })
+        const mounted = await mountApp(ItemView, { route: '/items?ruleset=pvp&quality=RARE&factions=horde&page=2' })
         const { wrapper, router } = mounted
         await router.push('/items/42?ruleset=pvp')
         await flushPromises()
-        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp&quality=RARE')
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp&quality=RARE&factions=horde&page=2')
         await switchRuleset(mounted, 'normal')
         await flushPromises()
-        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=normal')
+        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=normal&quality=RARE')
     })
 
-    it('links back to the plain list when the previous entry is not the item list', async () => {
-        respond({ item: new ApiError(404, { code: 'not_found', message: 'item' }) })
+    it('links back to the suggested buys with their search when the item was opened from there', async () => {
+        respond({ item: THREE })
         localStorage.setItem('rauction.ruleset', 'pvp')
-        const { wrapper, router } = await mountApp(ItemView, { route: '/deals?ruleset=pvp&page=3' })
-        await router.push('/items/42?ruleset=pvp')
+        const { wrapper, router } = await mountApp(ItemView, {
+            route: '/deals?ruleset=pvp&min_sold=50&faction=horde&page=3',
+        })
+        await router.push('/items/42?ruleset=pvp&faction=horde')
         await flushPromises()
-        expect(wrapper.get('a').attributes('href')).toBe('/items?ruleset=pvp')
+        const back = wrapper.get('a.item-back')
+        expect(back.text()).toBe('Back to the suggested buys')
+        expect(back.attributes('href')).toBe('/deals?ruleset=pvp&min_sold=50&faction=horde&page=3')
+    })
+
+    it('links back to the list that was open last on an earlier visit', async () => {
+        respond({ item: THREE })
+        localStorage.setItem('rauction.ruleset', 'pvp')
+        localStorage.setItem(
+            'rauction.listSearch',
+            JSON.stringify({ last: 'items', searches: { items: { ruleset: 'pvp', query: { search: 'grog' } } } }),
+        )
+        const { wrapper } = await mountItem()
+        const back = wrapper.get('a.item-back')
+        expect(back.text()).toBe('Back to the item list')
+        expect(back.attributes('href')).toBe('/items?ruleset=pvp&search=grog')
     })
 
     it('shows the not known message for an id above the 32-bit range without asking the API', async () => {

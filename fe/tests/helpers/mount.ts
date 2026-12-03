@@ -10,7 +10,7 @@ import { vuetifyOptions } from '@/design-system'
 import { createAppI18n } from '@/i18n'
 import { routes } from '@/router'
 import { useRulesetStore } from '@/stores/ruleset'
-import { trackPreviousPage } from '@/router/previousPage'
+import { rememberListSearch } from '@/router/listSearch'
 import { addRulesetGuard } from '@/router/rulesetGuard'
 
 interface MountOptions {
@@ -26,7 +26,7 @@ export async function mountApp(component: Component, options: MountOptions = {})
     setActivePinia(pinia)
     const router: Router = createRouter({ history: createMemoryHistory(), routes })
     addRulesetGuard(router)
-    trackPreviousPage(router)
+    rememberListSearch(router)
     await router.push(options.route ?? '/')
     await router.isReady()
     const queryClient = createQueryClient({ retry: false })
