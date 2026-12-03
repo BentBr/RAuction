@@ -123,7 +123,8 @@ listings never count, so the estimate is low by design; a scanner outage cannot 
 
 Per item (and variant) in a market, thresholds default from `DEALS_*` and can be overridden per request; the cut comes from `AH_CUT_BPS` (5 %) or, for a neutral house, `AH_CUT_NEUTRAL_BPS` (15 %):
 reference price (the "usual price") = median, over the days of the 14 day window, of the day's median
-estimated sold unit price (`item_daily.median_sold_price`): only what was measured as sold counts, a day
+estimated sold unit price (`item_daily.median_sold_price`, weighted by units: the lowest price at or below
+which half of the day's sold units went, so a stack of 200 counts 200 times): only what was measured as sold counts, a day
 without a sale is skipped, listed prices never enter it (expensive listings nobody buys cannot raise it and a
 falling market is no bargain), and an item without a sold price in the window is no candidate. It needs 5
 days of data (days with a row, sold or not); sold per day = average estimated sold quantity over those days

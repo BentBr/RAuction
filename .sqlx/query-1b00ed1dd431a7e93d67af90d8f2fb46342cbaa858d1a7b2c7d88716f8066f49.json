@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH targets AS ( SELECT ($3::timestamptz AT TIME ZONE 'UTC')::date AS d, item_id, variant FROM item_stats WHERE scan_id = $1 UNION SELECT ($3::timestamptz AT TIME ZONE 'UTC')::date, item_id, variant FROM sales_est WHERE scan_id = $1 UNION SELECT (r.at AT TIME ZONE 'UTC')::date, r.item_id, r.variant FROM UNNEST($4::timestamptz[], $5::int4[], $6::text[]) AS r(at, item_id, variant) WHERE $7::timestamptz IS NULL OR (r.at AT TIME ZONE 'UTC')::date > ($7::timestamptz AT TIME ZONE 'UTC')::date ), day AS ( SELECT t.d, t.item_id, t.variant, l.n AS listed_n, l.min_price, l.median_price, l.avg_quantity, so.n AS sold_n, so.qty AS sold_qty, so.min_price AS sold_min, so.median_price AS sold_median FROM targets t CROSS JOIN LATERAL ( SELECT count(*) AS n, min(s.min_price) AS min_price, percentile_disc(0.5) WITHIN GROUP (ORDER BY s.median_price) AS median_price, round(avg(s.quantity))::int8 AS avg_quantity FROM item_stats s WHERE s.house_id = $2 AND s.item_id = t.item_id AND s.variant = t.variant AND s.at >= (t.d::timestamp AT TIME ZONE 'UTC') AND s.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') ) l CROSS JOIN LATERAL ( SELECT count(*)::int4 AS n, sum(w.quantity)::int8 AS qty, min(w.unit_price) AS min_price, min(w.unit_price) FILTER (WHERE 2 * w.run >= w.total) AS median_price FROM ( SELECT e.quantity, e.unit_price, sum(e.quantity) OVER (ORDER BY e.unit_price) AS run, sum(e.quantity) OVER () AS total FROM sales_est e WHERE e.house_id = $2 AND e.item_id = t.item_id AND e.variant = t.variant AND e.at >= (t.d::timestamp AT TIME ZONE 'UTC') AND e.at < ((t.d + 1)::timestamp AT TIME ZONE 'UTC') ) w ) so ), emptied AS ( DELETE FROM item_daily x USING day t WHERE x.house_id = $2 AND x.day = t.d AND x.item_id = t.item_id AND x.variant = t.variant AND t.listed_n = 0 AND t.sold_n = 0 ) INSERT INTO item_daily (house_id, day, item_id, variant, min_price, median_price, avg_quantity, sold_qty, sold_count, median_sold_price) SELECT $2, t.d, t.item_id, t.variant, COALESCE(t.min_price, t.sold_min, ex.min_price), COALESCE(t.median_price, t.sold_median, ex.median_price), COALESCE(t.avg_quantity, ex.avg_quantity, 0), COALESCE(t.sold_qty, 0), t.sold_n, t.sold_median FROM day t LEFT JOIN item_daily ex ON ex.house_id = $2 AND ex.day = t.d AND ex.item_id = t.item_id AND ex.variant = t.variant WHERE t.listed_n > 0 OR t.sold_n > 0 ON CONFLICT (house_id, item_id, variant, day) DO UPDATE SET min_price = EXCLUDED.min_price, median_price = EXCLUDED.median_price, avg_quantity = EXCLUDED.avg_quantity, sold_qty = EXCLUDED.sold_qty, sold_count = EXCLUDED.sold_count, median_sold_price = EXCLUDED.median_sold_price",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Timestamptz",
+        "TimestamptzArray",
+        "Int4Array",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b00ed1dd431a7e93d67af90d8f2fb46342cbaa858d1a7b2c7d88716f8066f49"
+}

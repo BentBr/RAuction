@@ -144,7 +144,7 @@ bound parameter and the sort column and direction are chosen from fixed codes bo
 - `sales(db, house, item, &Variant, HistoryRange, now)` (`read/sales.rs`) is the sold series over the same time (`history::source` gives both their bounds): `Day` and `Week` give one `SalesPoint` per scan in which the key has an `item_stats` row or `sales_est` rows, with the summed units (0 for a scan that only listed it; a scan it sold out in has sales and no statistics). Statistics and sales are joined by `scan_id`, never by time; the point's `at` is the statistics row's (so it equals the price point's) and the sales rows' only without one. The writer stamps both with the scan's `Last-Modified`. Each side is one range read on `item_stats_key` / `sales_est_key`. `All` reads `sold_qty` of `item_daily` (primary key).
 - `deal_candidates(db, house, &DealParams, today)`: data only, scoring is `rauction_domain::score`. The
   window is the `window_days` complete UTC days before `today`; the reference price is `percentile_disc(0.5)` over the
-  window's `median_sold_price` (the day's median estimated sold unit price; a day without a sale has NULL and the
+  window's `median_sold_price` (the day's median estimated sold unit price, weighted by units: `recompute_daily` takes the lowest sold price whose running unit total reaches half of the day's sold units; a day without a sale has NULL and the
   aggregate skips it), never the listed `median_price`;
   `days` the days with data (sold or not), `sold_per_day` rounded down (the gate and the output use the same value); items under `min_days`, `min_sold_per_day`, without a sold price in the window, with a
   reference of 0 or without an active listing at or below `reference - min_discount` are left out.
