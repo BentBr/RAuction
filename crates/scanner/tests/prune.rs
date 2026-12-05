@@ -180,8 +180,8 @@ fn defaults() -> ScanSettings {
 async fn a_prune_of_more_rows_than_one_batch_removes_exactly_the_rows_past_the_window() {
     let test_db = TestDb::new().await;
     let db = Db::from(test_db.pool.clone());
-    seed_ended(&test_db, 1, 35, 40).await; // past the 30-day window
-    seed_ended(&test_db, 1000, 5, 10).await; // inside it
+    seed_ended(&test_db, 1, 35, 40).await; // past the 3-day window
+    seed_ended(&test_db, 1000, 5, 1).await; // inside it
 
     let run = prune(&db, &FixedClock::new(NOW), &defaults(), &QUICK, &never()).await.unwrap();
 
@@ -196,7 +196,7 @@ async fn a_stop_request_between_batches_ends_it_early_and_a_later_run_finishes_t
     let test_db = TestDb::new().await;
     let db = Db::from(test_db.pool.clone());
     seed_ended(&test_db, 1, 300, 40).await;
-    seed_ended(&test_db, 10_000, 5, 10).await;
+    seed_ended(&test_db, 10_000, 5, 1).await;
     let slow = PruneLimits { pause: StdDuration::from_millis(40), ..QUICK };
     let (trigger, stop) = Shutdown::channel();
     let task = tokio::spawn({
