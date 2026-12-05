@@ -159,7 +159,7 @@ Measured from player data; Blizzard has not published them, so docs say "measure
 
 ## Storage and retention
 
-Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 30 days),
+Tables: `installation`, `markets`, `scans` (90 days), `listings` (active always, ended 3 days),
 `item_stats` (8 days), `item_daily` (400 days), `sales_est` (8 days, with `item_stats`), `items`, `item_classes`, `item_tooltips` (one row per item, not pruned: bounded by `items`).
 Windows are configurable; the scanner prunes daily, in batches.
 

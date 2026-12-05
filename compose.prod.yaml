@@ -83,7 +83,7 @@ services:
             BNET_CLIENT_SECRET: ${BNET_CLIENT_SECRET:?set BNET_CLIENT_SECRET in .env}
             # The retention windows (days). The defaults repeat those of crates/config.
             RETENTION_ITEM_STATS_DAYS: ${RETENTION_ITEM_STATS_DAYS:-8}
-            RETENTION_ENDED_LISTINGS_DAYS: ${RETENTION_ENDED_LISTINGS_DAYS:-30}
+            RETENTION_ENDED_LISTINGS_DAYS: ${RETENTION_ENDED_LISTINGS_DAYS:-3}
             RETENTION_SCANS_DAYS: ${RETENTION_SCANS_DAYS:-90}
             RETENTION_ITEM_DAILY_DAYS: ${RETENTION_ITEM_DAILY_DAYS:-400}
             # Days before a tooltip from the main namespace is fetched again.
