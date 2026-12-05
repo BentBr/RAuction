@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.11](https://github.com/BentBr/RAuction/compare/rauction-v0.1.10...rauction-v0.1.11) (2026-12-05)
+
+
+### Bug Fixes
+
+* **config:** keep ended listings for 3 days instead of 30 ([#39](https://github.com/BentBr/RAuction/issues/39)) ([3f18ccc](https://github.com/BentBr/RAuction/commit/3f18cccd50fd4eac4b92f96fc38f23c3b21c6c437768b222552331f9267a36b1))
+
 ## [0.1.10](https://github.com/BentBr/RAuction/compare/rauction-v0.1.9...rauction-v0.1.10) (2026-12-03)
 
 
