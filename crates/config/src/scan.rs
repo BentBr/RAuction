@@ -78,7 +78,7 @@ const fn default_stats_days() -> u16 {
     MIN_ITEM_STATS_DAYS
 }
 const fn default_ended_days() -> u16 {
-    30
+    3
 }
 const fn default_scans_days() -> u16 {
     90
@@ -174,7 +174,7 @@ mod tests {
                 s.retention_scans_days,
                 s.retention_item_daily_days
             ),
-            (8, 30, 90, 400)
+            (8, 3, 90, 400)
         );
     }
 

@@ -213,7 +213,9 @@ table sizes after the first days and again after the first prune:
 docker compose -f compose.prod.yaml exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt+"'
 ```
 
-Shorter windows are the lever: `RETENTION_ENDED_LISTINGS_DAYS` and `RETENTION_SCANS_DAYS` first.
+`RETENTION_ENDED_LISTINGS_DAYS` is the lever that costs no history: nothing shown reads an ended listing.
+A window lowered on a running installation frees rows inside the table; `VACUUM FULL listings` hands the
+space back to the disk and locks the table while it runs.
 
 ## Configuration
 
@@ -246,7 +248,7 @@ Secrets live in a local, git-ignored `.env`, which compose hands to containers v
 | `ITEM_FALLBACK_RECHECK_DAYS` | `30` | Days after which an item named through the fallback namespace is looked up again (above 0) |
 | `ITEM_TOOLTIP_RECHECK_DAYS` | `90` | Days after which a tooltip that came from the main (Forever) namespace is fetched again (above 0). A tooltip from the Classic fallback is fetched again after `ITEM_FALLBACK_RECHECK_DAYS`, an item without one after the 7 day retry period |
 | `RETENTION_ITEM_STATS_DAYS` | `8` | Days to keep per-item statistics and estimated sales (at least 8, because the week history reads the 7 days before today plus today; at most `RETENTION_SCANS_DAYS`) |
-| `RETENTION_ENDED_LISTINGS_DAYS` | `30` | Days to keep ended listings (above 0) |
+| `RETENTION_ENDED_LISTINGS_DAYS` | `3` | Days to keep ended listings (above 0). Prices, sold figures and deals never read them; they are kept so that an auction that shows up again takes back its estimated sale, which can only happen while the auction still runs. Ended listings are most of the `listings` table (about 5 million rows a day on a region with 15 houses), so a long window costs gigabytes |
 | `RETENTION_SCANS_DAYS` | `90` | Days to keep scan records (above 0, at least `RETENTION_ITEM_STATS_DAYS`; a scan past this window loses its remaining statistics and sales in bounded batches before the scan row is deleted) |
 | `RETENTION_ITEM_DAILY_DAYS` | `400` | Days to keep the daily per-item summaries behind the all-time charts and the deal windows (at least 31, because deal windows reach 30 days). The `all` history range reaches back no further than this |
 | `DEALS_WINDOW_DAYS` | `14` | Days of history used to score deals (1 to 30) |
