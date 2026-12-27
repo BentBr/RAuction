@@ -586,6 +586,7 @@ run with `cargo test -p rauction-arch-tests`.
   `docker compose config`).
   The final `ci-gate` job needs every job above (except `coverage-publish`, which runs on `main` only)
   and is the single check the `main` branch rule requires. Release pull requests are opened by
-  release-please with the default token and trigger no `pull_request` run, so `release-please.yml`
-  dispatches `ci.yml` on the release branch; a dispatched run posts `ci-gate` as a commit status
-  (pending first, then success or failure) on that commit.
+  release-please with the default token and trigger no `pull_request` run, and nothing starts CI for
+  them automatically: run `gh workflow run ci.yml --ref <release branch>` before merging one. A
+  dispatched run posts `ci-gate` as a commit status (pending first, then success or failure) on that
+  commit.

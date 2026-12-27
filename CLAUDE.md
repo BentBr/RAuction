@@ -54,7 +54,8 @@ Postgres) plus a Vue 3 / Vuetify frontend. Start with the `project-concepts` ski
   yamllint, actionlint, hadolint, `docker compose config -q`.
 - `ci-gate` (last job of `ci.yml`, needs every other job except `coverage-publish`) is the single check
   the `main` branch rule requires. A new CI job must be added to its `needs`. Release pull requests are
-  gated through a `ci.yml` run that `release-please.yml` dispatches on the release branch; that run posts
+  gated through a `ci.yml` run that a person dispatches on the release branch
+  (`gh workflow run ci.yml --ref <release branch>`; nothing dispatches it automatically); that run posts
   `ci-gate` as a commit status (`statuses: write` only on `gate-pending` and `ci-gate`).
 
 ## Code rules

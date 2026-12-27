@@ -15,37 +15,21 @@ jobs:
         permissions:
             contents: write
             pull-requests: write
-            # `actions: write` lets the job dispatch ci.yml onto the release PR branch.
-            actions: write
         outputs:
             release_created: ${{ steps.release.outputs.release_created }}
             version: ${{ steps.release.outputs.version }}
         steps:
+            # release-please pushes its release PR via GITHUB_TOKEN, and (by
+            # GitHub's anti-recursion rule) GITHUB_TOKEN pushes do not trigger
+            # `pull_request` CI, so the release PR gets no checks on its own.
+            # CI for it is started by hand, before the release PR is merged:
+            #   gh workflow run ci.yml --ref <release PR branch>
+            # That run posts the required `ci-gate` commit status on the branch head.
             - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
               id: release
               with:
                   config-file: release-please-config.json
                   manifest-file: .release-please-manifest.json
-
-            # release-please pushes its release PR via GITHUB_TOKEN, and (by
-            # GitHub's anti-recursion rule) GITHUB_TOKEN pushes do not trigger
-            # `pull_request` CI, so the release PR would never get checks on its
-            # own. An API-triggered `workflow_dispatch` is the documented
-            # exception: dispatch ci.yml onto the PR branch so CI runs against
-            # the actual PR contents.
-            - name: Dispatch CI for the release PR
-              if: ${{ steps.release.outputs.prs_created == 'true' && steps.release.outputs.release_created != 'true' }}
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  PRS_OUTPUT: ${{ steps.release.outputs.prs }}
-              run: |
-                  branch=$(jq -r '.[0].headBranchName // empty' <<< "$PRS_OUTPUT")
-                  if [[ -z "$branch" ]]; then
-                      echo "no release PR branch in prs output; skipping"
-                      exit 0
-                  fi
-                  gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
-                  echo "dispatched ci.yml on $branch"
 
     # When release-please cuts a release (on merge of its PR), build and push the
     # images to GHCR tagged with the new version. This runs inline in the same
